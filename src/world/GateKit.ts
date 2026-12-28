@@ -72,8 +72,18 @@ export function createGate(
   // across the thin projecting courses and the deep reveals of the arch.
   const blocks = [...arch, ...stone];
   const edge = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  const size = new THREE.Vector3();
   for (const [index, block] of blocks.entries()) {
-    block.computeBoundingSphere();
+    block.computeBoundingBox();
+    const bounds = block.boundingBox!;
+    bounds.getCenter(center);
+    bounds.getSize(size);
+    // The backing slab fills a whole tile. Limit the patch offset before
+    // reducing the texel density of a block too large to fit in one tile.
+    const scale = Math.min(0.39, 1 / size.x, 1 / size.y);
+    const offsetX = Math.min(0.56 * scale, (1 - size.x * scale) / 2) * Math.cos(index);
+    const offsetY = Math.min(0.036, (1 - size.y * scale) / 2) * Math.sin(index);
     const uv = block.getAttribute("uv");
     const pos = block.getAttribute("position");
     const normal = block.getAttribute("normal");
@@ -84,7 +94,6 @@ export function createGate(
       if (index < arch.length) pos.setZ(j, z + 0.027 * Math.sin(x * 19 + y * 8));
       // Round the shading towards the worn edges. Each block still owns
       // its joint, so a grazing source picks out the separate courses.
-      const center = block.boundingSphere!.center;
       if (normal.getZ(j) > 0.99) {
         edge.set(x - center.x, y - center.y, 0).normalize();
         normal.setXYZ(j, edge.x * 0.48, edge.y * 0.48, 0.877);
@@ -94,8 +103,8 @@ export function createGate(
       const cap = Math.abs(normal.getY(j)) > 0.707;
       uv.setXY(
         j,
-        0.5 + 0.39 * (side ? z + 0.21 : x - center.x + 0.56 * Math.cos(index)),
-        0.5 + 0.39 * (cap ? z + 0.21 : y - center.y) + 0.036 * Math.sin(index),
+        0.5 + (side ? scale * (z + 0.21) : scale * (x - center.x) + offsetX),
+        0.5 + scale * (cap ? z + 0.21 : y - center.y) + offsetY,
       );
     }
   }
