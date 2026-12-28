@@ -104,7 +104,7 @@ export interface EnemyPresentationTrail {
 }
 
 export interface EnemyPresentationFrame {
-  handTorchActive?: boolean;
+  handTorchBurn?: number;
   actors: readonly EnemyPresentationActor[];
   billboardBatches: ReadonlySet<THREE.InstancedMesh>;
   shadowBatches: ReadonlySet<THREE.InstancedMesh>;
@@ -291,10 +291,13 @@ export class EnemyPresentation {
     for (const batch of this.dirtyBillboardBatches) batch.instanceMatrix.needsUpdate = true;
     for (const batch of this.dirtyShadowBatches) batch.instanceMatrix.needsUpdate = true;
     for (const attribute of this.dirtyVisibilityAttributes) attribute.needsUpdate = true;
+    // Recover the silhouette as the wick fades. Flatten the response at
+    // both ends so the final ember and the first unlit frame agree.
+    const bounce = 1 - 0.89 * THREE.MathUtils.smoothstep(frame.handTorchBurn ?? 0, 0, 1);
     const adapt = 1 - Math.exp(-frame.delta * 13);
     for (const batch of frame.animationBatches.values()) {
       const fill = batch.material.userData.enemyBounce;
-      if (fill) fill.value += ((frame.handTorchActive ? 0.11 : 1) - fill.value) * adapt;
+      if (fill) fill.value += (bounce - fill.value) * adapt;
       setEnemyFreezeAmount(batch.material, frame.frozen ? 1 : 0);
     }
     frame.trail?.update(frame.actors, frame.delta, frame.frozen, frame.player);

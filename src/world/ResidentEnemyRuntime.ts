@@ -135,7 +135,7 @@ export interface ResidentEnemyActivationInput {
 }
 
 export interface ResidentEnemyPresentationInput {
-  readonly handTorchActive?: boolean;
+  readonly handTorchBurn?: number;
   readonly player: THREE.Vector3Like;
   readonly delta: number;
   readonly revealSeconds: number;
@@ -892,7 +892,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
   present(input: ResidentEnemyPresentationInput): void {
     this.assertActive();
     this.presentation.update({
-      handTorchActive: input.handTorchActive,
+      handTorchBurn: input.handTorchBurn,
       actors: this.mutableActors,
       billboardBatches: this.mutableBillboardBatches,
       shadowBatches: this.mutableShadowBatches,

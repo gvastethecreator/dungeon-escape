@@ -1327,7 +1327,7 @@ export class DungeonWorld {
       }
     }
     activeEnemyRuntime?.present({
-      handTorchActive,
+      handTorchBurn: this.handTorchBurn,
       player: enemyPlayer,
       revealSeconds: activeEnemyRuntime.difficultyState.revealSeconds,
       frozen: enemiesFrozen,

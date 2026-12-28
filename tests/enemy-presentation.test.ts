@@ -40,6 +40,8 @@ describe("EnemyPresentation", () => {
     const material = billboard.material as THREE.MeshStandardMaterial;
     material.userData.enemyAtlasFrame = new THREE.Vector4(0, 0, 1, 1);
     material.userData.enemyFreezeAmount = { value: 0 };
+    const fill = { value: 1 };
+    material.userData.enemyBounce = fill;
     const animations = enemyAnimationSetsForMood("ancient").goblin;
     const animation = animations.movement;
     const atlasFrames = new THREE.InstancedBufferAttribute(new Float32Array(8), 4);
@@ -87,6 +89,7 @@ describe("EnemyPresentation", () => {
 
     presentation.update({
       actors: [actor, otherActor],
+      handTorchBurn: 1,
       billboardBatches: new Set([billboard]),
       shadowBatches: new Set([shadow]),
       visibilityAttributes: new Set([visibility]),
@@ -129,9 +132,10 @@ describe("EnemyPresentation", () => {
     expect(atlasFrames.getX(0)).not.toBe(atlasFrames.getX(1));
     expect(atlasFrames.getY(0)).toBeCloseTo(1 - (animation.frames[2]!.y + 160) / 4096, 6);
 
-    const update = () =>
+    const update = (handTorchBurn = 0) =>
       presentation.update({
         actors: [actor],
+        handTorchBurn,
         billboardBatches: new Set([billboard]),
         shadowBatches: new Set([shadow]),
         visibilityAttributes: new Set([visibility]),
@@ -146,7 +150,13 @@ describe("EnemyPresentation", () => {
       });
     actor.position.x -= 0.1;
     actor.position.z -= 0.1;
-    for (let i = 0; i < 20; i++) update();
+    // Fade while the torch is still active, including a weak final ember.
+    expect(fill.value).toBeLessThan(0.2);
+    for (let i = 0; i < 20; i++) update(1 - i / 20);
+    const ember = fill.value;
+    expect(ember).toBeGreaterThan(0.8);
+    update(0);
+    expect(Math.abs(fill.value - ember)).toBeLessThan(0.05);
     expect(actor.turnFrame?.view).toBe(4);
     expect(animationBatch.eyeAttribute.getZ(0)).toBe(0);
     expect(atlasFrames.getZ(0)).toBeCloseTo(actor.turnFrame!.w / 4096, 6);
