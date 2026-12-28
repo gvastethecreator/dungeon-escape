@@ -1,0 +1,69 @@
+import * as THREE from "three";
+import { gridToWorld } from "../dungeon/gridCollision";
+import type { Floor } from "./FloorScenes";
+import type { SceneGeometry } from "./SceneGeometry";
+import { HallBay } from "./HallBay";
+
+const bronze = 0xf5b773,
+  iron = 0x8b8074;
+
+// A funeral crown suspended by three converging chains. The wax bowls and
+// skulls sit on the annulus, leaving the middle open from below.
+function crown(bay: HallBay, floor: Floor) {
+  const y = 2.61,
+    r = 0.78;
+  for (const dh of [-0.065, 0.065]) {
+    bay.geometry(new THREE.TorusGeometry(r, 0.047, 6, 32), bronze, 0, y + dh, 0, 0, Math.PI / 2);
+  }
+  bay.geometry(new THREE.CylinderGeometry(r, r, 0.13, 32, 1, true), iron, 0, y, 0);
+  for (let i = 0; i < 6; i++) {
+    const a = (Math.PI * i) / 3,
+      x = r * Math.sin(a),
+      z = r * Math.cos(a);
+    bay.geometry(new THREE.CylinderGeometry(0.195, 0.103, 0.09, 10), bronze, x, y + 0.125, z);
+    if (i % 2 === 0) {
+      bay.carved("candles", 0xffecd1, x, y + 0.16, z, 0.36, 0.43, 0.27, a);
+    } else {
+      bay.carved("bones", 0xffefca, x, y + 0.15, z, 0.46, 0.245, 0.38, a);
+      const top = floor.height - y - 0.12;
+      const line = new THREE.LineCurve3(
+        new THREE.Vector3(x, y + 0.08, z),
+        new THREE.Vector3(0, floor.height - 0.04, 0),
+      );
+      bay.geometry(new THREE.TubeGeometry(line, 1, 0.021, 6), iron, 0, 0, 0);
+      for (let j = 0; j < 9; j++) {
+        const f = (j + 0.5) / 9;
+        bay.geometry(
+          new THREE.TorusGeometry(0.048, 0.013, 4, 8).scale(1, 2.16, 1),
+          bronze,
+          x * (1 - f),
+          y + 0.08 + f * top,
+          z * (1 - f),
+          -0.44,
+          0,
+          a + Math.PI / 2,
+        );
+      }
+    }
+  }
+  bay.geometry(
+    new THREE.CylinderGeometry(0.19, 0.115, 0.19, 10),
+    bronze,
+    0,
+    floor.height - 0.055,
+    0,
+  );
+  bay.finish(floor.site);
+}
+
+export function grimChapel(floor: Floor, groups: SceneGeometry, props: SceneGeometry) {
+  const { dungeon: d, tile } = floor;
+  const dx = Math.sign(d.exit.x - d.spawn.x),
+    dz = Math.sign(d.exit.y - d.spawn.y);
+  const p = gridToWorld(d, d.spawn, tile);
+  if (d.grid[d.spawn.y + 4 * dz]?.[d.spawn.x + 4 * dx])
+    crown(
+      new HallBay(groups, props, p.x + dx * tile * 4, p.z + dz * tile * 4, Math.atan2(-dx, -dz)),
+      floor,
+    );
+}
