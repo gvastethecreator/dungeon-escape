@@ -115,7 +115,8 @@ export function integrateBiomeDecorShader(
       float biomeDecorLuma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
       float biomeDecorTintLuma = max(dot(diffuse, vec3(0.2126, 0.7152, 0.0722)), 0.001);
       float biomeDecorRelativeLuma = clamp(biomeDecorLuma / biomeDecorTintLuma, 0.0, 1.0);
-      float biomeDecorSurfaceValue = mix(0.32, 0.82, smoothstep(0.08, 0.92, biomeDecorRelativeLuma));
+      // Let cracks, vents and the inside of a bell keep the painted black point.
+      float biomeDecorSurfaceValue = mix(0.012, 0.82, smoothstep(0.0, 0.44, biomeDecorRelativeLuma));
       vec3 biomeDecorSurfaceTone = diffuse * biomeDecorSurfaceValue;
       diffuseColor.rgb = mix(vec3(biomeDecorLuma), diffuseColor.rgb, float(${blend.saturation}));
       diffuseColor.rgb = mix(biomeDecorSurfaceTone, diffuseColor.rgb, ${blend.weight});
@@ -379,7 +380,7 @@ export function lightRoomProp(
         float lift = 1.0 - 0.64 * smoothstep(1.2,4.4,vProp.y);
         vec3 pigment = ${chest ? "diffuseColor.rgb * 1.68" : "sqrt(max(diffuseColor.rgb,vec3(0.0)))"};
         float facing = 0.71 + dot(face,vec3(0.16,0.29,-0.11));
-        vec3 sky = vec3(0.017,0.021,0.025) * ${material.userData.biomeSpriteWallDecal ? "5.4" : "1.0"};
+        vec3 sky = vec3(0.017,0.021,0.025) * ${hanging ? "9.0" : material.userData.biomeSpriteWallDecal ? "7.2" : "1.0"};
         // Only light from a nearby source travels across the room.
         // Keep the unlit sky term and self-emission at their old range.
         float reach = 1.0 - smoothstep(${chest ? "6.0" : "4.5"}, 10.5, length(vViewPosition));
@@ -387,7 +388,7 @@ export function lightRoomProp(
         ${chest ? "float relief = 1.0 + 3.8 * smoothstep(0.2,0.37,vViewPosition.z) * (1.0-smoothstep(0.68,1.57,vViewPosition.z));" : ""}
         totalEmissiveRadiance *= reach;
         float bounce = (1.0 - smoothstep(11.5,16.0,length(vViewPosition))) * (1.0+3.2*smoothstep(4.5,10.5,length(vViewPosition)));
-        totalEmissiveRadiance += pigment * (sky * ${hanging ? "0.0" : "1.0"} * reach + incident * (${chest ? "0.86" : copy ? "0.37" : hanging ? "0.26" : "0.92"} * lift * bounce)) * facing;
+        totalEmissiveRadiance += pigment * (sky * reach + incident * (${chest ? "0.86" : copy ? "0.37" : hanging ? "0.26" : "0.92"} * lift * bounce)) * facing;
         ${chest ? "totalEmissiveRadiance *= relief;" : ""}`,
       );
   };

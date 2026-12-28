@@ -740,7 +740,22 @@ function ironCage(materials: DungeonMaterials, length: number): THREE.Group {
     cage.add(bar);
   }
   const pan = mesh(
-    new THREE.CylinderGeometry(radius * 0.95, radius * 0.91, 0.07, 12),
+    mergePlaced([
+      {
+        geometry: new THREE.TorusGeometry(radius * 0.92, 0.039, 5, 12),
+        rotation: [Math.PI / 2, 0, 0],
+      },
+      ...Array.from({ length: 7 }, (_, i) => {
+        const x = (i - 3) * 0.083;
+        return {
+          geometry: bevelBoxGeometry(
+            [0.055, 0.047, 2 * Math.sqrt((radius * 0.93) ** 2 - x * x)],
+            0.009,
+          ),
+          position: [x, 0, 0] as const,
+        };
+      }),
+    ]),
     materials.iron,
     "Cage shallow floor pan",
     "floor-pan",
@@ -809,13 +824,20 @@ function oilLantern(materials: DungeonMaterials, length: number): THREE.Group {
   );
   // The flame is painted into a small lit core: no light, no extra pass.
   const core = mesh(
-    new THREE.CylinderGeometry(0.045, 0.07, 0.24, 6),
+    mergePlaced([
+      { geometry: new THREE.CylinderGeometry(0.067, 0.094, 0.29, 8) },
+      {
+        geometry: new THREE.TorusGeometry(0.094, 0.016, 5, 12),
+        rotation: [Math.PI / 2, 0, 0],
+        position: [0, -0.18, 0],
+      },
+    ]),
     objectMaterialVariant(materials.brass, "hanging-lantern-core", (material) => {
       material.name = "Shared hanging lantern core";
       material.color.setHex(0xc07a34);
       material.emissive.setHex(0xe0862c);
       material.emissiveMap = null;
-      material.emissiveIntensity = 0.85;
+      material.emissiveIntensity = 1.18;
     }),
     "Lantern lit oil core",
     "reservoir",

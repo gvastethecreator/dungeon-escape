@@ -1,4 +1,4 @@
-import { livery, swatch } from "./Livery";
+import { swatch } from "./Livery";
 import { bevelBoxGeometry, mergePlaced, type PlacedGeometry } from "./ObjectGeometryKit";
 import * as THREE from "three";
 import sections from "./FittingDepth.generated.json";
@@ -63,7 +63,7 @@ export function temperFitting(material: BiomeDecorMaterial) {
   material.color.lerp(new THREE.Color(0xfff2da), 0.48).multiplyScalar(hung ? 1.68 : 1.23);
   material.emissiveMap = material.map;
   material.emissive.setRGB(0.68, 0.72, 0.8);
-  material.emissiveIntensity = hung ? 0.48 : 0.31;
+  material.emissiveIntensity = hung ? 0.55 : 0.46;
   material.normalScale.setScalar(1.19);
   softenCloseLight(material, new THREE.Uniform(0.3));
 }
@@ -86,4 +86,3 @@ export function cleatGeometry() {
   }
   return swatch(mergePlaced(parts), 4);
 }
-export const cleatMaterial = livery;

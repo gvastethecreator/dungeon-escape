@@ -1421,6 +1421,13 @@ function graveMarker(materials: DungeonMaterials, textureSink?: TextureCloneSink
   projectHeroUvs(sigilCross.geometry, 0.95, 193);
   sigilCross.position.set(0, 0.04, 0.184);
   sigilCross.userData.surfaceClearance = 0.006;
+  const nimbus = mesh(
+    new THREE.TorusGeometry(0.213, 0.021, 6, 24),
+    graveIron,
+    "Wrought grave nimbus",
+  );
+  nimbus.position.set(0, 1.052, 0.2);
+  root.add(nimbus);
 
   const rearGrooves = new THREE.Group();
   rearGrooves.name = "Grave rear paired carved channels";

@@ -4,14 +4,15 @@ import { hiddenCell } from "../dungeon/HiddenRoom";
 import { dressFloor } from "./FloorScenes";
 import { mineralCrown } from "./ObsidianVeins";
 import { forgePlate } from "./IronPost";
-import { fittingGeometry, temperFitting, cleatGeometry, cleatMaterial } from "./FittingGeometry";
+import { fittingGeometry, temperFitting, cleatGeometry } from "./FittingGeometry";
+import { livery } from "./Livery";
 import { addPassageLights } from "./PassageLights";
 import { ashOpening } from "./AshBanks";
 import { coldOpenings } from "./ColdOpenings";
 import { hangingIce } from "./FrostDetail";
 import { pierFinish, reclaimed } from "./RoomGroups";
 import { grimPillar, stainOssuaries } from "./GrimPillar";
-import { ballast, officeModel, slippedLight } from "./OfficeFittings";
+import { ballast, officeModel, paintArchive, slippedLight } from "./OfficeFittings";
 import { salvageMaterial } from "./AbandonedPlaces";
 import { litterMaterial } from "./FloorLitter";
 import {
@@ -938,7 +939,7 @@ export class StaticDungeonScene {
               ? this.litProp(this.materials.cloth, false, "fittings")
               : undefined,
           hangings: floorBuild.runtime.fixedSceneEffects.hangings,
-          carpentry: this.litProp(cleatMaterial, false, "fittings"),
+          carpentry: this.litProp(livery, false, "fittings"),
           furnishing: this.litProp(
             mood.id === "backrooms" ? this.materials.wood : carvedOak,
             false,
@@ -1512,7 +1513,7 @@ export class StaticDungeonScene {
   private litProp<T extends THREE.Material>(
     source: T,
     chest = false,
-    surface: "fittings" | "ice" | undefined = undefined,
+    surface: "fittings" | "ice" | "pendant" | "display" | "enamel" | undefined = undefined,
   ): T {
     if (
       !this.lightGrid ||
@@ -1556,6 +1557,22 @@ export class StaticDungeonScene {
           new THREE.Color(this.activeMood.surfaceTint).lerp(new THREE.Color(0xffffff), 0.44),
         );
       }
+      // The grid samples the floor. Keep some cool reflected colour on
+      // the upper ironwork and on the dark side of the furniture.
+      if (
+        (surface === "pendant" || surface === "display" || surface === "enamel") &&
+        source.map &&
+        (source.emissiveIntensity < 0.8 || source.emissive.getHex() === 0)
+      ) {
+        finish.emissiveMap = source.map;
+        finish.emissive.setRGB(0.29, 0.31, 0.35);
+        finish.emissiveIntensity = surface === "pendant" ? 1.7 : 0.88;
+        if (surface === "enamel") {
+          finish.vertexColors = true;
+          finish.color.setRGB(1, 1, 1);
+          finish.emissiveIntensity = 0.78;
+        }
+      }
       if (surface === "ice") {
         finish.vertexColors = true;
         finish.transparent = true;
@@ -1571,7 +1588,13 @@ export class StaticDungeonScene {
         if (source === this.materials.ice) {
           finish.emissive.setRGB(0.012, 0.025, 0.035);
           finish.roughness = 0.31;
-        } else finish.emissive.setRGB(0.063, 0.054, 0.042);
+        } else if (
+          source === livery ||
+          source === this.materials.cloth ||
+          (this.activeMood.id === "backrooms" && source === this.materials.wood)
+        )
+          finish.emissive.setRGB(0.18, 0.17, 0.16);
+        else finish.emissive.setRGB(0.063, 0.054, 0.042);
         finish.emissiveIntensity = 1;
       }
       lit.userData.sharedDungeonMaterial = true;
@@ -1745,7 +1768,10 @@ export class StaticDungeonScene {
       roomDoorways.push(doorway);
       doorwaysByRoom.set(doorway.roomId, roomDoorways);
     }
-    const placements = new Map<string, Array<{ cell: GridCell; matrix: THREE.Matrix4 }>>();
+    const placements = new Map<
+      string,
+      Array<{ kind: string; cell: GridCell; matrix: THREE.Matrix4 }>
+    >();
     let iceIndex = 0,
       bannerIndex = 0;
     const classicWallArtPlacements = new Map<
@@ -1925,6 +1951,7 @@ export class StaticDungeonScene {
                       this.textureSink,
                     ));
           if (!template) throw new Error(`Missing map prop ${kind}`);
+          if (office) paintArchive(template);
           if (fluted) template.add(mineralCrown(this.materials.stone));
           try {
             const batches = createStaticPropTemplateBatches(template, {
@@ -2074,7 +2101,7 @@ export class StaticDungeonScene {
           );
         }
         const entries = placements.get(shape) ?? [];
-        entries.push({ cell: seatCell, matrix });
+        entries.push({ kind, cell: seatCell, matrix });
         placements.set(shape, entries);
         if (
           office ||
@@ -2120,8 +2147,10 @@ export class StaticDungeonScene {
           this.activeMood,
           wallSpriteRoughness,
         );
-        material.normalScale.setScalar(0.72);
-        material.color.multiplyScalar(this.activeMood.id === "iron" ? 0.48 : 0.74);
+        material.normalScale.setScalar(1.12);
+        material.emissiveMap = material.map;
+        material.emissive.setRGB(0.135, 0.13, 0.125);
+        material.color.multiplyScalar(this.activeMood.id === "iron" ? 0.72 : 0.86);
         if (this.lightGrid) lightRoomProp(material, this.lightGrid, false);
         for (const [chunkKey, chunkEntries] of groupBySpatialChunk(
           artEntries,
@@ -2148,6 +2177,23 @@ export class StaticDungeonScene {
       }
 
       for (const [kind, entries] of placements) {
+        const model = entries[0]!.kind;
+        const enamel =
+          this.activeMood.id === "backrooms" &&
+          ["ossuary-cabinet", "bookshelf", "high-chair"].includes(model);
+        const display = [
+          "banner",
+          "bench",
+          "grave",
+          "ossuary-cabinet",
+          "bookshelf",
+          "weapon-rack",
+          "urns",
+          "high-chair",
+          "debris",
+        ].includes(model);
+        const surface =
+          model === "shardIce" ? "ice" : enamel ? "enamel" : display ? "display" : undefined;
         const templateBatches = this.mapProps.get(`${this.activeMood.id}:${kind}`)!.batches;
         for (const [chunkKey, chunkEntries] of groupBySpatialChunk(
           entries,
@@ -2158,18 +2204,15 @@ export class StaticDungeonScene {
               part.geometry,
               Array.isArray(part.material)
                 ? part.material.map((m) => this.litProp(m))
-                : this.litProp(
-                    part.material,
-                    false,
-                    kind.startsWith("shardIce") ? "ice" : undefined,
-                  ),
+                : this.litProp(part.material, false, surface),
               chunkEntries.length,
             );
-            batch.name = `Map ${kind} chunk ${chunkKey} batch ${partIndex + 1}`;
+            // Keep the placement name stable across crest, ice and pier variants.
+            batch.name = `Map ${model} chunk ${chunkKey} batch ${partIndex + 1}`;
             batch.castShadow = part.castShadow;
             batch.receiveShadow = part.receiveShadow;
             chunkEntries.forEach((entry, index) => batch.setMatrixAt(index, entry.matrix));
-            if (kind.startsWith("banner"))
+            if (model === "banner")
               this.currentResidentFloor!.fixedSceneEffects.hangings.register(
                 batch,
                 1.82,
@@ -3536,7 +3579,7 @@ export class StaticDungeonScene {
     >();
     for (const { seat, definition } of wallPlacements) {
       const p = gridToWorld(dungeon, seat.cell, this.tileSize);
-      const scale = profile.wallDecorScale * (0.96 + random.next() * 0.08) * 0.82;
+      const scale = profile.wallDecorScale * (0.95 + random.next() * 0.1);
       const offset = wallHugWorldOffset(
         seat.intoDx,
         seat.intoDy,
@@ -3723,11 +3766,7 @@ export class StaticDungeonScene {
       const contact = new THREE.InstancedMesh(new THREE.PlaneGeometry(), grime, stains.length);
       contact.name = "Damp around fixings";
       contact.renderOrder = -1;
-      const iron = new THREE.InstancedMesh(
-        cleatGeometry(),
-        this.litProp(cleatMaterial),
-        sockets.length,
-      );
+      const iron = new THREE.InstancedMesh(cleatGeometry(), this.litProp(livery), sockets.length);
       iron.name = "Wall clamps and ceiling sockets";
       stains.forEach((matrix, index) => contact.setMatrixAt(index, matrix));
       sockets.forEach((matrix, index) => iron.setMatrixAt(index, matrix));
@@ -3995,6 +4034,7 @@ export class StaticDungeonScene {
       const maxScaleY = (this.wallHeight - 2.35) / Math.max(0.01, drop);
       const templateName = template.name;
       const family = template.userData.propFamily;
+      const width = family === "oil-lantern" ? 1.38 : family === "hanging-chain" ? 1.12 : 0.93;
       if (family === "hanging-chain" || family === "iron-cage") {
         for (const { cell, y, scaleY } of cells) {
           const point = gridToWorld(dungeon, cell, this.tileSize);
@@ -4028,8 +4068,8 @@ export class StaticDungeonScene {
         instanceCount += chunkCells.length;
         for (const [partIndex, part] of templateBatches.entries()) {
           const material = Array.isArray(part.material)
-            ? part.material.map((partMaterial) => this.litProp(partMaterial))
-            : this.litProp(part.material);
+            ? part.material.map((partMaterial) => this.litProp(partMaterial, false, "pendant"))
+            : this.litProp(part.material, false, "pendant");
           const batch = new THREE.InstancedMesh(part.geometry, material, chunkCells.length);
           batch.name = `Atmosphere ${templateName} chunk ${chunkKey} batch ${partIndex + 1}`;
           batch.castShadow = part.castShadow;
@@ -4039,7 +4079,12 @@ export class StaticDungeonScene {
             position.set(p.x, cell.y, p.z);
             euler.set(0, cell.rot, 0, "YXZ");
             quaternion.setFromEuler(euler);
-            scale.set(0.76, Math.min(cell.scaleY ?? 1, maxScaleY), 0.76);
+            const length = cell.scaleY ?? 1;
+            scale.set(
+              width,
+              Math.min(family === "oil-lantern" ? 0.56 + 0.72 * length : length, maxScaleY),
+              width,
+            );
             matrix.compose(position, quaternion, scale);
             batch.setMatrixAt(index, matrix);
           });
