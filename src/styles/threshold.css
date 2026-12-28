@@ -97,13 +97,20 @@ body.is-booting #menu-corridor {
   color: #d6bc93;
   text-wrap: balance;
 }
-/* Let the browser rasterize the key ring, compass and their filters
-   under the opaque cover. The shell is inert throughout this phase. */
+/* Keep the first HUD paint out of the input handoff. Chromium can cull
+   layers under a fully opaque cover. The shell is inert during boot. */
+.boot-screen[data-loading-maps]:not(.is-done) {
+  opacity: 0.995;
+}
 body.is-booting:has(#boot-screen[data-loading-maps]) .app-shell > .play-hud {
   display: block;
   visibility: visible;
   opacity: 0.01;
   will-change: opacity;
+  & #play-objective {
+    display: block !important;
+    opacity: 1;
+  }
 }
 .boot-screen .boot-screen__track,
 .scene-loader .scene-loader__track,

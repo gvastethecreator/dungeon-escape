@@ -41,7 +41,8 @@ export function takeWelcomeGraphics() {
 async function prime(url: string) {
   const response = await fetch(url, { cache: import.meta.env.PROD ? "force-cache" : "default" });
   if (!response.ok) throw new Error(url + " " + response.status);
-  await response.blob();
+  const file = await response.blob();
+  if (!file.size || file.type.startsWith("text/html")) throw new Error("Missing map file " + url);
 }
 
 export async function prepareWelcomeAssets(

@@ -1548,13 +1548,13 @@ async function preparePlayDraw(current: () => boolean, onLinked?: () => void) {
   await Promise.all([initialEnvironment ?? lighting.bindEnvironment(renderer), povPost.grainReady]);
   await yieldMapLoadFrame();
   if (!current()) return;
+  await uploadEnemyAtlas(renderer, world.getActiveEnemyRuntime(), current, yieldMapLoadFrame);
+  if (!current()) return;
   if (
     (playRendererHandle.isWebGpuRenderer ||
       (renderCaps.canCompileAsync && renderCaps.allowAsyncShaderWarmup)) &&
     typeof renderer.compileAsync === "function"
   ) {
-    await uploadEnemyAtlas(renderer, world.getActiveEnemyRuntime(), current, yieldMapLoadFrame);
-    if (!current()) return;
     if (!webGlRenderer) {
       // WebGPU shares the command encoder. Finish staged transfers before
       // compiling the scene pass so its first draw cannot bulk-upload them.
@@ -1569,7 +1569,6 @@ async function preparePlayDraw(current: () => boolean, onLinked?: () => void) {
       }),
     ]);
     if (composite) throw composite.error;
-    onLinked?.();
     if (webGlRenderer && current()) await uploadVisibleMaps(current);
     // WebGPU shares compile state. Warm the unlit stair separately, using
     // the same offscreen target we will draw into after the final gate.
@@ -1577,11 +1576,10 @@ async function preparePlayDraw(current: () => boolean, onLinked?: () => void) {
       const stair = world.previewPassage();
       playView.runner.preview(stair);
       await povPost.compileAsync(renderer, stair, camera);
-      if (playRendererHandle.isWebGpuRenderer && current())
-        await povPost.primeInstances(renderer, scene, camera, current, yieldMapLoadFrame);
     }
   }
-  if (webGlRenderer && current()) {
+  onLinked?.();
+  if (current()) {
     await povPost.primeGeometry(renderer, scene, camera, current, yieldMapLoadFrame);
   }
   if (!current()) return;

@@ -1,4 +1,4 @@
-import { warmInstancePass, warmWebGlMaterials, warmWebGlGeometry } from "./WarmInstancePass";
+import { warmGeometry, warmWebGlMaterials } from "./WarmInstancePass";
 import { LightVolume } from "./LightVolume";
 import { surfaceResponse } from "./SurfaceResponse";
 import { HurtFilm } from "./HurtFilm";
@@ -930,10 +930,13 @@ export class PovPostFx {
     current: () => boolean,
     nextFrame: () => Promise<void>,
   ) {
-    await warmWebGlGeometry(
+    const pipeline = this.tslPipeline;
+    if (pipeline && !this.compositePrimed) return;
+    await warmGeometry(
       scene,
       camera,
       () => {
+        if (pipeline) return pipeline.render(renderer, scene, camera);
         const target = renderer.getRenderTarget();
         try {
           renderer.setRenderTarget(this.sceneTarget);
@@ -944,26 +947,9 @@ export class PovPostFx {
       },
       current,
       nextFrame,
+      !!pipeline,
     );
-  }
-
-  async primeInstances(
-    renderer: DungeonRenderer,
-    scene: THREE.Scene,
-    camera: THREE.Camera,
-    current: () => boolean,
-    nextFrame: () => Promise<void>,
-  ) {
-    const pipeline = this.tslPipeline;
-    if (!pipeline || !this.compositePrimed) return;
-    await warmInstancePass(
-      scene,
-      camera,
-      () => pipeline.render(renderer, scene, camera),
-      current,
-      nextFrame,
-    );
-    pipeline.resetHistory();
+    pipeline?.resetHistory();
   }
 
   /**
