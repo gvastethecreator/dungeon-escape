@@ -18,11 +18,11 @@ export function ironPaving(grit: Uint8Array, size: number) {
       const r = Math.hypot(dx, dy);
       const bolt = Math.max(0, 1 - Math.abs(r - 3) / 2);
       const socket = Math.max(0, 1 - Math.abs(r - 4.7) / 1.8);
-      const slope = 84 * (bevel - socket);
+      const slope = 65 * (bevel - socket);
       out[k] = grit[k]! + Math.sign(u) * (dx * bolt * 39 - (a < b ? slope : 0));
       out[k + 1] = grit[k + 1]! + Math.sign(v) * (dy * bolt * 39 - (b <= a ? slope : 0));
       out[k + 2] =
-        119 + pit * 72 - line * 223 + bevel * (69 + pit * 58) - socket * 125 + (r < 3 ? 85 : 0);
+        112 + pit * 91 - line * 223 + bevel * (45 + pit * 66) - socket * 125 + (r < 3 ? 85 : 0);
       out[k + 3] = 128;
     }
   return new Uint8Array(out.buffer);
