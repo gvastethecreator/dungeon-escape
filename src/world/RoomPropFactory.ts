@@ -1681,9 +1681,36 @@ function banner(materials: DungeonMaterials): THREE.Group {
     p.setY(i, y + drop ** 7 * (0.052 * fold + (i % 7 === 0 ? 0.14 : 0)));
   }
   fabric.computeVertexNormals();
+  // Carry the stitching over the same folds and tears as the fabric.
+  const stitching = fabric.clone();
+  const threads = stitching.getAttribute("position");
+  const triangles: number[] = [];
+  for (let row = 0; row < 12; row++)
+    for (let col = 0; col < 24; col++) {
+      const dx = Math.abs(col - 11.5),
+        dy = Math.abs(row - 4);
+      const edge = dx === 10.5 || row === 1;
+      const crest = (dx < 1 && row < 9 && row > 1) || (row === 4 && dx < 4) || dx + dy * 2 === 5.5;
+      if (!edge && !crest) continue;
+      const i = row * 25 + col;
+      triangles.push(i, i + 25, i + 1, i + 25, i + 26, i + 1);
+    }
+  for (let i = 0; i < threads.count; i++) threads.setZ(i, threads.getZ(i) + 0.004);
+  stitching.setIndex(triangles);
   const cloth = mesh(fabric, materials.cloth, "Torn heraldic banner");
+  cloth.add(mesh(stitching, materials.brass, "Worn brocade border and cross"));
   cloth.position.set(0, 1, 0.04);
-  root.add(rail, cloth);
+  const tabs: PlacedGeometry[] = [];
+  for (const side of [-1, 1]) {
+    tabs.push({ geometry: new THREE.OctahedronGeometry(0.072), position: [side * 0.611, 1.82, 0] });
+    for (const u of [0.155, 0.457])
+      tabs.push({
+        geometry: new THREE.TorusGeometry(0.051, 0.014, 5, 12),
+        rotation: [0, Math.PI / 2, 0],
+        position: [side * u, 1.819, 0],
+      });
+  }
+  root.add(rail, cloth, mesh(mergePlaced(tabs), materials.iron, "Banner rings and finials"));
   return root;
 }
 
@@ -1693,21 +1720,37 @@ function groundDetail(kind: string, materials: DungeonMaterials, variant = 0): T
   if (kind === "debris") return createImageSculptedAmbient("ground-debris", materials, variant);
   const root = new THREE.Group();
   root.name = `Ground detail ${kind}`;
-  const color = kind === "moss" ? 0x485343 : 0x202222;
-  const detail = mesh(
-    new THREE.CircleGeometry(0.65, 8),
-    new THREE.MeshLambertMaterial({
-      map: materials.darkStone.map,
-      color,
-      transparent: true,
-      opacity: 0.72,
-      depthWrite: false,
-    }),
-    `${kind} textured floor decal`,
-  );
-  detail.rotation.x = -Math.PI / 2;
-  detail.position.y = 0.012;
-  root.add(detail);
+  const moss = kind === "moss";
+  const parts: PlacedGeometry[] = [];
+  for (let i = 0; i < 17; i++) {
+    const a = i * 2.4 + variant;
+    if (moss) {
+      const r = 0.115 * Math.sqrt(i);
+      const tuft = new THREE.IcosahedronGeometry(0.113 + 0.036 * Math.sin(i * 3.2), 0);
+      tuft.scale(1.24, 0.41, 1);
+      parts.push({
+        geometry: tuft,
+        position: [Math.cos(a) * r, 0.016, Math.sin(a) * r],
+        rotation: [0, a, 0],
+      });
+    } else {
+      // Two splintered lips along a winding split. Keep the fragments
+      // below boot height and the centre open to the paving.
+      const x = (i - 8) * 0.064,
+        z = 0.048 * Math.sin(i * 1.13) + x * 0.41;
+      for (const side of [-1, 1])
+        parts.push({
+          geometry: new THREE.TetrahedronGeometry(0.065).scale(1.45, 0.41, 0.77),
+          position: [x, 0.009, z + side * 0.052],
+          rotation: [0, a, side * 0.1],
+        });
+    }
+  }
+  const surface = objectMaterialVariant(materials.darkStone, kind, (mat) => {
+    mat.color.setHex(moss ? 0x647531 : 0x302922);
+    mat.roughness = 0.97;
+  });
+  root.add(mesh(mergePlaced(parts), surface, moss ? "Moss cushions" : "Fractured stone lips"));
   return root;
 }
 

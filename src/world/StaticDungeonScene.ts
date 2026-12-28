@@ -1624,8 +1624,8 @@ export class StaticDungeonScene {
 
   private runtimeChestCatalogKey(): string {
     if (this.activeMood.id === "ancient")
-      return "rigid-prop/v2:family:chest:topology:ancient-oak-v2:bake:normalized";
-    return "rigid-prop/v2:family:chest:topology:image-sculpted-iron-bound-treasure-chest-v4:bake:normalized";
+      return "rigid-prop/v2:family:chest:topology:ancient-oak-v3:bake:normalized";
+    return "rigid-prop/v2:family:chest:topology:image-sculpted-iron-bound-treasure-chest-v5:bake:normalized";
   }
 
   private registerRuntimeDoorTemplateGeometry(template: THREE.Object3D): void {
