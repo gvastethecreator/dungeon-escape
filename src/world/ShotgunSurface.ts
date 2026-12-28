@@ -31,8 +31,15 @@ export function shotScenery(
   ray.origin.copy(origin);
   ray.origin.y -= room.floor ?? 0;
   ray.direction.copy(d);
+  // Skip objects outside the ray's reachable quadrant before the slab test.
+  // max is a distance, and may be infinite where there is no wall.
+  const minX = d.x < 0 ? origin.x - max : origin.x;
+  const maxX = d.x > 0 ? origin.x + max : origin.x;
+  const minZ = d.z < 0 ? origin.z - max : origin.z;
+  const maxZ = d.z > 0 ? origin.z + max : origin.z;
   let best = max;
   for (const box of props.colliders) {
+    if (box.maxX < minX || box.minX > maxX || box.maxZ < minZ || box.minZ > maxZ) continue;
     bounds.min.set(box.minX, box.minY ?? 0, box.minZ);
     bounds.max.set(box.maxX, box.maxY ?? room.height, box.maxZ);
     if (!ray.intersectBox(bounds, hit)) continue;
@@ -51,6 +58,7 @@ export function shotScenery(
     const cross = Math.abs(Math.cos(door.root.rotation.y)) > 0.7;
     const w = cross ? room.tile * 0.5 : 0.08,
       h = cross ? 0.08 : room.tile * 0.5;
+    if (x + w < minX || x - w > maxX || z + h < minZ || z - h > maxZ) continue;
     bounds.min.set(x - w, 0, z - h);
     bounds.max.set(x + w, 2.7, z + h);
     if (!ray.intersectBox(bounds, hit)) continue;

@@ -17,6 +17,15 @@ function mark() {
     age: 0,
     life: 0,
     water: false,
+    landed: false,
+    angle: 0,
+    skid: 0,
+    radius: 0,
+    seed: 0,
+    left: 0,
+    right: 0,
+    low: 0,
+    high: 0,
     // Local tangent, bitangent, delayed gravity and meniscus brightness.
     shape: new Float32Array(stride * 4),
   };
@@ -106,10 +115,8 @@ export class ImpactStains {
     // u cross v = receiver normal. On a wall, v is always up.
     const a = wall ? v.x * n.z - v.z * n.x : v.x;
     const b = wall ? v.y : -v.z;
-    const angle = Math.atan2(b, a);
-    const c = Math.cos(angle),
-      s = Math.sin(angle);
-    const skid = m.water
+    m.angle = Math.atan2(b, a);
+    m.skid = m.water
       ? 1.1
       : room.mood === "frost" && !wall
         ? 2.6
@@ -151,6 +158,23 @@ export class ImpactStains {
         else low -= tile;
       }
     }
+    // Snapshot contact bounds now. Build the fan when the drop lands,
+    // spreading simultaneous kills over their actual flight times.
+    m.landed = false;
+    m.radius = r;
+    m.seed = seed;
+    m.left = left;
+    m.right = right;
+    m.low = low;
+    m.high = high;
+  }
+
+  private shape(m: ReturnType<typeof mark>) {
+    m.landed = true;
+    const { angle, skid, radius: r, seed, left, right, low, high } = m;
+    const wall = m.normal.y === 0;
+    const c = Math.cos(angle),
+      s = Math.sin(angle);
     let k = 0;
     for (let f = 0; f < fans.length; f++) {
       const count = fans[f]!;
@@ -187,6 +211,7 @@ export class ImpactStains {
       if (m.age >= m.life) continue;
       pending = true;
       if (m.age < 0) continue;
+      if (!m.landed) this.shape(m);
       const { age, life, water, center, normal: n, color } = m;
       const f = age / life;
       const size = water
