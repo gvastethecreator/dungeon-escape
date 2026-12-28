@@ -1,5 +1,6 @@
 import { FIRE_GRAIN } from "../systems/OrganicFire";
 import { HeroAura } from "./HeroAura";
+import { SLOW_CURSE_DURATION_SECONDS } from "../game/SlowCurse";
 import type { ControllerState } from "../player/FirstPersonController";
 import { WORLD_WALL_HEIGHT } from "./WorldMetrics";
 import { Footprints } from "./Footprints";
@@ -397,7 +398,7 @@ export class PowerMatter {
       }
   }
   readonly aura = new HeroAura();
-  private pull = 0;
+  private readonly soles = Array.from({ length: 2 }, () => ({ x: 0, z: 0, step: -1 }));
   private angle = 0;
   private ironTime = 2;
   private swarmTime = 0;
@@ -473,7 +474,7 @@ export class PowerMatter {
   reset() {
     this.haul = this.ash = this.shock = 6;
     this.aura.reset();
-    this.pull = 0;
+    for (const sole of this.soles) sole.step = -1;
     this.ironTime = 2;
     this.swarmTime = 0;
     this.flight = 1;
@@ -1174,26 +1175,43 @@ export class PowerMatter {
           }
       } else this.ground.paw(mark.x, mark.z, mark.yaw, t);
     }
-    if (slow) {
-      const pace = Math.min(1, world.windSpeed / 2.6) * motion;
-      this.pull += world.windSpeed * dt * 0.76;
-      const { x: dx, y: dz } = world.windDirection;
-      const yaw = Math.atan2(dx, dz);
-      // Alternate the two soles. Each strand stays planted as the foot lifts.
-      for (const side of [-1, 1]) {
-        const u = (this.pull + (side > 0 ? 0.5 : 0)) % 1;
-        const reach = 1.44 - u * 1.31;
-        if (pace > 0.06)
-          this.ground.tar(
-            viewer.x + dx * reach + dz * side * 0.21,
-            viewer.z + dz * reach - dx * side * 0.21,
-            dx * (0.44 - reach),
-            dz * (0.44 - reach),
-            0.43 * Math.sqrt(pace) * Math.sin(Math.PI * u),
-            yaw,
-            u,
-          );
+  }
+
+  // Plant each lower bead once. Only the upper end follows the boot until
+  // the strand tears, including when the player pivots in place.
+  private tether(player: ControllerState, left: number, reduced: boolean) {
+    const age = SLOW_CURSE_DURATION_SECONDS - left;
+    const life = smoothstep(0, 0.39, age) * smoothstep(0, 0.77, left);
+    const dx = -Math.sin(player.lookYaw),
+      dz = -Math.cos(player.lookYaw);
+    const pace = player.moving ? 1 : 0;
+    for (let i = 0; i < 2; i++) {
+      const side = i ? 1 : -1;
+      const sole = this.soles[i]!;
+      const beat = player.stridePhase / tau + i * 0.5;
+      const step = Math.floor(beat);
+      const phase = (beat - step) * pace;
+      const toe = 0.14 + 0.36 * player.slideDepth + 0.16 * Math.cos(tau * phase) * pace;
+      const x = player.position.x + dx * toe + dz * side * 0.2;
+      const z = player.position.z + dz * toe - dx * side * 0.2;
+      const stretched = (sole.x - x) ** 2 + (sole.z - z) ** 2;
+      if (player.grounded && (sole.step !== step || stretched > 1.12)) {
+        sole.x = x + dx * 0.71 + dz * side * 0.28;
+        sole.z = z + dz * 0.71 - dx * side * 0.28;
+        sole.step = step;
       }
+      if (sole.step < 0) continue;
+      const lift = reduced ? 0 : Math.sin(Math.PI * phase) * 0.22;
+      const jump = Math.max(0, player.jumpHeight);
+      this.ground.tar(
+        sole.x,
+        sole.z,
+        x - sole.x,
+        z - sole.z,
+        (0.23 + lift + jump) * life,
+        Math.atan2(x - sole.x, z - sole.z),
+        Math.max(phase, 1 - life, jump),
+      );
     }
   }
   update(
@@ -1232,6 +1250,9 @@ export class PowerMatter {
     this.airborne(dt, world, viewer, reduced);
     this.eruption(dt, reduced, world.phoenixAge, viewer);
     this.hoard(world, reduced);
+    if (player && world.slowCurseRemaining) this.tether(player, world.slowCurseRemaining, reduced);
+    else if (this.soles[0]!.step !== -1 || this.soles[1]!.step !== -1)
+      for (const sole of this.soles) sole.step = -1;
     this.traces(dt, viewer, actors, world, reduced);
     this.ground.end();
     this.shells.visible = this.carapaces > 0;
