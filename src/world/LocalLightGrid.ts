@@ -199,6 +199,7 @@ export class LocalLightGrid {
     spread = 1,
     shaftTime?: number,
     roomViewer?: THREE.Vector3Like,
+    gate?: THREE.Group,
   ): void {
     const cx = (p.x - this.transform.x) / STEP - 0.5;
     const cy = (p.z - this.transform.y) / STEP - 0.5;
@@ -279,6 +280,9 @@ export class LocalLightGrid {
           }
         }
         if (!visible) continue;
+        // A freestanding gate has walkable cells behind it. Keep its light
+        // on the approach side, including when viewed around a corner.
+        if (gate && dx * (p.x - gate.position.x) + dz * (p.z - gate.position.z) < -0.9) continue;
         if (shaftTime !== undefined)
           energy *= wave
             ? 0.35 + 0.65 * Math.max(0, this.shaftColumns[i]! * rowWave)
@@ -340,7 +344,52 @@ export class LocalLightGrid {
   }
 
   private readonly itemPoint = new THREE.Vector3();
-  private local(p: THREE.Vector3Like, power: number, distance: number): void {
+  private lightGate(
+    gate: THREE.Group,
+    dungeon: DungeonData,
+    tile: number,
+    viewer: THREE.Vector3Like,
+    reduced: boolean,
+  ) {
+    const { x, z } = gate.position;
+    const distance = Math.hypot(viewer.x - x, viewer.z - z);
+    if (distance > 19) return;
+    const yaw = gate.rotation.y;
+    const s = Math.sin(yaw),
+      c = Math.cos(yaw);
+    const opening = Math.min(1, gate.userData.opening / 3.19);
+    const rise = THREE.MathUtils.smoothstep(opening, 0, 0.78);
+    const flare = reduced ? 0 : Math.sin(Math.PI * opening);
+    const fade = 1 - THREE.MathUtils.smoothstep(distance, 15, 19);
+    const tint: THREE.Color = gate.userData.tunnel.light;
+    // Change hue as the first sliver opens, before the flare. Otherwise
+    // opposite map colours mix to white at the brightest part of the lift.
+    this.color
+      .setHex(roomLight[this.mood].shaft)
+      .lerp(tint, THREE.MathUtils.smoothstep(opening, 0, 0.16));
+    this.color.multiplyScalar(1 / Math.max(0.5, this.color.r, this.color.g, this.color.b));
+    const gain = 1 / (0.86 + 0.45 * this.color.g);
+    if (opening > 0 && this.volume) {
+      this.volume.threshold.set(x, z, yaw, opening);
+      this.volume.gateTint.copy(this.color).multiplyScalar(fade * gain * (1 + 0.65 * flare));
+    }
+    const p = this.position.set(x + s, 2.14 - 0.48 * rise, z + c);
+    this.spill(
+      dungeon,
+      tile,
+      p,
+      3.65 + 2.05 * rise,
+      (5 + 16 * rise + 10 * flare) * fade * gain,
+      4,
+      undefined,
+      undefined,
+      gate,
+    );
+    if ((viewer.x - x) * s + (viewer.z - z) * c > 0 && hasGridLineOfSight(dungeon, viewer, p, tile))
+      this.local(p, (5 + 9 * rise + 8 * flare) * fade * gain, distance, 2.05);
+  }
+
+  private local(p: THREE.Vector3Like, power: number, distance: number, radius = 2.35): void {
     const score = power / (1 + distance * distance);
     let weakest = 0;
     for (let i = 1; i < this.pool.length; i++)
@@ -348,6 +397,7 @@ export class LocalLightGrid {
     if (score <= this.ranks[weakest]!) return;
     this.ranks[weakest] = score;
     const light = this.pool[weakest]!;
+    light.distance = radius;
     light.position.copy(p);
     light.color.copy(this.color);
     light.intensity = power;
@@ -411,7 +461,7 @@ export class LocalLightGrid {
     handLight: THREE.Vector3Like = viewer,
     muzzleFlash = 0,
     mirrorRemaining = 0,
-    gatePosition: THREE.Vector3Like | null = null,
+    gate: THREE.Group | null = null,
     camera?: THREE.PerspectiveCamera,
   ): void {
     if (!this.enabled) return;
@@ -650,6 +700,7 @@ export class LocalLightGrid {
         );
       }
     }
+    if (gate) this.lightGate(gate, dungeon, tile, viewer, reduced);
     for (const chest of runtime.chests) {
       const p = chest.root.position;
       if (chest.opened) {
@@ -1072,7 +1123,7 @@ export class LocalLightGrid {
         viewer,
         air.lights,
         air.fine,
-        gatePosition,
+        gate && !gate.userData.open ? gate.position : null,
         camera,
       );
     life?.update(

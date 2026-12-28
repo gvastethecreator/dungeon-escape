@@ -1870,20 +1870,9 @@ export class DungeonWorld {
       this.handLight,
       this.shotgunFlash,
       this.mirrorLight,
-      this.gateOpen ? null : this.exitPosition,
+      this.gateRoot,
       camera,
     );
-    const volume = this.localLight.volume;
-    const gate = this.gateRoot;
-    if (volume && gate && gate.userData.opening > 0) {
-      volume.threshold.set(
-        gate.position.x,
-        gate.position.z,
-        gate.rotation.y,
-        Math.min(1, gate.userData.opening / 3.19),
-      );
-      volume.gateTint.copy(gate.userData.tunnel.light);
-    }
   }
 
   /** Apply distance/billboard visibility before shader warmup sees the scene. */

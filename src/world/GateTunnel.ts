@@ -141,8 +141,8 @@ export function createPassage() {
     const top = stairElevation(depth - 0.25);
     profile.push(
       [depth - 0.035, top, 1],
-      [depth, top, 1.22],
-      [depth, stairElevation(depth + 0.25), 0.54],
+      [depth, top, 1.62],
+      [depth, stairElevation(depth + 0.25), 0.46],
     );
   }
   profile.push([8, stairElevation(8), 1], [12, stairElevation(12), 1]);
@@ -183,11 +183,12 @@ export function createPassage() {
     for (let i = 0; i < pos.count; i++) {
       const depth = -pos.getZ(i);
       const edge = mat === paving ? profile[Math.floor(i / columns)]![2] : 1;
-      const direct = mat === paving ? 0.85 : 0.52 + 0.16 * Math.max(0, normal.getZ(i));
+      const direct = mat === paving ? 0.92 : 0.67 + 0.28 * Math.max(0, normal.getZ(i));
       const glow =
-        0.27 +
-        0.42 * Math.exp(-((depth - 2.7) ** 2) * 0.65) +
-        0.78 * THREE.MathUtils.smoothstep(depth, 3.8, 8.4);
+        0.38 +
+        0.36 * Math.exp(-depth * depth) +
+        0.69 * Math.exp(-((depth - 2.7) ** 2) * 0.65) +
+        1.42 * THREE.MathUtils.smoothstep(depth, 3.8, 8.4);
       const value = edge * direct * glow * (1 - 0.23 * Math.abs(pos.getX(i)));
       colors.setXYZ(i, value, value, value);
     }
@@ -232,7 +233,7 @@ export function createPassage() {
       const x = 1.06 * Math.sin(34 * i),
         z = -0.48 - 7.4 * ((i * 0.618) % 1),
         y = stairElevation(-z) + 1.7 + 1.41 * Math.cos(21 * i);
-      const r = (final ? 1 : 1.48) * (0.0016 + 0.0019 * (i % 4));
+      const r = (final ? 1 : 1.87) * (0.0016 + 0.0019 * (i % 4));
       vertex(x - r, y, z, 0.27, 3);
       vertex(x + r, y, z, 0.52, 3);
       vertex(x, y + r * 1.65, z, 0.85, 5);
@@ -291,15 +292,15 @@ export function createPassage() {
       wall.wrapS = wall.wrapT = floor.wrapS = floor.wrapT = THREE.RepeatWrapping;
       light.setHex(final ? 0xc3e2ff : tint);
       atmosphere(light, final);
-      stone.color.copy(light).multiplyScalar(0.68).addScalar(0.32);
+      stone.color.copy(light).multiplyScalar(0.82).addScalar(0.28);
       paving.color.copy(stone.color);
       for (let i = 0; i < endPos.count; i++) {
         const x = (skyGrid.getX(i) - 0.5) * 4.2,
           y = (skyGrid.getY(i) - 0.5) * 4.8;
         endPos.setXYZ(i, x, stairElevation(8) + 1.77 + y, final ? -8.14 : -11.86);
         const d = (x + 0.13 * Math.sin(5 * y)) ** 2 * 1.24 + (y - 0.12) ** 2 * 0.46;
-        const glow = final ? 3.8 : 0.12 + 1.46 * Math.exp(-1.25 * d);
-        const core = final ? 0 : 0.38 * Math.exp(-7 * d);
+        const glow = final ? 3.8 : 0.36 + 2.55 * Math.exp(-0.83 * d);
+        const core = final ? 0 : 0.62 * Math.exp(-4 * d);
         radiance.setXYZ(
           i,
           light.r * glow + core,
