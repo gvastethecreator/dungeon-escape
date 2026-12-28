@@ -1,3 +1,4 @@
+import { unravel } from "./WornCloth";
 import { footing, niche, timber, plank, stoneGain } from "./AncientStone";
 import { RoomGroups } from "./RoomGroups";
 import * as THREE from "three";
@@ -249,6 +250,7 @@ function standard(bay: HallBay, cloth: SceneGeometry, top: number, seed: number)
     height = 1.92;
   const sheet = new THREE.PlaneGeometry(width, height, 42, 36);
   const p = sheet.getAttribute("position");
+  unravel(sheet, seed);
   const field: number[] = [],
     gold: number[] = [];
   for (let i = 0; i < sheet.index!.count; i += 3) {
@@ -262,7 +264,10 @@ function standard(bay: HallBay, cloth: SceneGeometry, top: number, seed: number)
       Math.abs(r - 0.215) < 0.031 ||
       (r < 0.385 && r > 0.24 && Math.cos(8 * angle) > 0.55);
     const part =
-      sun || Math.abs(Math.abs(x) - 0.51) < 0.034 || Math.abs(y + 0.856) < 0.04 ? gold : field;
+      (sun || Math.abs(Math.abs(x) - 0.51) < 0.034 || Math.abs(y + 0.856) < 0.04) &&
+      Math.sin(v * 9 + seed) < 0.83
+        ? gold
+        : field;
     part.push(v, sheet.index!.getX(i + 1), sheet.index!.getX(i + 2));
   }
   for (let i = 0; i < p.count; i++) {
@@ -280,8 +285,8 @@ function standard(bay: HallBay, cloth: SceneGeometry, top: number, seed: number)
     );
   }
   sheet.computeVertexNormals();
-  bay.geometry(sheet.clone().setIndex(field), 0xfa3020, 0, top, 0, 0, 0, 0, cloth);
-  bay.geometry(sheet.setIndex(gold), 0xffefd3, 0, top, 0, 0, 0, 0, cloth);
+  bay.geometry(sheet.clone().setIndex(field), 0x844f42, 0, top, 0, 0, 0, 0, cloth);
+  bay.geometry(sheet.setIndex(gold), 0xbc9869, 0, top, 0, 0, 0, 0, cloth);
   cloth.endCell(bay.x, bay.z);
 }
 

@@ -120,3 +120,46 @@ export function cleatGeometry() {
   }
   return swatch(mergePlaced(parts), 4);
 }
+
+// Even-numbered galleries use two logical slots. Change the subjects on
+// those same mounts, keeping the portrait eyes on their original anchors.
+export function gallerySubject(mood: DungeonMoodId, slot: number) {
+  if (slot === 0 && ["grim", "iron", "sunken", "fungal"].includes(mood)) return 1;
+  if (slot === 2 && ["molten", "ash", "obsidian", "verdant"].includes(mood)) return 3;
+  return slot;
+}
+
+// Offsets in the 256 px cells of iron-ash-wall-art. The old square bevel
+// landed in transparent margins on all four cards.
+export function galleryRelief(subject: number) {
+  const g = new THREE.PlaneGeometry(2.3, 2.3, 24, 24);
+  const p = g.getAttribute("position"),
+    uv = g.getAttribute("uv");
+  for (let i = 0; i < p.count; i++) {
+    const x = uv.getX(i) * 256,
+      y = (1 - uv.getY(i)) * 256;
+    let z = 0.018;
+    if (subject === 3) {
+      const drop = THREE.MathUtils.smoothstep(y, 23, 208);
+      z =
+        0.042 +
+        drop * (0.02 + 0.021 * Math.sin(x * 0.142 + drop * 1.9)) +
+        0.036 * Math.exp(-(((y - 29) / 7) ** 2));
+    } else {
+      const inset =
+        subject === 0
+          ? Math.min(46 - Math.abs(x - 136), y - 43, 231 - y)
+          : subject === 1
+            ? Math.min(60 - Math.hypot(x - 116, Math.min(0, y - 101)), 221 - y)
+            : Math.min(95 - Math.abs(x - 133), 70 - Math.abs(y - 116));
+      const width = subject === 2 ? 13 : 18;
+      const lip =
+        THREE.MathUtils.smoothstep(inset, -3, 4) *
+        (1 - THREE.MathUtils.smoothstep(inset, width - 6, width));
+      z += 0.067 * lip;
+    }
+    p.setZ(i, z);
+  }
+  g.computeVertexNormals();
+  return g;
+}

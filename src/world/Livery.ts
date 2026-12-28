@@ -1,4 +1,5 @@
 import * as T from "three";
+import { fadeBrocade, unravel } from "./WornCloth";
 import { STANDARD_RETURN } from "./HangingMotion";
 import { bevelBoxGeometry, mergePlaced, type PlacedGeometry } from "./ObjectGeometryKit";
 
@@ -12,6 +13,7 @@ const load = (suffix: string) =>
     ? loader.loadAsync("/assets/models/livery" + suffix + ".webp")
     : new T.Texture();
 const [map, normalMap, orm] = await Promise.all([load(""), load("-normal"), load("-orm")]);
+if (typeof Bun === "undefined") map.image = fadeBrocade(map.image as HTMLImageElement);
 map.colorSpace = T.SRGBColorSpace;
 map.magFilter = T.NearestFilter;
 for (const t of [map, normalMap, orm]) t.anisotropy = 4;
@@ -143,6 +145,7 @@ export function standard(variant: number) {
         hem * (paper ? 0.077 : 0.028),
     );
   }
+  if (!paper) unravel(fabric, variant);
   fabric.computeVertexNormals();
   parts.push({ geometry: swatch(fabric, variant) });
   if (!paper) {

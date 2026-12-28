@@ -1,3 +1,4 @@
+import { fallenKing } from "./FallenRelics";
 import { Box3, Matrix4, Vector3 } from "three";
 import { charredBeam } from "./AshTimber";
 import { GroundContact } from "./GroundContact";
@@ -275,7 +276,12 @@ export function* torchlitRooms(
       b.carved("shards", 0xc59a65, 1.12, -0.016, 0.54, 0.73, 0.12, 0.52, -0.81);
     } else if (mood === "grim") {
       b.carved("altar", 0xcdad98, -0.28, -0.026, -0.34, 1.57, 0.55, 0.86, -0.35);
-      b.carved("bones", 0xffe5b9, 0.02, 0.47, -0.22, 0.82, 0.43, 0.64, 0.35);
+      // The broken crown rests between the candle groups on the chipped altar.
+      props.append(
+        fallenKing,
+        frame.multiply(new Matrix4().makeRotationY(0.28 * side).setPosition(-0.04, 0.43, -0.21)),
+        0xffe5be,
+      );
       for (const [u, y, w, s] of [
         [-0.56, 0.49, -0.32, 0.68],
         [0.43, 0, 0.18, 0.46],

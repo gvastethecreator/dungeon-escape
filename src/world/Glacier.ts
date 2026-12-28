@@ -1,3 +1,4 @@
+import { iceCrown } from "./FallenRelics";
 import * as THREE from "three";
 import { gridToWorld } from "../dungeon/gridCollision";
 import { frozenMasonry, ridge } from "./FrozenMasonry";
@@ -183,13 +184,7 @@ export function* glacier(
     v.at(threshold.x, threshold.z, threshold.yaw);
     const crust = ridge(4, 17);
     const slabs = [splinter(0.8, true), splinter(3.7, true), splinter(5.3, true)];
-    for (const [i, x, z, w, h, lean] of [
-      [0, -0.38, -0.06, 0.52, 1.19, 0.41],
-      [1, 0.22, -0.22, 0.42, 1.03, -0.44],
-      [2, 0.54, 0.21, 0.31, 0.62, 0.09],
-      [0, -0.1, 0.41, 0.34, 0.55, 0.52],
-    ] as const)
-      v.piece(slabs[i]!, 0xa6dbed, x, -0.08, z, w, h, w * 0.68, lean, i * 0.74);
+    v.piece(iceCrown, 0xa6dbed, 0, -0.06, 0);
     for (let i = 0; i < 18; i++) {
       const a = i * 2.39,
         c = Math.cos(a),

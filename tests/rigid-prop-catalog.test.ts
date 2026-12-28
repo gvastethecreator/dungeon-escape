@@ -592,7 +592,7 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
   colliders: 38,
   reservationsFingerprint: "fnv1a-06fd6719",
   // Carved Ash pillars and four batches of relief wall art.
-  fingerprint: "fnv1a-05b780e5",
+  fingerprint: "fnv1a-f90af2c3",
 });
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
@@ -886,8 +886,8 @@ describe("RDL-05 rigid prop catalog", () => {
         // Relief atlases, batched props and the lit door surround
         // participate in the same exact-once disposal checks below.
         assetTextures: 28,
-        // One mesh per sculpted relic replaces the separate glass, trim and liquid.
-        catalogGeometries: 56,
+        // The two artwork subjects now have distinct relief profiles.
+        catalogGeometries: 57,
         doorGeometries: 4,
         materials: 42,
       });

@@ -1,3 +1,4 @@
+import { galleryRelief } from "../src/world/FittingGeometry";
 import { describe, expect, test } from "bun:test";
 
 // The sprite material contract lives in BiomeDecorMaterial since the dual-mode
@@ -20,8 +21,24 @@ describe("wall sprite material contract", () => {
   });
 
   test("keeps square atlas cells uniformly scaled with a raised border", () => {
-    expect(worldSource).toContain("new THREE.PlaneGeometry(2.3, 2.3, 24, 24)");
-    expect(worldSource).toContain("p.setZ(i, edge > 1.1 ? 0 : edge > 0.95 ? 0.085 : 0.018)");
+    for (const [subject, edge] of [
+      [0, 9],
+      [1, 6],
+      [2, 4],
+    ] as const) {
+      const frame = galleryRelief(subject);
+      expect(frame.parameters).toEqual({
+        width: 2.3,
+        height: 2.3,
+        widthSegments: 24,
+        heightSegments: 24,
+      });
+      const p = frame.getAttribute("position");
+      const middle = 12 * 25;
+      expect(p.getZ(middle + edge)).toBeGreaterThan(p.getZ(middle + 12) + 0.045);
+      expect(p.getZ(middle + edge)).toBeGreaterThan(p.getZ(middle) + 0.045);
+      frame.dispose();
+    }
     expect(worldSource).toContain("new THREE.Vector3(1, 1, 1)");
     expect(worldSource).not.toContain("createPictureFrameGeometry");
     expect(worldSource).not.toContain("wall decor dimensional frames");

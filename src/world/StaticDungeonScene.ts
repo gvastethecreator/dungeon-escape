@@ -4,7 +4,15 @@ import { hiddenCell } from "../dungeon/HiddenRoom";
 import { dressFloor } from "./FloorScenes";
 import { mineralCrown } from "./ObsidianVeins";
 import { forgePlate } from "./IronPost";
-import { fittingGeometry, temperFitting, cleatGeometry, wallArtworkSlot } from "./FittingGeometry";
+import { bindArchive } from "./ArchiveBindings";
+import {
+  gallerySubject,
+  galleryRelief,
+  fittingGeometry,
+  temperFitting,
+  cleatGeometry,
+  wallArtworkSlot,
+} from "./FittingGeometry";
 import { livery, pitIron, RAIL_HEIGHT, seatStandard } from "./Livery";
 import { addPassageLights } from "./PassageLights";
 import { ashOpening } from "./AshBanks";
@@ -1602,6 +1610,11 @@ export class StaticDungeonScene {
           finish.emissiveIntensity = 0.78;
         }
       }
+      if (surface === "display" && source === carvedOak) {
+        finish.vertexColors = true;
+        finish.emissive.setRGB(0.13, 0.15, 0.18);
+        finish.normalScale.setScalar(0.98);
+      }
       if (surface === "ice") {
         finish.vertexColors = true;
         finish.transparent = true;
@@ -1951,12 +1964,19 @@ export class StaticDungeonScene {
         const pier =
           kind === "pillar" &&
           ["ancient", "molten", "frost", "ash", "verdant"].includes(this.activeMood.id);
+        // Opposite posts used to show the same device. Alternate along
+        // both axes without changing the rail or its support.
         const badge =
           kind !== "banner"
             ? undefined
             : this.activeMood.id === "backrooms"
               ? 2
-              : (bannerIndex++ + dungeon.seedHash) & 1;
+              : dungeon.options.circuit === "campaign"
+                ? (dungeon.seedHash +
+                    Number(cell.x < room.center.x) +
+                    Number(cell.y < room.center.y)) &
+                  1
+                : (bannerIndex++ + dungeon.seedHash) & 1;
         // The biome belongs in the cache key, not the shared pillar family name.
         const shape =
           badge !== undefined
@@ -1998,6 +2018,7 @@ export class StaticDungeonScene {
                     ));
           if (!template) throw new Error(`Missing map prop ${kind}`);
           if (office) paintArchive(template);
+          else if (furniture) bindArchive(template, kind === "bookshelf", this.activeMood.id);
           if (fluted) template.add(mineralCrown(this.materials.stone));
           try {
             const batches = createStaticPropTemplateBatches(template, {
@@ -2154,35 +2175,29 @@ export class StaticDungeonScene {
     };
 
     const commit = (): void => {
-      const artGeometry = this.resourceCatalog.borrowGeometry(
-        "rigid-prop/v2:family:classic-wall-art:topology:relief:width:2.3000:height:2.3000",
-        () => {
-          const g = new THREE.PlaneGeometry(2.3, 2.3, 24, 24);
-          const p = g.getAttribute("position");
-          for (let i = 0; i < p.count; i++) {
-            const edge = Math.max(Math.abs(p.getX(i)), Math.abs(p.getY(i)));
-            p.setZ(i, edge > 1.1 ? 0 : edge > 0.95 ? 0.085 : 0.018);
-          }
-          g.computeVertexNormals();
-          return g;
-        },
-        "classic-wall-art-geometry/v2",
-      );
       const wallSpriteRoughness =
         this.activeMood.id === "iron"
           ? 0.94
           : getBiomeDecorationProfile(this.activeMood.id).doorRoughness + 0.04;
       for (const [mapIndex, artEntries] of classicWallArtPlacements) {
+        const subject = gallerySubject(this.activeMood.id, mapIndex);
+        const artGeometry = this.resourceCatalog.borrowGeometry(
+          `rigid-prop/v2:family:classic-wall-art:topology:relief:${subject}:width:2.3000:height:2.3000`,
+          () => galleryRelief(subject),
+          "classic-wall-art-geometry/v2",
+        );
         const material = createWallSpriteMaterial(
-          this.assets.wallArtPbr(mapIndex),
+          this.assets.wallArtPbr(subject),
           this.activeMood,
           wallSpriteRoughness,
         );
         material.normalScale.setScalar(1.12);
         material.emissiveMap = material.map;
-        material.emissive.setRGB(0.135, 0.13, 0.125);
+        material.emissive.setRGB(0.21, 0.205, 0.195);
+        material.opacity = 1;
         material.color.multiplyScalar(this.activeMood.id === "iron" ? 0.72 : 0.86);
         if (this.lightGrid) lightRoomProp(material, this.lightGrid, false);
+        softenCloseLight(material, new THREE.Uniform(0.34));
         for (const [chunkKey, chunkEntries] of groupBySpatialChunk(
           artEntries,
           (entry) => entry.cell,
@@ -2193,11 +2208,11 @@ export class StaticDungeonScene {
           batch.receiveShadow = true;
           batch.userData.distanceLod = "disabled";
           chunkEntries.forEach((entry, index) => batch.setMatrixAt(index, entry.matrix));
-          if (mapIndex < 2)
+          if (subject < 2)
             registerPainting(
               this.currentResidentFloor!.root,
               batch,
-              mapIndex === 0 ? "elder" : "doctor",
+              subject === 0 ? "elder" : "doctor",
               2.3,
               2.3,
             );
