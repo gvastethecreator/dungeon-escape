@@ -622,9 +622,10 @@ export class GameAudio {
     this.playAsset(kind === "open" ? "door-open" : "door-close", position);
   }
 
-  playChest(position: AudioPosition): void {
+  playChest(position: AudioPosition, reward: boolean): void {
     this.playAsset("chest-open", position);
-    this.playAsset("chest-reward", position, 1, 0.21);
+    // The first audible chime is 149 ms into the take. It lands as the lid hits its stop.
+    if (reward) this.playAsset("chest-reward", position, 1, 0.21);
   }
 
   playPickup(pickup: CollectedPickupAudio | null): void {
@@ -1829,6 +1830,8 @@ export class GameAudio {
         id === "damage" ||
         id === "shotgun-fire" ||
         id === "gate-open" ||
+        id === "pickup-key-v2" ||
+        id === "sun-strike" ||
         id.startsWith("power-")) &&
       this.outputLevel(asset.group) > 0
     ) {

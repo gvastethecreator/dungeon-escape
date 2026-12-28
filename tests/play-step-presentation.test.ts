@@ -70,6 +70,24 @@ describe("play step presentation", () => {
       host,
     );
     expect(calls.filter(([key]) => key === "confirmShotHit")).toHaveLength(1);
+    for (const [rewardKind, chestBite] of [
+      ["shotgun", false],
+      ["slow-curse", false],
+      ["shotgun", true],
+    ] as const) {
+      applyPlayStepPresentation(
+        collectPlayStepPresentation(
+          { ...quietUpdate, chestBite, chestSound: { position: pickup.position, rewardKind } },
+          {},
+        ),
+        host,
+      );
+    }
+    expect(calls.filter(([key]) => key === "playChest").map(([, args]) => args[1])).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
   test("emits pickup, pulse, shotgun, and phoenix events in order", () => {
     const events = collectPlayStepPresentation(

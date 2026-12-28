@@ -52,7 +52,7 @@ describe("GameAudio dungeon soundscape", () => {
     audio.tick(0.016);
     audio.playFootstep("water");
     audio.playDoor("open", { x: 0, y: 1, z: 0 });
-    audio.playChest({ x: 0.5, y: 1, z: -0.5 });
+    audio.playChest({ x: 0.5, y: 1, z: -0.5 }, true);
     audio.playPickup({ kind: "time-freeze", position: { x: 1, y: 1, z: 0 } });
     audio.playPickup({ kind: "luminous-ward", position: { x: 1, y: 1, z: 0 } });
     audio.playPickup({

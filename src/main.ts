@@ -3623,7 +3623,7 @@ const playStepPresentationHost: PlayStepPresentationHost = {
     if (povPost.power.clock.y !== 0) flash(kind);
   },
   playDoor: (kind, position) => audio.playDoor(kind, position),
-  playChest: (position) => audio.playChest(position),
+  playChest: (position, reward) => audio.playChest(position, reward),
   playEnemyHit: (position, voice) =>
     audio.playEnemyHit(
       position,

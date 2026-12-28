@@ -40,7 +40,9 @@ export interface PlayStepPresentationUpdate {
     readonly kind: "open" | "close";
     readonly position: { readonly x: number; readonly y: number; readonly z: number };
   } | null;
+  readonly chestBite?: boolean;
   readonly chestSound: {
+    readonly rewardKind?: PlayStepPresentationPickup["kind"];
     readonly position: { readonly x: number; readonly y: number; readonly z: number };
   } | null;
   readonly damage: number;
@@ -106,6 +108,7 @@ export type PlayStepPresentationEvent =
     }
   | {
       readonly kind: "chest";
+      readonly reward: boolean;
       readonly position: { readonly x: number; readonly y: number; readonly z: number };
     }
   | { readonly kind: "flash"; readonly flash: "event" | "damage" };
@@ -169,7 +172,11 @@ export function collectPlayStepPresentation(
   }
   if (worldUpdate.doorSound) events.push({ kind: "door", sound: worldUpdate.doorSound });
   if (worldUpdate.chestSound) {
-    events.push({ kind: "chest", position: worldUpdate.chestSound.position });
+    events.push({
+      kind: "chest",
+      position: worldUpdate.chestSound.position,
+      reward: !worldUpdate.chestBite && !worldUpdate.chestSound.rewardKind?.endsWith("-curse"),
+    });
   }
   if (effects.flash && !effects.playEnemyHit) events.push({ kind: "flash", flash: effects.flash });
   return events;
@@ -192,7 +199,7 @@ export interface PlayStepPresentationHost {
   addHitTrauma(amount: number): void;
   flash(kind?: "event" | "damage"): void;
   playDoor(kind: "open" | "close", position: { x: number; y: number; z: number }): void;
-  playChest(position: { x: number; y: number; z: number }): void;
+  playChest(position: { x: number; y: number; z: number }, reward: boolean): void;
   playEnemyHit(position: { x: number; y: number; z: number }, voice: unknown): void;
   triggerDamageFeedback(
     knockback: { x: number; z: number } | null,
@@ -272,7 +279,7 @@ export function applyPlayStepPresentation(
         host.playDoor(event.sound.kind, event.sound.position);
         break;
       case "chest":
-        host.playChest(event.position);
+        host.playChest(event.position, event.reward);
         break;
       case "flash":
         host.flash(event.flash);
