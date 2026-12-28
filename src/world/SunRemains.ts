@@ -77,13 +77,15 @@ export class SunRemains {
     this.uv.needsUpdate = true;
   }
 
-  update(t: number, opacity: number, lamp: THREE.Vector3, origin: THREE.Vector3) {
+  update(t: number, opacity: number, lamp: THREE.Vector3, origin: THREE.Vector3, reduced = false) {
     this.mesh.visible = this.captured && t >= 0 && t < 1.02;
     if (!this.mesh.visible) return;
     const m = this.pose.elements,
       power = 1 - ease(t, 0.01, 0.16);
     const fall = ease(t, 0.18, 0.93);
-    const shrink = 1 - 0.17 * fall;
+    // Keep the feet planted as the shoulders buckle, then settle into ash.
+    const buckle = reduced ? 0 : ease(t, 0, 0.074) * (1 - ease(t, 0.074, 0.235));
+    const shrink = 1 + 0.16 * buckle - 0.17 * fall;
     for (let i = 0; i < count; i++) {
       const x = (i % stride) / n - 0.5,
         v = Math.floor(i / stride) / n,
@@ -96,7 +98,7 @@ export class SunRemains {
         (1 - Math.min(1, Math.abs(front) * 6)) ** 2 +
         ease(g, 0.52 + flow * 0.26, 0.88) * burn * (1 - flow * 0.86);
       const y0 = m[13] + (v - 0.5) * m[5] + x * m[1];
-      const y = 0.018 + Math.max(0, y0 - 0.018) * (1 - flow);
+      const y = 0.018 + Math.max(0, y0 - 0.018) * (1 - flow) * (1 - buckle * 0.36);
       const px = m[0] * x * shrink,
         pz = m[2] * x * shrink;
       this.vertices.setXYZ(i, px, y, pz);

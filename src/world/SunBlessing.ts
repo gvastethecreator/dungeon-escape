@@ -31,6 +31,7 @@ export class SunBlessing {
   private azimuth = 0;
   private height = 0;
   private body = 0;
+  private crown = 0;
   private warm = false;
 
   constructor(atlas?: THREE.Texture) {
@@ -137,9 +138,11 @@ export class SunBlessing {
     this.azimuth = Math.atan2(eye.x - this.position.x, eye.z - this.position.z);
     this.height = room.height;
     this.body = a.baseScale.y;
+    this.crown = a.position.y + (0.4 - (a.topPaddingRatio ?? 0)) * a.scaleY;
     if (this.age < contact) return;
     this.victim = undefined;
     this.remains.capture(a);
+    this.fire.contact(this.height, this.body, this.crown);
     // Simulation hides the actor after the effects pass. Fill that frame too.
     this.remains.update(0, fade(left, 0, 0.32), this.light, this.position);
     return a;
@@ -166,27 +169,27 @@ export class SunBlessing {
       camera.position.z - this.position.z,
     );
     const strength = end * cancel * (0.3 + 0.7 * fade(distance, 0.35, 2));
-    // Fixed at contact so turning the camera cannot drag the shadow.
-    const drift = this.azimuth + (reduced ? 0.83 : 1.28 - 0.56 * fade(t, -0.29, 0.69));
-    const after = fade(t, 0.06, 0.85);
-    this.light.copy(this.position);
-    this.light.x += (1.55 - after * 1.32) * Math.sin(drift);
-    this.light.z += (1.55 - after * 1.32) * Math.cos(drift);
-    this.light.y += Math.min(this.height - 0.12, 2.48) * (1 - 0.76 * after);
-    this.radiance =
-      strength * charge * (reduced ? 0.38 : 0.38 + flash * 1.37) * (1 - fade(t, 0.19, 1.42));
-    this.fire.update(
-      t,
-      this.height,
-      this.body,
-      camera.position,
-      flash,
-      this.light,
-      this.position,
-      strength,
-      reduced,
+    // The lower edge reaches the creature on the simulation hit. Only
+    // the follow-through travels below the crown, into the stone.
+    const plunge = reduced ? 0 : THREE.MathUtils.clamp(1 + t / 0.135, 0, 1);
+    const summit = Math.max(
+      this.crown,
+      Math.min(this.height - 0.74, this.crown + 1.65, 2 + 0.22 * distance),
     );
-    this.remains.update(t, end * cancel, this.light, this.position);
+    const through = reduced ? 0 : 1 - (1 - fade(t, 0, 0.095)) ** 2;
+    const head = reduced
+      ? this.crown + 0.24
+      : THREE.MathUtils.lerp(summit, this.crown, plunge ** 2.4) * (1 - through);
+    const after = fade(t, 0.09, 0.85);
+    const offset = reduced ? 0.62 : 0.86 - 0.45 * plunge - 0.26 * after;
+    this.light.copy(this.position);
+    this.light.x += offset * Math.sin(this.azimuth + 0.83);
+    this.light.z += offset * Math.cos(this.azimuth + 0.83);
+    this.light.y += reduced ? 1.45 : Math.min(this.height - 0.12, head + 0.67 - after * 0.39);
+    this.radiance =
+      strength * charge * (reduced ? 0.38 : 0.32 + flash * 1.07) * (1 - fade(t, 0.15, 1.42));
+    this.fire.update(t, this.height, this.body, head, plunge, strength, reduced);
+    this.remains.update(t, end * cancel, this.light, this.position, reduced);
   }
 
   place(camera: THREE.PerspectiveCamera, left: number, reduced: boolean) {
@@ -228,6 +231,7 @@ export class SunBlessing {
     );
   }
   dispose() {
+    this.fire.rays.material.map?.dispose();
     for (const part of this.parts) {
       part.geometry.dispose();
       part.material.dispose();

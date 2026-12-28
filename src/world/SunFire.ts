@@ -1,17 +1,22 @@
 import * as THREE from "three";
 
 const ease = THREE.MathUtils.smoothstep;
+const scaleFor = (body: number) => THREE.MathUtils.clamp(body * 0.69, 0.77, 1.12);
 const tau = Math.PI * 2;
 const noise = (i: number) => 0.5 + 0.5 * Math.sin(i * 61.12 + Math.cos(i * 23.35) * 7);
-const strands = 19,
+const points = 16,
+  tongues = 12,
   levels = 9,
-  sides = 16,
+  sides = 10,
+  sealVertices = points * levels * 2,
+  flameVertices = (tongues + 1) * levels * sides,
   ashes = 174,
   coals = 104,
   coalStart = ashes * 4,
   coalSides = 7,
   coalStride = coalSides + 2,
   sparkIndices = ashes * 12;
+const grain = Float32Array.from({ length: sealVertices + flameVertices }, (_, i) => noise(i));
 const radialX = Float32Array.from({ length: sides }, (_, i) => Math.cos((tau * i) / sides));
 const radialZ = Float32Array.from({ length: sides }, (_, i) => Math.sin((tau * i) / sides));
 
@@ -29,19 +34,23 @@ const facets = Array.from({ length: coals * coalSides }, (_, j) => {
   };
 });
 
-function fire(count: number) {
+function fire(count: number, alpha = false) {
   const g = new THREE.BufferGeometry();
-  for (const key of ["position", "color"])
+  for (const [key, size] of [
+    ["position", 3],
+    ["color", alpha ? 4 : 3],
+  ] as const)
     g.setAttribute(
       key,
-      new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage),
+      new THREE.BufferAttribute(new Float32Array(count * size), size).setUsage(
+        THREE.DynamicDrawUsage,
+      ),
     );
   const material = new THREE.MeshBasicMaterial({
     transparent: true,
     vertexColors: true,
-    blending: THREE.AdditiveBlending,
     toneMapped: false,
-    side: THREE.DoubleSide,
+    side: alpha ? THREE.FrontSide : THREE.DoubleSide,
     depthWrite: false,
   });
   material.forceSinglePass = true;
@@ -51,18 +60,53 @@ function fire(count: number) {
   return mesh;
 }
 
+// Small, nearest-filtered ridges of gold and rust follow the curling
+// geometry. Keep the first texel white for the points on the ground.
+function flameSkin() {
+  const n = 48;
+  const cells = new Uint8Array(n * n * 4);
+  for (let i = 0; i < n * n; i++) {
+    const x = i % n,
+      y = Math.floor(i / n);
+    const vein =
+      Math.sin(1.06 * x + 2 * Math.sin(0.32 * y + 0.47 * x)) +
+      0.58 * Math.cos(0.77 * y - 0.36 * x) +
+      noise(i);
+    const value = i === 0 || vein > 1 ? 1 : vein > 0.2 ? 0.75 : vein > -0.5 ? 0.44 : 0.19;
+    cells[i * 4] = 180 + 75 * value;
+    cells[i * 4 + 1] = 255 * value;
+    cells[i * 4 + 2] = 255 * value * value;
+    cells[i * 4 + 3] = 255;
+  }
+  const map = new THREE.DataTexture(cells, n, n);
+  map.needsUpdate = true;
+  return map;
+}
+
 export class SunFire {
-  readonly rays = fire(strands * levels * sides);
+  private reduced = false;
+  readonly rays = fire(sealVertices + flameVertices, true);
   readonly ash = fire(coalStart + coals * coalStride);
   constructor() {
-    this.ash.material.blending = THREE.NormalBlending;
+    this.rays.material.map = flameSkin();
+    const uv = new THREE.BufferAttribute(new Float32Array((sealVertices + flameVertices) * 2), 2);
+    this.rays.geometry.setAttribute("uv", uv);
     const indices: number[] = [];
-    for (let i = 0; i < strands; i++)
+    for (let i = 0; i < points; i++)
+      for (let j = 0; j < levels - 1; j++) {
+        const a = (i * levels + j) * 2;
+        indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      }
+    for (let i = 0; i <= tongues; i++)
       for (let j = 0; j < levels - 1; j++)
         for (let k = 0; k < sides; k++) {
-          const a = (i * levels + j) * sides + k,
+          const a = sealVertices + (i * levels + j) * sides + k,
             b = a + (k === sides - 1 ? 1 - sides : 1);
-          indices.push(a, b, a + sides, b, b + sides, a + sides);
+          const width = i === tongues ? 0.44 : 0.21;
+          const u = 0.5 + width * Math.cos((k * tau) / sides + i * 0.72);
+          uv.setXY(a, u, j / (levels - 1));
+          if (j === levels - 2) uv.setXY(a + sides, u, 1);
+          indices.push(a, a + sides, b, b, a + sides, b + sides);
         }
     this.rays.geometry.setIndex(indices);
     this.rays.name = "Sun seal";
@@ -80,93 +124,118 @@ export class SunFire {
     this.ash.geometry.setIndex(indices);
   }
 
+  // The seal folds inward under the chosen actor. At contact the points
+  // split along the floor, leaving a much narrower trail of hot stone.
+  private seal(t: number, size: number, reduced: boolean) {
+    const p = this.rays.geometry.getAttribute("position");
+    const c = this.rays.geometry.getAttribute("color");
+    const lock = reduced ? 1 : ease(t, -0.33, -0.15);
+    const split = reduced ? 0 : 1 - (1 - ease(t, 0, 0.29)) ** 3;
+    for (let i = 0; i < points; i++) {
+      const u = noise(i);
+      const a = (tau * i) / points;
+      const x = Math.sin(a),
+        z = Math.cos(a);
+      const alpha = ease(t, -0.33, -0.27) * (1 - ease(t, 0.07, 0.41 + u * 0.36));
+      for (let j = 0; j < levels; j++) {
+        const v = j / (levels - 1);
+        const r =
+          size *
+          (0.86 - 0.48 * lock + v * (i % 2 ? 0.28 : 0.55) + split * (v * (0.35 + 0.59 * u) - 0.19));
+        const w = size * (1 - split * 0.76) * (j === 0 ? 0 : j === 1 ? 0.088 : 0.047 * (1 - v));
+        const bend =
+          size * (v * (1 - v) * 0.16 + split * v * (grain[j + i * levels]! - 0.5) * 0.28);
+        const heat = (1 - v * 0.83) * (1 - split * 0.78);
+        for (let k = 0; k < 2; k++) {
+          const l = (i * levels + j) * 2 + k;
+          const side = bend + (k ? w : -w);
+          p.setXYZ(l, x * r + z * side, 0.034, z * r - x * side);
+          c.setXYZW(l, 1.3, heat * heat * (k ? 0.68 : 1.16), heat ** 4 * 0.32, alpha);
+        }
+      }
+    }
+  }
+
+  // Simulation confirms damage after the effects pass. Close the last
+  // frame of travel here, even if a slow frame skipped part of the fall.
+  contact(height: number, body: number, crown: number) {
+    if (!this.reduced) this.blaze(0, height, body, crown, 1, false);
+  }
+
+  private blaze(
+    t: number,
+    height: number,
+    body: number,
+    head: number,
+    plunge: number,
+    reduced: boolean,
+  ) {
+    const p = this.rays.geometry.getAttribute("position");
+    const c = this.rays.geometry.getAttribute("color");
+    const size = scaleFor(body);
+    const gather = reduced ? 1 : ease(t, -0.33, -0.15);
+    const burst = reduced ? 0 : ease(t, 0, 0.15);
+    const rise = reduced ? 0 : ease(t, 0.088, 0.38);
+    for (let i = 0; i <= tongues; i++) {
+      const core = i === tongues;
+      const u = noise(i + 65),
+        seed = noise(i + 12);
+      const angle = (i * tau) / tongues;
+      const fade = 1 - ease(t, 0.018, core || reduced ? 0.115 : 0.19 + seed * 0.22);
+      const spread = reduced ? 0.26 : 0.83 - 0.54 * gather + burst * (0.3 + 0.56 * seed);
+      const width =
+        size * (core ? 0.42 : 0.1 + u * 0.1) * (0.4 + 0.6 * gather) * (1 + 0.58 * burst - rise);
+      const length =
+        size *
+        (core ? 0.84 : 0.68 + 0.67 * seed) *
+        (0.27 + gather * 0.73 + plunge * (core ? 0.51 : 1.1) - burst * 1.68);
+      for (let j = 0; j < levels; j++) {
+        const v = j / (levels - 1);
+        // A broad, blunt leading edge and torn, curling tips. The outer
+        // flames peel away from the centre and turn outwards on impact.
+        const tail = core ? v * v * 0.4 : v;
+        const r = core ? 0 : size * spread * (0.45 + tail * (1 + burst * 0.65));
+        const a = angle + tail * (0.58 + 0.42 * Math.sin(v * 7 + i * 4 + (reduced ? 0 : 18 * t)));
+        const x = r * Math.sin(a),
+          z = r * Math.cos(a);
+        const y = Math.min(height - 0.04, head + length * v + (core ? 0 : (1 - burst) * u * 0.27));
+        const profile =
+          j === 0 ? 0 : Math.sqrt(1 - v) * (j === 1 ? 0.83 : j === 2 ? 1.11 : 1 - tail * 0.51);
+        const heat = (1 - v ** 1.6) * (core ? 1 : 0.51 + seed * 0.32) * (1 - rise);
+        for (let k = 0; k < sides; k++) {
+          const l = sealVertices + (i * levels + j) * sides + k;
+          const facet = 0.91 + 0.17 * grain[l]!;
+          const w = width * profile * facet;
+          p.setXYZ(l, x + w * radialX[k]!, y, z + w * radialZ[k]!);
+          const e = heat * facet;
+          c.setXYZW(l, 0.73 + e, 1.44 * e * e, 0.42 * e ** 5, fade * (1 - v ** 4));
+        }
+      }
+    }
+  }
+
   update(
     t: number,
     height: number,
     body: number,
-    camera: THREE.Vector3,
-    flash: number,
-    light: THREE.Vector3,
-    origin: THREE.Vector3,
+    head: number,
+    plunge: number,
     opacity: number,
     reduced: boolean,
   ) {
-    const p = this.rays.geometry.getAttribute("position"),
-      c = this.rays.geometry.getAttribute("color");
-    const time = reduced ? 0 : t;
-    const drop = reduced ? 1 : ease(t, -0.29, 0.014),
-      release = ease(t, 0.065, 0.5);
-    const angle = time * 4;
-    const eyeHeight = (camera.y - origin.y) / height;
-    const projectedX = camera.x - origin.x - (light.x - origin.x) * eyeHeight;
-    const projectedZ = camera.z - origin.z - (light.z - origin.z) * eyeHeight;
-    this.rays.visible = t < 0.72;
-    this.rays.material.opacity = opacity * (reduced ? 0.19 : 1) * (1 - ease(t, 0.09, 0.72));
-    const active = !reduced && t > 0.54 ? 3 : strands;
-    this.rays.geometry.setDrawRange(0, active * sides * (levels - 1) * 6);
-    if (this.rays.visible)
-      for (let i = 0; i < active; i++) {
-        const u = noise(i + 8),
-          a = i * 2.39996 + angle * 0.53;
-        const core = i < 3;
-        const widthScale = noise(i);
-        const energy =
-          i === 0 ? 3.6 : i === 1 ? 0.65 : i === 2 ? 0.108 : 0.04 + 0.36 * noise(i + 65) ** 5;
-        const delay = core ? 0 : 0.15 * u;
-        const on = reduced ? 1 : ease(t, -0.32 + delay, 0.02);
-        const part = reduced
-          ? 1
-          : ease(t, -0.23 + u * 0.1, -0.04 + u * 0.09) * (1 - ease(t, 0.09, 0.32 + u * 0.22));
-        for (let j = 0; j < levels; j++) {
-          const v = j / (levels - 1);
-          const h = 1 - (1 - v) * on;
-          let theta = a + 0.2 * Math.sin(h * 5 + time * 5 + i);
-          let r = core ? 0 : (0.055 + u * u * 0.97) * (0.4 + 0.6 * h + release * 0.54);
-          const width = core
-            ? (i === 0 ? 0.056 : i === 1 ? 0.23 : 0.75) * (0.53 + flash * 0.72) * (0.76 + 0.65 * h)
-            : 0.003 + widthScale * 0.009;
-          if (!core) {
-            theta += Math.sin(h * 4.7 + i) * 0.14;
-            r *= 1.48 - drop * 0.59;
-          }
-          const pulse = 0.66 + 0.34 * Math.sin(h * 12 + i * 3 + time * 21);
-          const intensity =
-            energy *
-            pulse *
-            (core ? 1 : part) *
-            (0.15 + 0.82 * flash + 0.24 * drop) *
-            (1 - ease(t, 0.06, 0.27) * 0.68);
-          // The column fans out above the creature. Hot air ripples along its edges.
-          const bend = 0.024 * (1 - flash) * Math.sin(11 * h - 18 * time);
-          const dx = (light.x - origin.x) * h + bend,
-            dz = (light.z - origin.z) * h;
-          const x = dx + r * Math.cos(theta),
-            z = dz + r * Math.sin(theta);
-          // Project the eye along the shaft onto this cross-section. Fade
-          // through the tangent to zero so the outer wall never draws a seam.
-          const eyeX = projectedX - bend,
-            eyeZ = projectedZ;
-          const inverse = 1 / Math.max(0.01, Math.hypot(eyeX, eyeZ) - width);
-          const output = intensity * (0.58 + 0.42 * h) * ease(h, 0, 0.23);
-          const hot = !core && i % 5 === 2;
-          for (let k = 0; k < sides; k++) {
-            const l = (i * levels + j) * sides + k;
-            const nx = radialX[k]!,
-              nz = radialZ[k]!;
-            p.setXYZ(l, x + width * nx, h * height, z + width * nz);
-            const facing = Math.max(0, (eyeX * nx + eyeZ * nz - width) * inverse);
-            const e = output * facing * facing * (core ? facing * facing : 0.48);
-            c.setXYZ(
-              l,
-              e * 1.61,
-              e * (hot ? 0.39 : 0.72 + h * 0.47),
-              e * (hot ? 0.04 : 0.14 + h * 0.52),
-            );
-          }
-        }
-      }
-    p.needsUpdate = c.needsUpdate = true;
-    this.ash.visible = t > (reduced ? 0.32 : -0.22);
+    this.reduced = reduced;
+    this.rays.visible = t < 0.77;
+    if (this.rays.visible) {
+      const size = scaleFor(body);
+      this.rays.material.opacity = opacity * (reduced ? 0.52 : 1) * ease(t, -0.33, -0.275);
+      this.seal(t, size, reduced);
+      if (t < 0.41) this.blaze(t, height, body, head, plunge, reduced);
+      this.rays.geometry.setDrawRange(0, t < 0.41 ? Infinity : points * (levels - 1) * 6);
+      this.rays.geometry.getAttribute("position").needsUpdate = true;
+      this.rays.geometry.getAttribute("color").needsUpdate = true;
+    }
+
+    this.ash.visible = t > (reduced ? 0.32 : -0.31);
     if (!this.ash.visible) return;
     const pos = this.ash.geometry.getAttribute("position"),
       tint = this.ash.geometry.getAttribute("color");
@@ -209,28 +278,28 @@ export class SunFire {
         a = i * 2.399963 + Math.sin(t * 4 + i) * 0.18;
       const down = i < 43,
         splash = i >= 43 && i < 117;
-      const age = t - (down ? -0.29 + v * 0.13 : splash ? u * 0.24 : v * 0.69);
+      const age = t - (down ? -0.31 + v * 0.11 : splash ? u * 0.12 : v * 0.69);
       const d = Math.max(0, age);
       const radius = down
-        ? 0.16 + u * 0.79
+        ? 0.23 + 0.29 * u + (0.52 + u * 0.63) * (1 - ease(d, 0, 0.22))
         : splash
           ? 0.14 + (1 - Math.exp(-3 * d)) * (0.26 + v * 1.58)
           : 0.09 + u * 0.43 + d * 0.37;
       const y = down
-        ? height * (1 - d * 3.5)
+        ? head + (0.26 + v) * (1 - ease(d, 0, 0.2)) + v * plunge
         : splash
-          ? body * 0.47 * v + (2.8 + u * 3) * d - 8 * d * d
+          ? body * 0.33 * v + (2.1 + u * 3) * d - 8 * d * d
           : body * 0.51 * (1 - v) + d * (0.55 + u * 1.6);
       const x = radius * Math.cos(a),
         z = radius * Math.sin(a);
       // Droplets flatten at the floor, then cool to pinpricks of red.
       const landed = splash && y < 0.04;
       const w =
-        age < 0 || (!landed && y < 0)
+        age < 0 || (down && t >= 0) || (!landed && y < 0)
           ? 0
-          : (0.003 + 0.012 * noise(i + 17)) * (1 - ease(d, 0.5, 1.23));
+          : ((down ? 0.009 : 0.003) + 0.012 * noise(i + 17)) * (1 - ease(d, 0.5, 1.23));
       const floor = landed ? 0.036 : y;
-      const speed = down ? -6 : splash ? 3 + u * 3 - d * 16 : 1;
+      const speed = down ? -6 : splash ? 2.1 + u * 3 - d * 16 : 1;
       const heat = splash
         ? 1 - ease(d, 0.1, 1.2)
         : down
