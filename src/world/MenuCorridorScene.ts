@@ -21,11 +21,15 @@ function makeDust(scene: THREE.Scene) {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     }),
-    134,
+    74,
   );
   mesh.frustumCulled = false;
   mesh.renderOrder = 7;
   scene.add(mesh);
+  // The bays recycle their lights behind the camera. Keep their references
+  // and sample the moving pools without searching the scene on every frame.
+  const lamps = scene.children.filter((o): o is THREE.PointLight => o instanceof THREE.PointLight);
+  const incident = new THREE.Color();
   const pos = new THREE.Object3D(),
     color = new THREE.Color();
   return (a: CorridorSkin, b: CorridorSkin | undefined, z: number, edge: number, time: number) => {
@@ -38,20 +42,35 @@ function makeDust(scene: THREE.Scene) {
       const layer = i % 5 === 0 ? profile.ceiling : i % 3 ? profile.support : profile.signature;
       const t = time * layer.speed;
       const drop = layer.motion === "drip" || layer.motion === "fall";
-      const y = (i * 2.135 + ((drop ? -t : t) % 4.4) + 4.4) % 4.4;
-      const x = Math.sin(i * 79.561) * 0.9 + Math.sin(t + i) * 0.21;
+      const speed = layer.motion === "drip" ? -4 : layer.flowY * 2.2;
+      const y = (i * 2.135 + ((speed * t) % 4.4) + 4.4) % 4.4;
+      const x =
+        Math.sin(i * 79.561) * 0.9 +
+        Math.sin(t + i) * layer.turbulence +
+        layer.flowX * Math.sin(t * 0.5);
       pos.position.set(x, y, z - d);
       const size = (layer.sizeMin + ((layer.sizeMax - layer.sizeMin) * (i % 11)) / 11) * 0.24;
       pos.scale.set(size, layer.motion === "drip" ? size * 3 : size, 1);
       pos.rotation.z = drop ? 0 : t + i;
       pos.updateMatrix();
+      incident.setRGB(0, 0, 0);
+      for (const light of lamps) {
+        const r2 = pos.position.distanceToSquared(light.position);
+        if (r2 >= 25) continue;
+        const weight = (light.intensity * (1 - r2 / 25) ** 2) / (18 + 2 * r2);
+        incident.r += light.color.r * weight;
+        incident.g += light.color.g * weight;
+        incident.b += light.color.b * weight;
+      }
       mesh.setMatrixAt(i, pos.matrix);
       color
         .setHex(i % 2 ? layer.color : layer.colorAlt)
+        .multiply(incident)
         .multiplyScalar(
           (layer.glow ? 1 : 0.34) *
             layer.opacity *
-            THREE.MathUtils.smoothstep(d, 0.25, 1.3) *
+            THREE.MathUtils.smoothstep(d, 1.1, 2.5) *
+            THREE.MathUtils.smoothstep(Math.min(y, 4.4 - y), 0, 0.38) *
             (1 - THREE.MathUtils.smoothstep(d, 13, 18)) *
             Math.abs(2 * mix - 1),
         );

@@ -20,25 +20,25 @@ export function shedSpores(
     const d2 = (x - viewer.x) ** 2 + (z - viewer.z) ** 2;
     if (d2 > 100) continue;
     const phase = time + Math.abs(x * 0.63 + z * 0.32);
-    for (let j = 0; j < 9; j++) {
-      const age = (phase + 0.089 * j) % 4.8;
+    for (let j = 0; j < 4; j++) {
+      const age = (phase + 0.31 * j) % 4.8;
       if (age > 3.1) continue;
       const a = age * 1.2 + j * 2.4;
       const radius = 0.08 + age * (0.09 + 0.02 * j);
-      const size = 0.023 + 0.008 * cos(j * 3.45);
+      const size = 0.009 + 0.003 * cos(j * 3.45);
       motes.add(
         "ember",
         x + radius * cos(a),
         y - 0.17 - age * (0.59 + 0.1 * sin(j)),
         z + radius * sin(a),
         size,
-        size * 1.38,
+        size * 1.1,
         a,
         1.28,
         j % 3 ? 0xd4ed83 : 0xffca73,
         sin((age * Math.PI) / 3.1) * Math.min(1, (100 - d2) / 36),
       );
-      if (++count === 64) return;
+      if (++count === 24) return;
     }
   }
 }
@@ -47,13 +47,13 @@ export function shedSpores(
 // veers sideways as the flat blade catches air.
 export function fallingLeaves(motes: RoomMotes, x: number, z: number, t: number, gain: number) {
   const phase = t + Math.abs(x * 0.79 - z * 0.38);
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 4; i++) {
     const age = (phase + i * 1.29) % 6.4;
     if (age >= 4) continue;
     const a = i * 2.4 + phase * 0.85;
     const sway = age * 2.93 + i * 4.4;
     const y = 3.16 - age * (0.71 + 0.02 * age) + 0.085 * sin(sway * 2);
-    const size = 0.089 + 0.014 * cos(i * 8);
+    const size = 0.054 + 0.012 * cos(i * 8);
     motes.add(
       "leaf",
       x + 0.7 * cos(a) + 0.44 * sin(sway),

@@ -296,7 +296,7 @@ export function createBiomeParticleAssemblyTslWithData(
   const center = varying(material.positionNode);
   const depth = positionView.z.negate().max(0.35);
   const blur = smoothstep(0.32, 1.46, depth).oneMinus();
-  material.sizeNode = aSize.mul(uAtten).div(depth).clamp(0.85, 3.15).add(blur.mul(2.8));
+  material.sizeNode = aSize.mul(uAtten).div(depth).clamp(0.85, 2.45).add(blur.mul(2.8));
 
   material.colorNode = Fn(() => {
     const coord = uv().sub(vec2(0.5, 0.5));
@@ -384,7 +384,7 @@ export function createBiomeParticleAssemblyTslWithData(
       ),
     );
     const tex = uMap.sample(uv());
-    const fade = smoothstep(0.52, 1.45, depth).mul(smoothstep(5, 12, depth).oneMinus());
+    const fade = smoothstep(1.05, 2.15, depth).mul(smoothstep(5, 12, depth).oneMinus());
     const spill = handles.uSpill.sample(center.xz.sub(handles.uGrid.xy).mul(handles.uGrid.z)).rgb;
     const lit = max(spill.r, max(spill.g, spill.b));
     const glint = sin(uTime.mul(0.81).add(phase.mul(1.7)))
@@ -414,7 +414,7 @@ export function createBiomeParticleAssemblyTslWithData(
       ),
     );
     const alpha = mix(mask, d.mul(d).mul(-21).exp().mul(0.16), blur)
-      .mul(smoothstep(0.012, 0.34, lit))
+      .mul(smoothstep(0.025, 0.4, lit))
       .mul(smoothstep(0.02, 0.28, center.y))
       .mul(smoothstep(0.02, 0.28, uWallHeight.sub(center.y)))
       .mul(mix(0.78, 1, tex.a))

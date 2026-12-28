@@ -493,8 +493,6 @@ export class RoomLife {
       const { x, z, yaw, kind } = s;
       const dist = Math.hypot(x - viewer.x, z - viewer.z);
       const u = t + s.phase;
-      const fungus =
-        this.mood === "fungal" && (kind === "nest" || kind === "remains" || kind === "arrival");
       if (!reduced && dist > 12) {
         s.near = false;
         continue;
@@ -565,7 +563,7 @@ export class RoomLife {
         !hot &&
         this.mood !== "frost"
       ) {
-        for (let i = 0; i < 8; i++) {
+        for (let i = 0; i < 3; i++) {
           const a = u * (3 + i * 0.18) + i * 13;
           this.fleck(
             x + (0.32 + 0.2 * alarm) * sin(a),
@@ -579,7 +577,6 @@ export class RoomLife {
           );
         }
       }
-      if (fungus) this.spores(x, z, u, alarm);
       const px = x + sin(yaw) * 1.03,
         pz = z + cos(yaw) * 1.03;
       if (
@@ -590,21 +587,12 @@ export class RoomLife {
       ) {
         this.drip(px, pz, u, t, previous, dist, floorY);
       }
-      if (
-        entry ||
-        kind === "workshop" ||
-        kind === "barricade" ||
-        (this.mood === "grim" && kind === "vigil" && s.wicks.length > 0) ||
-        kind === "altar" ||
-        kind === "nest"
-      ) {
-        if (this.mood === "obsidian" || this.mood === "grim")
-          this.moths(x, z, u, alarm, this.mood === "grim" && s.y > 2 ? s.y - 0.42 : 0.79);
-        if (this.mood === "backrooms" || this.mood === "verdant") this.litter(px, pz, u, age, yaw);
-        if (hot || this.mood === "frost") this.drift(px, pz, u, age);
-        if (this.mood === "frost") this.rime(px, pz, u);
-        if (this.mood === "obsidian") this.glints(px, pz, u, alarm);
-      }
+      if ((this.mood === "backrooms" || this.mood === "verdant") && (entry || kind === "barricade"))
+        this.litter(px, pz, u, age, yaw);
+      if (this.mood === "frost" && (entry || kind === "workshop")) this.rime(px, pz, u);
+      if (this.mood === "obsidian" && s.wicks.length) this.glints(px, pz, u, alarm);
+      if ((this.mood === "grim" || this.mood === "obsidian") && s.wicks.length)
+        this.moths(x, z, u, alarm, s.y);
       // Short bursts of disturbed grit settle before the next step.
       if (age < 1.1) this.grit(px, pz, age);
     }
@@ -628,9 +616,7 @@ export class RoomLife {
         if (this.mood === "frost" && dist < 7) this.rime(x, z, u);
         if (beam.userData.leak) continue;
         if (this.mood === "sunken") this.drip(x, z, u, t, previous, dist, floorY);
-        if (this.mood === "fungal") this.spores(x, z, u, alarm);
-        else if (this.mood === "ancient" || this.mood === "iron" || this.mood === "verdant")
-          this.moths(x, z, u, alarm);
+        if (this.mood === "verdant" || this.mood === "ancient") this.moths(x, z, u, alarm, 2.23);
         else if (this.mood === "ash" || this.mood === "molten" || this.mood === "frost")
           this.drift(x, z, u, t - state.startled);
       }
@@ -738,30 +724,17 @@ export class RoomLife {
     }
   }
 
-  private moths(x: number, z: number, t: number, alarm: number, flight = 0.79) {
-    const iron = this.mood === "iron";
-    const nocturnal = this.mood === "grim" || this.mood === "obsidian";
-    const wing =
-      this.mood === "obsidian"
-        ? 0xb79fdb
-        : this.mood === "grim"
-          ? 0xaba774
-          : iron
-            ? 0xf8aa67
-            : 0xdad5bc;
-    const small = this.mood === "ancient" || this.mood === "grim";
-    for (let i = 0; i < (small ? 2 : 4); i++) {
+  private moths(x: number, z: number, t: number, alarm: number, flight: number) {
+    const wing = this.mood === "obsidian" ? 0xb79fdb : this.mood === "grim" ? 0xaba774 : 0xdad5bc;
+    for (let i = 0; i < 2; i++) {
       const a = t * (1.57 + i * 0.27) + i * 3.1;
       const px = x + (0.38 + i * 0.14 + 0.33 * alarm) * sin(a),
         pz = z + (0.51 + alarm * 0.53) * cos(a * 1.2);
-      const py =
-        (nocturnal ? flight + alarm : iron ? 0.85 + alarm * 0.82 : 2.23 + alarm * 0.48) +
-        0.46 * sin(a * 0.71) +
-        0.12 * cos(a * 3);
-      const scale = small ? 0.46 + i * 0.12 : 1;
-      const flap = 0.47 + sin(t * (small ? 29 + i * 5 : 24) + i) * 0.91;
+      const py = flight + alarm * 0.48 + 0.46 * sin(a * 0.71) + 0.12 * cos(a * 3);
+      const scale = 0.29 + i * 0.07;
+      const flap = 0.47 + sin(t * (19 + i * 4) + i) * 0.91;
       this.fleck(px, py, pz, 0.012 * scale, 0.012 * scale, 0.046 * scale, 0x4d3728, -a);
-      for (const side of [-1, 1]) {
+      for (let side = -1; side <= 1; side += 2) {
         const span = side * 0.041 * scale * cos(flap);
         this.fleck(
           px + span * cos(a),
@@ -776,29 +749,6 @@ export class RoomLife {
           0.66 + 0.31 * cos(a),
         );
       }
-    }
-  }
-
-  private spores(x: number, z: number, t: number, alarm: number) {
-    for (let i = 0; i < 28; i++) {
-      const age = (t + 0.016 * i) % 5.3;
-      if (age >= 3.6) continue;
-      const a = i * 2.4 + age * 0.63;
-      const reach = 0.1 + alarm * 0.5 + (0.15 + i * 0.024) * smooth(age, 0, 2.5);
-      const r = (0.011 + 0.002 * (i % 5)) * sin(age * 0.87);
-      this.fleck(
-        x + sin(a) * reach,
-        0.2 + (0.28 + 0.12 * (i % 4)) * age,
-        z + cos(a) * reach,
-        r,
-        r,
-        r,
-        0xcbe973,
-        0,
-        0,
-        1,
-        true,
-      );
     }
   }
 
@@ -874,7 +824,7 @@ export class RoomLife {
   }
 
   private grit(x: number, z: number, age: number) {
-    for (let i = 0; i < 13; i++) {
+    for (let i = 0; i < 6; i++) {
       const f = age / (0.61 + 0.04 * i);
       if (f > 1) continue;
       const a = i * 2.4,
@@ -897,7 +847,7 @@ export class RoomLife {
 
   private dust(x: number, z: number, t: number, alarm: number) {
     const yaw = Math.atan2(this.gaze.x, this.gaze.z);
-    for (let i = 0; i < 22; i++) {
+    for (let i = 0; i < 15; i++) {
       const seed = i * 7.37 + x * 0.31 - z * 0.53;
       const clock = t * (0.65 + 0.31 * cos(seed));
       const f = (clock * 0.048 + i * 0.381) % 1;
@@ -909,7 +859,7 @@ export class RoomLife {
       // through the same beam before it settles. Fade at both ends.
       const beam = 1 - smooth(dx * dx + dz * dz, 0.09, 0.65);
       const gain = beam * sin(Math.PI * f) * (0.44 + 0.4 * cos(i + clock) ** 2);
-      const size = 0.013 + 0.007 * sin(seed);
+      const size = 0.009 + 0.004 * sin(seed);
       this.motes.add(
         "ember",
         x + 0.29 + dx,
@@ -919,7 +869,7 @@ export class RoomLife {
         size * (0.82 + 0.24 * sin(clock + i)),
         yaw,
         Math.PI / 2,
-        i % 3 ? 0xe2d7ba : 0xa8bdd3,
+        roomLight[this.mood].shaft,
         gain,
       );
     }
@@ -927,7 +877,7 @@ export class RoomLife {
 
   private litter(x: number, z: number, t: number, age: number, yaw: number) {
     const paper = this.mood === "backrooms";
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 3; i++) {
       const s = i % 2 ? 1 : -1;
       const f = Math.max(0, Math.min(1, (age - i * 0.045) / 1.36));
       const lift = Math.sin(Math.PI * f) ** 2;
@@ -975,7 +925,7 @@ export class RoomLife {
     // cool and turn to ash instead of looping at one speed across the room.
     const yaw = Math.atan2(this.gaze.x, this.gaze.z);
     const heat = 0.5 + 0.5 * sin(2.3 * t + x - z + 0.68 * sin(t * 4.7));
-    for (let i = 0; i < (cold ? 10 : hot ? 14 : 12); i++) {
+    for (let i = 0; i < (cold ? 6 : hot ? 9 : 7); i++) {
       const a = i * 2.39996 + x * 0.7 - z * 0.17;
       const spark = !cold && (hot ? i % 3 !== 0 : i % 7 === 0);
       const speed = (spark ? 0.34 : cold ? 0.15 : 0.09) * (1 + 0.39 * sin(17 * a));
@@ -1005,7 +955,7 @@ export class RoomLife {
     }
   }
 
-  private glints(x: number, z: number, t: number, alarm: number, count = 17, height = 0, gain = 1) {
+  private glints(x: number, z: number, t: number, alarm: number, count = 6, height = 0, gain = 1) {
     // Spinning dust catches the purple reflection only at grazing angles.
     for (let i = 0; i < count; i++) {
       const a = i * 2.4 + t * 0.47;
@@ -1031,8 +981,8 @@ export class RoomLife {
 
   private rime(x: number, z: number, t: number) {
     // A short draft carries ice needles out of the crack before they settle.
-    for (let i = 0; i < 14; i++) {
-      const f = ((t + 0.016 * i) % 4.3) / 2.1;
+    for (let i = 0; i < 6; i++) {
+      const f = ((t + 0.14 * i) % 4.3) / 2.1;
       if (f > 1) continue;
       const a = i * 2.4,
         r = f * (0.16 + i * 0.01),
