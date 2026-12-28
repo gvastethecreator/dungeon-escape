@@ -32,6 +32,7 @@ export interface RunEndScreenPorts {
   controller: Pick<FirstPersonController, "setEnabled" | "releasePointerLock" | "getState">;
   playRuntime: { state(): Readonly<PlayRuntimeState>; snapshot(): PlayRuntimeSnapshot };
   visualQa: boolean;
+  readonly practice?: boolean;
   /** Live view of the run. */
   run: {
     readonly dungeon: DungeonData | null;
@@ -82,7 +83,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
   }
 
   function showMapScore(seconds: number, distance: number, next: HTMLButtonElement) {
-    if (!isLeaderboardEligible(run.source)) return () => true;
+    if (ports.practice || !isLeaderboardEligible(run.source)) return () => true;
     if (!ports.visualQa && run.mood) recordMapBest(run.mood.id, seconds);
     scoreForm.show(escape(seconds, distance), next);
     return scoreForm.leave;
@@ -98,7 +99,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     const result = escape(seconds, distance);
     const score = computeLeaderboardScore(result);
     elements.endScore.textContent = score.toLocaleString(mapLanguage === "es" ? "es-AR" : "en-US");
-    if (!isLeaderboardEligible(run.source)) {
+    if (ports.practice || !isLeaderboardEligible(run.source)) {
       roundResults.showCustom(renderEndLeaderboardComparison);
       scoreForm.close();
       return;
@@ -173,7 +174,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
   }
 
   function recordCampaignClear(biomeId: BiomeId): void {
-    if (campaignClearRecordedForRun || run.source !== "campaign") {
+    if (ports.practice || campaignClearRecordedForRun || run.source !== "campaign") {
       return;
     }
     const nextProfile = completeCampaignBiome(profile.current, biomeId);

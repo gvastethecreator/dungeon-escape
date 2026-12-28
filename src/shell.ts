@@ -355,7 +355,22 @@ element<HTMLButtonElement>("welcome-music-toggle").addEventListener(
   { signal: shellEvents.signal },
 );
 
-if (shouldLoadDungeonRuntime(window.location.search)) {
+if (import.meta.env.DUNGEON_DEBUG) {
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.code !== "F1") return;
+      e.preventDefault();
+      window.__openDungeonTools = true;
+      void loadRuntime();
+    },
+    { signal: shellEvents.signal },
+  );
+}
+if (
+  shouldLoadDungeonRuntime(window.location.search) ||
+  (import.meta.env.DUNGEON_DEBUG && new URLSearchParams(location.search).has("tools"))
+) {
   void loadRuntime();
 } else {
   audio.setPaused(true);
