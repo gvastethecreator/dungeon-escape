@@ -16,6 +16,7 @@ import {
   setNoiseFlameWind,
   tickNoiseFlame,
 } from "../world/ProceduralFlameVfx";
+import { flameStrength, torchTint } from "../systems/LivingLight";
 import { createTorchMaterial, shadeTorch } from "../world/TorchModel";
 import { createWallTorch, type WallTorchAssembly } from "../world/WallTorchFactory";
 
@@ -267,8 +268,8 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       });
     },
     setMood(mood: DungeonMood): void {
-      outer.setHex(mood.lanternColor);
-      core.setHex(mood.lanternColor).lerp(new THREE.Color(0xfff0d0), 0.42);
+      outer.setHex(torchTint(mood.id, 0xff8424));
+      core.copy(outer).lerp(new THREE.Color(0xfff0d0), 0.42);
       applyFlameMaterials((material) => {
         if (isNoiseFlameMaterial(material)) setNoiseFlameMoodPalette(material, outer, core);
       });
@@ -374,10 +375,14 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
 
       if (motionScale === 0)
         Object.assign(lean, { pitch: 0, roll: 0, shader: 0, windX: 0, windZ: 0 });
+      // Noise within an almost white core scarcely moves its silhouette.
+      // Curl the tip about the wick and carry that displacement to the lamp.
+      const pulse = flameStrength(elapsed, 0, motionScale === 0) - 1;
+      const curl = motionScale * (0.085 * Math.sin(6.3 * elapsed) + 0.49 * pulse);
       assembly.flame.rotation.set(
         lean.pitch + gust * 0.23,
         -localEuler.y,
-        lean.roll + gust * 0.46 - localEuler.z * 0.65,
+        lean.roll + curl + gust * 0.46 - localEuler.z * 0.65,
       );
       assembly.flame.position.set(
         flameRestPosition.x - lean.roll * 0.012,
@@ -392,13 +397,13 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       applyFlameMaterials((material) => {
         tickNoiseFlame(material, motionScale === 0 ? elapsed * 0.35 : elapsed, visibility);
         if (isNoiseFlameMaterial(material)) {
-          setNoiseFlameLean(material, lean.shader);
+          setNoiseFlameLean(material, lean.shader - curl * 2);
           setNoiseFlameWind(material, lean.windX, lean.windZ);
         }
       });
       assembly.flame.scale.set(
         flameSize.x * (0.84 + 0.16 * flameScale),
-        flameSize.y * flameScale * (0.45 + visibility * 0.55),
+        flameSize.y * (1.19 + pulse * 1.75) * flameScale * (0.45 + visibility * 0.55),
         flameSize.z,
       );
       // The lighting pass precedes the hands. Cache only the camera-local

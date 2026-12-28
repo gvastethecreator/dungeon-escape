@@ -473,9 +473,8 @@ export class PovPostFx {
               float depth=uClip.x*uClip.y/mix(uClip.y,uClip.x,hit);
               openAir-=.196*cover*smoothstep(.025,.27,uShaft.z-depth);
             }
-            vec4 room=apertures(uvG,distanceZ,openAir,uRays,uPorts,uFlame,uTint,air,uShaft,uMount,value,uThreshold,uGateTint,uFog,uFogFlow,uTile);
-            float visible=smoothstep(.42,1.1,distanceZ)*(1.-smoothstep(.38,1.34,peak));
-            gradedColor+=(room.rgb-gradedColor*room.a)*visible;
+            vec4 room=apertures(uvG,distanceZ,openAir,uRays,uPorts,uFlame,uTint,air,uShaft,uMount,value,peak,sceneSample.a,uThreshold,uGateTint,uFog,uFogFlow,uTile);
+            gradedColor+=room.rgb-gradedColor*room.a;
             vec3 encoded = sqrt(max(gradedColor,vec3(0.0)));
             float dither = fract(dot(cell,vec2(0.75487766,0.56984029)));
             vec3 bands = floor(encoded*68.0+dither)/68.0;

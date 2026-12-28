@@ -45,10 +45,11 @@ const trace = /* glsl */ `
     float haze = smoothstep(-0.2,0.5,depth-lamp.z);
     light+=heat*air*(0.022+0.02*smoke)*haze;
   }
+  vec3 handGlow = vec3(0.0);
   if(flame.w>0.0){
     vec2 d=vec2(length(rays[0].xyz),length(rays[1].xyz))*(uv*2.0-1.0)-flame.xy/flame.z;
     float r=dot(d,d);
-    light+=tint*(0.092*flame.w*(1.0-smoothstep(0.0,0.125,r))/(1.0+48.0*r));
+    handGlow=tint*(0.092*flame.w*(1.0-smoothstep(0.0,0.125,r))/(1.0+48.0*r));
   }
   float stone = 0.16+0.84*smoothstep(0.0,0.045,value);
   float floorMask = 1.0-smoothstep(0.025,0.085,abs(endPoint.y));
@@ -209,26 +210,29 @@ const trace = /* glsl */ `
   }
   float extinction = 1.0-exp(-fog.w*path*column*0.25);
   float opacity = 0.28*extinction;
-  // The ceiling stays dark. Beyond the first opening a thin bank of
-  // scattered skylight separates the jambs from the next room. Use the
-  // receiver distance, not the clamped march length, for the far falloff.
-  float distanceInRoom = depth*reach;
-  float opening = smoothstep(6.5,14.0,distanceInRoom)*(1.0-smoothstep(16.0,27.0,distanceInRoom));
-  float ambient = (0.23+0.49*stone)*(1.0-smoothstep(10.0,22.0,distanceInRoom));
-  float low = 1.0-smoothstep(0.25,3.65,endPoint.y);
-  float bankLight = opening*low*(0.47+0.53*extinction)*smoothstep(0.0,0.095,fog.w);
-  vec3 skyTint = fog.rgb/max(0.09,max(fog.r,max(fog.g,fog.b)));
-  light += skyTint*(0.033*bankLight);
-  light += (fog.rgb*ambient + air*(0.34*visibility))*opacity;
-  return vec4(light,opacity);
+  // Fade the room by radial distance, including the corners of wide views.
+  // The held flame marks its coverage in target alpha. Its background depth
+  // belongs to the wall, so keep the hand glow outside the extinction term.
+  float range = depth*reach;
+  float horizon = 1.0-smoothstep(6.0,13.5,range);
+  horizon *= 0.54+0.46*horizon;
+  float opaque = smoothstep(0.0,0.96,coverage);
+  float visible = smoothstep(.42,1.1,depth)*(1.0-smoothstep(.38,1.34,peak));
+  float fire = clamp(flame.w,0.0,1.0)*(1.0-smoothstep(3.5,8.9,range));
+  float pool = max(fire,smoothstep(.008,.155,value));
+  float sight = mix(.37,1.0,pool);
+  sight = mix(1.0,sight,smoothstep(.32,1.15,range));
+  float transmission = mix(1.0,horizon*sight,opaque);
+  light += (fog.rgb*0.19*stone + air*(0.34*visibility))*opacity;
+  return vec4((light*horizon+handGlow)*visible,1.0-transmission*(1.0-opacity*visible));
 `;
 
 export const roomAirGLSL = `
-vec4 apertures(vec2 uv,float depth,float visibility,mat4 rays,mat4 ports,vec4 flame,vec3 tint,vec3 air,vec4 lamp,vec4 mount,float value,vec4 gate,vec3 gateTint,vec4 fog,vec2 flow,sampler2D grain){
+vec4 apertures(vec2 uv,float depth,float visibility,mat4 rays,mat4 ports,vec4 flame,vec3 tint,vec3 air,vec4 lamp,vec4 mount,float value,float peak,float coverage,vec4 gate,vec3 gateTint,vec4 fog,vec2 flow,sampler2D grain){
   ${trace}
 }`;
 export const roomAirWGSL = `
-fn apertures(uv:vec2f,depth:f32,visibility:f32,rays:mat4x4f,ports:mat4x4f,flame:vec4f,tint:vec3f,air:vec3f,lamp:vec4f,mount:vec4f,value:f32,gate:vec4f,gateTint:vec3f,fog:vec4f,flow:vec2f,grain:texture_2d<f32>)->vec4f{
+fn apertures(uv:vec2f,depth:f32,visibility:f32,rays:mat4x4f,ports:mat4x4f,flame:vec4f,tint:vec3f,air:vec3f,lamp:vec4f,mount:vec4f,value:f32,peak:f32,coverage:f32,gate:vec4f,gateTint:vec3f,fog:vec4f,flow:vec2f,grain:texture_2d<f32>)->vec4f{
   ${trace
     .replaceAll("int i=0", "var i=0")
     .replaceAll("float(i)", "f32(i)")
