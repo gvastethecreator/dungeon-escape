@@ -1,3 +1,4 @@
+import { floorFragment, floorUniforms, type FloorWear } from "./FloorWear";
 import type { LocalLightGrid } from "./LocalLightGrid";
 import { floodMarkGlsl } from "./SunkenDetail";
 import * as THREE from "three";
@@ -460,6 +461,7 @@ export function enableInstanceTileUvOffset(
 export function enableDungeonSurfaceShaderGlsl(
   material: THREE.MeshStandardMaterial,
   grid?: LocalLightGrid,
+  floorWear?: FloorWear,
 ): void {
   if (material.userData.dungeonSurfaceShader) return;
   material.userData.dungeonSurfaceShader = true;
@@ -498,7 +500,7 @@ varying vec3 vBfWorldNormal;
 	#endif
 	bfWp = modelMatrix * bfWp;
 	vBfWorldPos = bfWp.xyz;
-    vWallWear = vec4(aWallWear, aWallWear.y < 0.0 ? vec2(uv.x,1.0-uv.y) : position.xz);
+    vWallWear = vec4(aWallWear, position.xz);
 }
 `,
       )
@@ -530,6 +532,7 @@ varying vec3 vBfWorldPos;
 varying vec4 vWallWear;
 varying vec3 vBfWorldNormal;
 
+${floorWear ? floorUniforms : ""}
 float bfHash21( vec2 p ) {
 	return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
 }
@@ -559,7 +562,9 @@ float bfFbm( vec2 p ) {
       )
       .replace(
         "#include <map_fragment>",
-        /* glsl */ `#include <map_fragment>
+        floorWear
+          ? floorFragment
+          : /* glsl */ `#include <map_fragment>
 {
 	vec3 bfAn = abs( normalize( vBfWorldNormal ) );
 	// Project along the dominant axis so walls/floors/ceilings all vary in-plane.
@@ -608,24 +613,36 @@ float bfFbm( vec2 p ) {
         *(1.0-smoothstep(.03,.17+.12*y,abs(vWallWear.z+.13*streak-.065)));
       diffuseColor.rgb *= mix(vec3(1.0),patina,damp*pool)
         * (1.0+salt*vec3(.39,.31,.18)) * (1.0-soot*(.52+.36*streak));
-    } else if (vWallWear.y < 0.0) {
-      // Distance to the nearest real wall in cell units. Keep the travelled
-      // centre clear and let world-space variation break up the margin.
-      vec2 side = step(vec2(.5),vWallWear.zw);
-      vec2 d = .5 - abs(vWallWear.zw-.5);
-      // Perspective interpolation can turn e.g. 180 into 179.99998,
-      // inventing a wall along the edge of the adjacent floor tile.
-      float mask = floor(-vWallWear.y + 0.5);
-      vec2 edges = mod(floor(mask / vec2(1.0+side.x,4.0+4.0*side.y)),2.0);
-      float corner = mod(floor(mask / ((16.0+16.0*side.x)*(1.0+3.0*side.y))),2.0);
-      vec2 gap = mix(vec2(1.0),d,edges);
-      float distanceToWall = min(min(gap.x,gap.y),mix(1.0,length(d),corner));
-      float dirt = 1.0-smoothstep(.01,.19+.30*bfMacro,distanceToWall);
-      diffuseColor.rgb *= mix(vec3(1.0), vec3(.63,.61,.54), dirt);
     }
 }
 `,
       );
+    if (floorWear) {
+      shader.uniforms.uFootprint = { value: floorWear.mask };
+      shader.uniforms.uGrain = { value: floorWear.grain };
+      shader.uniforms.uFloorScale = { value: floorWear.scale };
+      shader.uniforms.uDeposit = { value: floorWear.deposit };
+      shader.uniforms.uFinish = { value: floorWear.finish };
+      shader.uniforms.uThreshold = { value: floorWear.threshold };
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <roughnessmap_fragment>",
+          /* glsl */ `#include <roughnessmap_fragment>
+          roughnessFactor = clamp(roughnessFactor + edge*.17 + crust*.19
+            - worn*uFinish.z - water*.33 + grit*.11, .32, 1.);
+        `,
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          /* glsl */ `
+          #ifdef USE_NORMALMAP_TANGENTSPACE
+            vec3 mapN = texture2D(normalMap,vNormalMapUv).xyz*2.-1.;
+            mapN.xy = mapN.xy*normalScale*(1.-water*.6)+(grain.rg-.5)*pores;
+            normal = normalize(tbn * mapN);
+          #endif
+        `,
+        );
+    }
     if (grid) {
       shader.uniforms.uReflection = { value: grid.reflection };
       shader.uniforms.uSpill = { value: grid.map };
@@ -652,7 +669,7 @@ float bfFbm( vec2 p ) {
           float wet = 1.0 - smoothstep(0.36,0.64,roughnessFactor);
           // Local height and slope split the virtual source into bright facets.
           float plane = 1.0-smoothstep(0.05,0.15,vBfWorldPos.y);
-          vec2 slope = texture2D(normalMap,vNormalMapUv).xy*2.0-1.0;
+          vec2 slope = ${floorWear ? "mapN.xy" : "texture2D(normalMap,vNormalMapUv).xy*2.0-1.0"};
           vec4 reflected = texture2D(uReflection,uvLight+slope*uWindow.z*0.74);
           float facets = 0.035+smoothstep(0.095,0.31,abs(slope.x+0.55*slope.y));
           float wetStone = plane * wet * (1.0-spill.a);
@@ -666,7 +683,7 @@ float bfFbm( vec2 p ) {
     }
   };
   material.customProgramCacheKey = () =>
-    grid ? DUNGEON_SURFACE_GLSL_CACHE_KEY + "-spill" : DUNGEON_SURFACE_GLSL_CACHE_KEY;
+    DUNGEON_SURFACE_GLSL_CACHE_KEY + (grid ? "-spill" : "") + (floorWear ? "-floor" : "");
   material.needsUpdate = true;
 }
 
@@ -684,6 +701,7 @@ export function enableDungeonSurfaceShader(
   material: DungeonSurfaceMaterial,
   mode?: ShaderProgramMode,
   grid?: LocalLightGrid,
+  floorWear?: FloorWear,
 ): void {
   registerDungeonSurfaceShaderFactory();
   const registry = getShaderProgramModeRegistry();
@@ -698,11 +716,11 @@ export function enableDungeonSurfaceShader(
     const enableTsl = requireTslBuilder<
       typeof import("./TextureTreatment.tsl").enableDungeonSurfaceShaderTsl
     >(DUNGEON_SURFACE_SHADER_FACTORY_ID);
-    enableTsl(nodeMaterial, grid);
+    enableTsl(nodeMaterial, grid, floorWear);
     return;
   }
 
-  enableDungeonSurfaceShaderGlsl(material as THREE.MeshStandardMaterial, grid);
+  enableDungeonSurfaceShaderGlsl(material as THREE.MeshStandardMaterial, grid, floorWear);
 }
 
 /** @deprecated */

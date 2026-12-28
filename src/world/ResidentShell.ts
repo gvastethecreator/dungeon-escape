@@ -63,26 +63,6 @@ export const CARDINAL_NEIGHBORS: ReadonlyArray<readonly [number, number]> = [
   [0, 1],
   [-1, 0],
 ];
-// Pairs of opposite edges, then the four corners. A diagonal
-// wall continues the same deposit around a turn, even on an open tile.
-const floorNeighbors = [
-  [-1, 0],
-  [1, 0],
-  [0, -1],
-  [0, 1],
-  [-1, -1],
-  [1, -1],
-  [-1, 1],
-  [1, 1],
-] as const;
-
-function floorBoundary(dungeon: DungeonData, cell: GridCell): number {
-  let mask = 0;
-  for (const [bit, [dx, dy]] of floorNeighbors.entries()) {
-    if (dungeon.grid[cell.y + dy]?.[cell.x + dx] === WALL) mask |= 1 << bit;
-  }
-  return mask;
-}
 
 export function buildResidentShell(
   options: ShellOptions,
@@ -138,15 +118,12 @@ export function buildResidentShell(
       for (const [chunkKey, chunkSeats] of groupBySpatialChunk(floorSeats, (cell) => cell)) {
         const floorOffsets = new Float32Array(chunkSeats.length * 2);
         const floorGeometry = floorTemplate.clone();
-        const wear = new Float32Array(floorOffsets.length);
         chunkSeats.forEach((cell, instance) => {
           const floorUv = dungeonFloorUvOffset(cell);
           floorOffsets[instance * 2] = floorUv[0];
           floorOffsets[instance * 2 + 1] = floorUv[1];
-          // Negative Y distinguishes floor boundaries from soot on wall faces.
-          wear[instance * 2 + 1] = -floorBoundary(dungeon, cell);
         });
-        setTileUvOffsets(floorGeometry, floorOffsets, wear);
+        setTileUvOffsets(floorGeometry, floorOffsets);
         const floor = new THREE.InstancedMesh(
           floorGeometry,
           options.surfaceMaterials[theme].floor,

@@ -1,3 +1,4 @@
+import type { FloorWear } from "./FloorWear";
 import type { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
@@ -169,6 +170,7 @@ function makeSurfaceMaterial(
 
 export function createRoomSurfaceMaterials(
   grid?: LocalLightGrid,
+  floorWear?: FloorWear,
 ): Record<SurfaceTheme, RoomSurfaceSet> {
   const materials = Object.fromEntries(
     (Object.keys(PALETTES) as SurfaceTheme[]).map((theme) => {
@@ -194,7 +196,7 @@ export function createRoomSurfaceMaterials(
       applySurfaceStability(set.wall, "wall");
       applySurfaceStability(set.ceiling, "ceiling");
       // Translate UV per cell (aTileUvOffset) + world-space macro variation/grime.
-      enableDungeonSurfaceShader(set.floor, undefined, grid);
+      enableDungeonSurfaceShader(set.floor, undefined, grid, floorWear);
       enableDungeonSurfaceShader(set.wall, undefined, grid);
       enableDungeonSurfaceShader(set.ceiling, undefined, grid);
       return [theme, set];
