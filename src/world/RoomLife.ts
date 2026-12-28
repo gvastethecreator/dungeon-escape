@@ -1,4 +1,5 @@
 import { roomLight } from "../systems/LivingLight";
+import { fallingLeaves } from "./CanopyLife";
 import { RoomMotes } from "./RoomMotes";
 import { grateSparks } from "./PassageLights";
 import { moltenSeam, type FireTraces } from "./FireTraces";
@@ -415,6 +416,8 @@ export class RoomLife {
         gain,
       );
       if (source.passage && !reduced && this.mood === "iron") grateSparks(this.motes, x, z, t);
+      if (source.passage && !reduced && this.mood === "verdant")
+        fallingLeaves(this.motes, x, z, t, gain);
       if (growth)
         for (let i = 0; i < 5; i++) {
           const a = i * 2.4;
