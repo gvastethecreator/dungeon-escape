@@ -417,8 +417,11 @@ export function* dressFloor(floor: Floor) {
     for (const shadow of scene.contacts)
       mark(shadow.x, shadow.z, shadow.w, shadow.d, shadow.yaw, 0x0b0806);
     if (mood === "molten" && againstWall) halls?.furnace(place, variant);
-    if (mood === "ash" && entry && againstWall)
-      smokeStain(marks, x - 1.52 * Math.sin(yaw), 0.89, z - 1.52 * Math.cos(yaw), yaw, 1.2);
+    if (mood === "ash" && againstWall && kind !== "barricade") {
+      halls?.burntBay(place, variant);
+      const back = entry ? 1.52 : 0.96;
+      smokeStain(marks, x - back * Math.sin(yaw), 1.55, z - back * Math.cos(yaw), yaw, 1.52);
+    }
     if (mood === "ash" && againstWall && scene.wicks.length) {
       const tip = scene.wicks[0]!;
       const u = x - 0.96 * Math.sin(yaw) + tip.x * Math.cos(yaw);

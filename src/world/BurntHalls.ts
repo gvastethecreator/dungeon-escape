@@ -286,6 +286,30 @@ export class BurntHalls {
     this.fittings.endCell(x, z);
   }
 
+  burntBay({ kind, x, z, yaw }: ScenePlace, variant: number) {
+    if (kind === "barricade") return;
+    const z0 = kind === "camp" ? -1.54 : -0.98;
+    const side = variant % 2 === 0 ? 1 : -1;
+    this.face(x, z, yaw);
+    const oak = this.fittings;
+    const wide = kind === "altar" || kind === "archive" || kind === "store";
+    const a = side * (wide ? 0.86 : 0.63);
+    // The surviving bracket carries one end. The other drops from the
+    // wall plate, leaving the splinters hanging over the charred shelf.
+    oak.beam(this.frame, a, 0, a, this.height, z0, 0.26, 0x847064);
+    oak.beam(this.frame, a, 1.38, a * 0.13, 2.37, z0 + 0.05, 0.205, 0xa69077);
+    oak.beam(this.frame, a * 1.27, 2.32, -a * 0.6, 2.23, z0 + 0.06, 0.23, 0x997663, true);
+    oak.beam(this.frame, -a, this.height, -a * 0.69, 2.69, z0, 0.33, 0x947b67, true);
+    if (wide) {
+      this.piece("planks", 0, 2.49, z0 + 0.12, 1.72, 0.24, 0.62, 0x7d6558, 0.08, side * 0.08);
+      this.piece("bones", 0, 2.63, z0 + 0.22, 0.72, 0.25, 0.48, 0xbfb4a3);
+    } else {
+      oak.beam(this.frame, -a * 1.14, this.height, a, 3.33, z0 + 0.12, 0.225, 0xb39371);
+    }
+    this.source("coal", -a * 0.48, 2.26, z0 + 0.16, wide ? 8.5 : 5.5);
+    this.fittings.endCell(x, z);
+  }
+
   private collapse(half: number) {
     const oak = this.fittings;
     const top = this.height - 0.22;
