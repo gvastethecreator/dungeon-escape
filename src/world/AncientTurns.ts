@@ -18,6 +18,7 @@ export interface TurnFrame extends EnemyAtlasFrame {
   eyes: number[] | undefined;
   view: number;
   metric: number;
+  resolution: number;
 }
 
 export interface TurnSet {
@@ -29,7 +30,7 @@ export interface TurnSet {
   stride: number;
 }
 
-const stride: Record<EnemyRosterKind, number> = {
+export const stride: Record<EnemyRosterKind, number> = {
   carrion: 0.775,
   goblin: 0.975,
   ghost: 0.46,
@@ -57,6 +58,7 @@ export function ancientTurns(kind: EnemyRosterKind): TurnSet {
         w: record[2]!,
         h: record[3]!,
         view,
+        resolution: view ? 112 : record[3]!,
         metric: 1 + pose * 8 + view,
         eyes: pair.length === 0 ? undefined : pair.length === 2 ? [...pair, ...pair] : pair,
       };
@@ -84,7 +86,6 @@ export function frontStrip(src: string, turns: TurnSet, attack: boolean): EnemyA
   };
 }
 
-// Side cells omit empty rows. One world-space plane always spans 112 side pixels.
-export const viewHeight = (frame?: TurnFrame) => (frame?.view ? frame.h / 112 : 1);
-export const viewWidth = (frame?: TurnFrame) =>
-  frame ? frame.w / (frame.view ? 112 : frame.h) : 1;
+// Trimmed cells occupy the same world space per pixel as the untrimmed pose.
+export const viewHeight = (frame?: TurnFrame) => (frame ? frame.h / frame.resolution : 1);
+export const viewWidth = (frame?: TurnFrame) => (frame ? frame.w / frame.resolution : 1);

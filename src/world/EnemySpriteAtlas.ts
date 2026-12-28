@@ -1,4 +1,5 @@
-import { ancientTurns, frontStrip, type TurnSet } from "./AncientTurns";
+import { biomeTurns } from "./BiomeTurns";
+import { ANCIENT_SIZE, ancientTurns, frontStrip, type TurnSet } from "./AncientTurns";
 import type { DungeonMoodId } from "../systems/DungeonMood";
 import { listDungeonMoodIds, parseDungeonMoodId } from "../systems/DungeonMood";
 
@@ -182,7 +183,15 @@ function buildEnemyAnimationSets(
         sheet.kind = kind;
         return sheet;
       };
-      return [kind, { movement: row(false), attack: row(true) }];
+      const movement = row(false);
+      const attack = row(true);
+      const turns = biomeTurns(id, kind, index);
+      if (turns) {
+        movement.size = attack.size = ANCIENT_SIZE;
+        movement.turns = attack.turns = turns;
+        attack.fps = 16;
+      }
+      return [kind, { movement, attack }];
     }),
   ) as Record<EnemyRosterKind, EnemyAnimationSet>;
 }

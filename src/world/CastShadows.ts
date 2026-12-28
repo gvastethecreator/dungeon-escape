@@ -127,7 +127,8 @@ class Receiver {
         dv = frame.h / h;
         width *= viewWidth(frame) / viewWidth(actor.turnFrame);
         // The light sees a different crop. Keep its opaque feet on the same plane.
-        const bottom = ENEMY_VISUAL_METRICS.ancient[actor.kind].bottom;
+        const mood = batch.material.userData.enemyBiomeMood as keyof typeof ENEMY_VISUAL_METRICS;
+        const bottom = ENEMY_VISUAL_METRICS[mood][actor.kind].bottom;
         const fullHeight = height / viewHeight(actor.turnFrame);
         const projectedHeight = fullHeight * viewHeight(frame);
         y +=
