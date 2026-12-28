@@ -4,7 +4,7 @@ import { coldOpenings } from "./ColdOpenings";
 import { hangingIce } from "./FrostDetail";
 import { reclaimed } from "./RoomGroups";
 import { grimPillar, stainOssuaries } from "./GrimPillar";
-import { ballast, officeModel } from "./OfficeFittings";
+import { ballast, officeModel, slippedLight } from "./OfficeFittings";
 import { salvageMaterial } from "./AbandonedPlaces";
 import { litterMaterial } from "./FloorLitter";
 import { ancientItemModel, isAncientItem } from "./AncientItems";
@@ -2524,6 +2524,13 @@ export class StaticDungeonScene {
       const rail = new THREE.Mesh(ballast(index), this.materials.iron);
       rail.position.y = -0.072;
       root.add(frame, panel, rail);
+      if (
+        dungeon.options.circuit === "campaign" &&
+        !aboveGate &&
+        cell.x === dungeon.spawn.x &&
+        cell.y === dungeon.spawn.y
+      )
+        slippedLight(root, frame, dungeon.exit.x - cell.x, dungeon.exit.y - cell.y);
 
       this.add(root);
       this.registerFireEffect({

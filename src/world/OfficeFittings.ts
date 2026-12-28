@@ -21,6 +21,44 @@ export function ballast(index: number) {
   return mergePlaced(pieces);
 }
 
+// The entry fixture has pulled out of the grid at one end. The fluorescent
+// mesh, existing light and wires move together, well above the player.
+export function slippedLight(root: THREE.Group, frame: THREE.Mesh, dx: number, dz: number) {
+  const drop = 1.16,
+    tilt = -0.245;
+  root.position.y -= drop;
+  root.rotation.y = Math.atan2(-dx, -dz) + 0.12;
+  frame.rotation.z = tilt;
+  for (const lamp of root.children) {
+    if (lamp === frame) continue;
+    lamp.rotation.z = tilt;
+    lamp.position.applyAxisAngle(new THREE.Vector3(0, 0, 1), tilt);
+  }
+  const parts: PlacedGeometry[] = [
+    { geometry: bevelBoxGeometry([1.86, 0.075, 0.59], 0.016), position: [0, drop, 0] },
+  ];
+  for (const side of [-1, 1]) {
+    const x = side * 0.68 * Math.cos(tilt),
+      y = side * 0.68 * Math.sin(tilt);
+    parts.push({
+      geometry: new THREE.CylinderGeometry(0.012, 0.012, drop - y, 6),
+      position: [x, (drop + y) / 2, 0],
+    });
+    parts.push({
+      geometry: bevelBoxGeometry([0.085, 0.13, 0.11], 0.013),
+      position: [x, y + 0.042, 0],
+    });
+  }
+  const cable = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.41, drop, 0),
+    new THREE.Vector3(0.29, 0.52, 0.14),
+    new THREE.Vector3(-0.12, 0.25, 0.13),
+    new THREE.Vector3(-0.19, 0.065, 0),
+  ]);
+  parts.push({ geometry: new THREE.TubeGeometry(cable, 12, 0.022, 6) });
+  root.add(new THREE.Mesh(mergePlaced(parts), frame.material));
+}
+
 // Conduit and stamped return-air grilles stay inside the existing plinth.
 export function officeDuct(parts: PlacedGeometry[], height: number) {
   for (let i = 0; i < 4; i++) {
