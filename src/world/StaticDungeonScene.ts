@@ -644,12 +644,12 @@ export class StaticDungeonScene {
     try {
       // Test the budget between individual props. A floor can contain hundreds
       // of them, so avoid both a single long task and a whole frame per prop.
-      let deadline = performance.now() + 5;
+      let deadline = performance.now() + 2;
       let result = steps.next();
       while (!result.done) {
         if (performance.now() >= deadline) {
           await yieldToMain();
-          deadline = performance.now() + 5;
+          deadline = performance.now() + 2;
         }
         result = steps.next();
       }

@@ -15,11 +15,11 @@ export const floodMarkGlsl = /* glsl */ `
   }
 `;
 
-export function stainTimber(g: THREE.BufferGeometry) {
+export function stainTimber(g: THREE.BufferGeometry, start: number, end: number) {
   const p = g.getAttribute("position"),
     n = g.getAttribute("normal"),
     c = g.getAttribute("color");
-  for (let i = 0; i < p.count; i++) {
+  for (let i = start; i < end; i++) {
     if (p.getY(i) > floodLevel + 0.13) continue;
     const grain = Math.sin(p.getX(i) * 15 + p.getZ(i) * 8);
     const dy = p.getY(i) - floodLevel + 0.023 * grain;

@@ -67,7 +67,7 @@ export class WallBays {
   }
 }
 
-export function dressBays(
+export function* dressBays(
   floor: Floor,
   effects: FloorScenes,
   { life, material }: NonNullable<Floor["bays"]>,
@@ -139,6 +139,7 @@ export function dressBays(
       (d) => d.x === x && d.y === y && (d.kind === "lake" || d.kind === "pool"),
     );
   for (const room of dungeon.rooms) {
+    yield;
     const arrival = room.role === "entrance";
     const aim = arrival ? dungeon.exit : room.center;
     const seats = collectRoomWallSeats(dungeon, room).filter((s) => clear(s.cell));
@@ -165,6 +166,7 @@ export function dressBays(
   const used = new Map<number, { x: number; z: number }>();
   const spans = new Set<number>();
   for (const mouth of topology?.doorways ?? []) {
+    yield;
     if (!topology) continue;
     const previous = used.get(mouth.edgeIndex);
     const { outDx: dx, outDy: dz, outside } = mouth;
@@ -243,12 +245,12 @@ export function dressBays(
   if (iron) {
     material.emissiveIntensity = 0.68;
     material.roughness = 0.55;
-    lineFoundry(bays, floor);
+    yield* lineFoundry(bays, floor);
     addPassageLights("iron", life, dungeon, tile, occupancy);
     ventFrames(bays, life);
   }
-  effects.batch(bays.shell, material, iron ? "Furnace iron" : "Broken basalt", floor);
-  effects.batch(
+  yield* effects.batch(bays.shell, material, iron ? "Furnace iron" : "Broken basalt", floor);
+  yield* effects.batch(
     bays.glow,
     new THREE.MeshBasicMaterial({
       vertexColors: true,

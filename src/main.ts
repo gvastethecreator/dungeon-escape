@@ -77,6 +77,8 @@ import { HeadMotion } from "./player/HeadMotion";
 import { PlayView } from "./player/PlayView";
 import { mirrorViewActive } from "./game/MirrorCurse";
 import { PowerMoment } from "./player/PowerMoment";
+import { prepareLiquidBed } from "./world/LiquidBed";
+import { prepareLava } from "./world/AncientLava";
 import { prepareWelcomeAssets, takeWelcomeGraphics } from "./systems/WelcomeGraphics";
 import { PovPostFx } from "./systems/PovPostFx";
 import { computeCriticalHealthFeel, CRITICAL_HEALTH_THRESHOLD } from "./systems/CriticalHealthFeel";
@@ -650,11 +652,26 @@ let prepared: { id: BiomeId; seed: string; map: DungeonData } | undefined;
 if (welcomeGraphics) {
   const { first, progress, ready, signal } = welcomeGraphics;
   povPost.setSize(window.innerWidth, window.innerHeight, initialDpr);
-  await Promise.all([
-    initialEnvironment,
-    povPost.grainReady,
-    prepareWelcomeAssets(world.assets, first, progress),
-  ]);
+  // Populate the two real status layouts behind the opaque loader. The
+  // compositor otherwise builds their filtered layers on the first reward.
+  const indicators = [elements.timeFreezeStatus, elements.shotgunStatus];
+  for (const element of indicators) {
+    element.inert = true;
+    element.hidden = false;
+  }
+  try {
+    await Promise.all([
+      initialEnvironment,
+      povPost.grainReady,
+      prepareWelcomeAssets(world.assets, first, progress),
+      prepareWaterAndLava(),
+    ]);
+  } finally {
+    for (const element of indicators) {
+      element.hidden = true;
+      element.inert = false;
+    }
+  }
   progress("scene");
   const seed = nextCampaignSeed(launchConfig.visualQa, makeSeed);
   const params = biomeCampaignParams(first);
@@ -1493,7 +1510,20 @@ function markRendererWarmupReady(
   }
 }
 
-// Submit decoded material maps in small batches while shaders link.
+// All eleven maps share these four CPU images (1 MiB total). Bake them
+// during the initial downloads, without creating any GPU textures.
+async function prepareWaterAndLava() {
+  for (const steps of [prepareLiquidBed(false), prepareLiquidBed(true), prepareLava()]) {
+    let start = performance.now();
+    while (!steps.next().done) {
+      if (performance.now() - start < 4) continue;
+      await yieldToEventLoop();
+      start = performance.now();
+    }
+  }
+}
+
+// Submit decoded material maps in small batches after shaders link.
 async function uploadVisibleMaps(current: () => boolean) {
   const maps = new Set<THREE.Texture>();
   const seen = new Set<THREE.Material>();
@@ -1515,22 +1545,24 @@ async function uploadVisibleMaps(current: () => boolean) {
     }
   });
   if (!maps.size) return;
-  // Give the last shader batch a frame before the first atlas transfer.
-  await yieldMapLoadFrame();
+  // Request the large decodes together. Waiting for each image between
+  // uploads can cost a whole paint even if the texture is already cached.
+  const images = new Set<HTMLImageElement>();
+  for (const map of maps) {
+    const image = map.image;
+    if (image instanceof HTMLImageElement && image.width * image.height >= 512 * 512) {
+      images.add(image);
+    }
+  }
+  await Promise.all([yieldMapLoadFrame(), ...Array.from(images, (image) => image.decode())]);
   if (!current()) return;
   let start = performance.now();
   let pixels = 0;
   for (const map of maps) {
     const image = map.image as { width: number; height: number };
-    // TextureLoader's load event doesn't mean that a WebP has decoded.
-    // Don't let the first texture copy force a synchronous decoder flush.
-    if (image instanceof HTMLImageElement && image.width * image.height >= 512 * 512) {
-      await image.decode();
-      if (!current()) return;
-    }
     renderer.initTexture(map);
     pixels += image.width * image.height;
-    if (pixels >= 1024 * 1024 || performance.now() - start > 4) {
+    if (pixels >= 2 * 1024 * 1024 || performance.now() - start >= 4) {
       pixels = 0;
       await yieldMapLoadFrame();
       if (!current()) return;

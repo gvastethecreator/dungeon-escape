@@ -53,14 +53,14 @@ function splinter(seed: number) {
 
 type Pickup = { available: boolean; object: THREE.Object3D };
 
-export function glacier(v: ColdVault, pickups: readonly Pickup[]) {
+export function* glacier(v: ColdVault, pickups: readonly Pickup[]) {
   // Keep a dark core behind a silver edge. Shade the facets in world
   // space once so a turn of the wrist still reveals the normal map.
-  v.finishSurface = (g) => {
+  v.finishSurface = (g, start, end) => {
     const color = g.getAttribute("color"),
       n = g.getAttribute("normal"),
       uv = g.getAttribute("uv");
-    for (let i = 0; i < color.count; i++) {
+    for (let i = start; i < end; i++) {
       if (uv.getY(i) < 0) {
         const gain = 1.68 + Math.max(0, n.getY(i)) * 2.4;
         uv.setY(i, uv.getY(i) + 2);
@@ -74,7 +74,7 @@ export function glacier(v: ColdVault, pickups: readonly Pickup[]) {
       color.setXYZ(i, rim * 0.98, rim * 1.93 + shear, rim * 2.27 + shear * 1.28);
     }
   };
-  frozenMasonry(v);
+  yield* frozenMasonry(v);
   const ice = Array.from({ length: 5 }, (_, i) => splinter(i * 1.26));
   const tooth = (i: number, x: number, z: number, r: number, h: number, lean: number) => {
     v.piece(
@@ -97,7 +97,7 @@ export function glacier(v: ColdVault, pickups: readonly Pickup[]) {
     const p = gridToWorld(v.dungeon, outside, v.tile);
     v.life.rim(p.x, p.z, Math.atan2(outDx, outDy));
   }
-  v.mouths((entry, phase, half) => {
+  yield* v.mouths((entry, phase, half) => {
     const side = Math.sin(phase) > 0 ? 1 : -1;
     const count = (entry ? 12 : 6) + Math.ceil(half * 4);
     for (let i = 0; i < count; i++) {
@@ -166,6 +166,7 @@ export function glacier(v: ColdVault, pickups: readonly Pickup[]) {
   // all the way down to the pedestal, including from side approaches.
   let bay = 0;
   for (const item of pickups) {
+    yield;
     if (!item.available || !("kind" in item) || item.kind !== "key") continue;
     const { x, z } = item.object.position;
     const form = bay++ % 4;
@@ -200,7 +201,7 @@ export function glacier(v: ColdVault, pickups: readonly Pickup[]) {
   }
   // Bridge the isolated props to the masonry. Relief stays inside the
   // player's wall clearance. Leave slivers of dark stone between tongues.
-  v.walls((entry, phase) => {
+  yield* v.walls((entry, phase) => {
     for (let i = 0; i < 13; i++) {
       const t = i / 12,
         x = t * 1.96 - 0.98,

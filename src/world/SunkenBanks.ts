@@ -9,7 +9,7 @@ import type { SceneGeometry } from "./SceneGeometry";
 
 // Leave stranded timber on the dry side only. Stay below ankle height and
 // inside the shoulder of one unoccupied tile, clear of chests and traps.
-export function strandDebris(
+export function* strandDebris(
   dungeon: DungeonData,
   tile: number,
   occupancy: FloorOccupancyGrid,
@@ -62,6 +62,7 @@ export function strandDebris(
   }
 
   for (const index of wet) {
+    yield;
     const u = index % dungeon.width,
       v = Math.floor(index / dungeon.width);
     for (let i = 0; i < 4; i++) {

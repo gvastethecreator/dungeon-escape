@@ -36,14 +36,15 @@ export class AncientFittings extends RoomGroups {
     const gain = reflectance.get(color) ?? stoneGain(color);
     if (gain) this.finishes.push({ start, end: this.vertices, gain });
   }
-  override build(material: THREE.Material, name: string) {
-    const batch = super.build(material, name);
+  override *build(material: THREE.Material, name: string) {
+    const batch = yield* super.build(material, name);
     if (!batch) return;
     const g = batch.mesh.geometry,
       colors = g.getAttribute("color");
     const normals = g.getAttribute("normal"),
       p = g.getAttribute("position");
     for (const { start, end, gain } of this.finishes) {
+      yield;
       for (let i = start; i < end; i++) {
         const top = Math.max(0, normals.getY(i)),
           foot = Math.min(1, p.getY(i) * 3);

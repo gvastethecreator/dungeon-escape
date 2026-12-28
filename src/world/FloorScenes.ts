@@ -70,16 +70,36 @@ export class FloorScenes {
   private readonly batches: { around: (x: number, z: number) => void }[] = [];
   private lastX = Infinity;
   private lastZ = Infinity;
-  batch(source: SceneGeometry, material: THREE.Material, name: string, floor: Floor) {
-    if (source instanceof CrystalFaces) source.wallFractures(floor);
-    const batch = source.build(material, name);
+  *batch(source: SceneGeometry, material: THREE.Material, name: string, floor: Floor) {
+    if (source instanceof CrystalFaces) yield* source.wallFractures(floor);
+    yield;
+    const batch = yield* source.build(material, name);
     if (!batch) return;
-    if (floor.mood === "backrooms" && material === floor.furnishing)
-      officeBounce(batch.mesh.geometry);
-    if (material === floor.furnishing || material === floor.salvage) {
-      if (floor.mood === "frost") frostRime(batch.mesh.geometry);
-      if (floor.mood === "sunken") stainTimber(batch.mesh.geometry);
+    // Avoid a synchronous bounding-sphere scan on the first render. Use the
+    // same float positions, box centre and maximum radius as BufferGeometry.
+    const g = batch.mesh.geometry;
+    const positions = g.getAttribute("position");
+    const point = new THREE.Vector3();
+    const center = source.extent.getCenter(new THREE.Vector3());
+    let radiusSq = 0;
+    // A crystal cut spans twelve consecutive vertices.
+    const step = 12 * 1024;
+    for (let start = 0; start < positions.count; start += step) {
+      yield;
+      const end = Math.min(start + step, positions.count);
+      source.finishSurface?.(g, start, end);
+      if (floor.mood === "backrooms" && material === floor.furnishing) officeBounce(g, start, end);
+      if (material === floor.furnishing || material === floor.salvage) {
+        if (floor.mood === "frost") frostRime(g, start, end);
+        if (floor.mood === "sunken") stainTimber(g, start, end);
+      }
+      for (let i = start; i < end; i++)
+        radiusSq = Math.max(
+          radiusSq,
+          point.fromBufferAttribute(positions, i).distanceToSquared(center),
+        );
     }
+    g.boundingSphere = new THREE.Sphere(center, Math.sqrt(radiusSq));
     floor.add(batch.mesh);
     this.batches.push(batch);
   }
@@ -240,7 +260,7 @@ export function* dressFloor(floor: Floor) {
   // Check the shared build budget in small batches, including long empty halls.
   let processed = 0;
   for (const cell of cells) {
-    if (++processed % 64 === 0) yield;
+    if (++processed % 16 === 0) yield;
     const { x, y } = cell;
     const p = gridToWorld(dungeon, cell, tile);
     const mask = occupancy.getMask(x, y);
@@ -330,6 +350,7 @@ export function* dressFloor(floor: Floor) {
       if (prop.kind !== "weapon-rack") continue;
       const { x, z } = gridToWorld(dungeon, prop, tile);
       reserved.add(prop.y * dungeon.width + prop.x);
+      yield;
       groups.remnants(props, x, z, prop.rot, prop.x + 2 * prop.y);
       mark(x, z, 2.12, 1.61, prop.rot, 0x130c09);
     }
@@ -561,6 +582,7 @@ export function* dressFloor(floor: Floor) {
         const wall = directions.find(([dx, dz]) => !dungeon.grid[next.y + dz]?.[next.x + dx]);
         if (mood === "verdant" && wall)
           effects.growth?.timber(kind, p, Math.atan2(-wall[0], -wall[1]));
+        yield;
         const box = groups.fixture(
           {
             kind,
@@ -606,6 +628,7 @@ export function* dressFloor(floor: Floor) {
             const stagger = side === 1 ? 0.14 : 0.74;
             const u = p.x - side * dy * 0.48 - dx * stagger,
               v = p.z + side * dx * 0.48 - dy * stagger;
+            yield;
             if (fallenChair && step > 0) {
               groups.overturnedChair(u, v, angle, variant);
               fallenChair = false;
@@ -664,23 +687,23 @@ export function* dressFloor(floor: Floor) {
       }
   }
   if (mood === "grim" && staged)
-    effects.batch(
+    yield* effects.batch(
       yield* grimChapel(floor, groups, props, debris),
       new THREE.MeshBasicMaterial({ vertexColors: true }),
       "Grim candlelight",
       floor,
     );
   if (cloth) ancientHall(floor, groups, props, cloth);
-  if (cloth && floor.cloth) effects.batch(cloth, floor.cloth, "Ancient hangings", floor);
+  if (cloth && floor.cloth) yield* effects.batch(cloth, floor.cloth, "Ancient hangings", floor);
   if (glass && spill) {
     officeCeiling(floor, groups, spill);
-    effects.batch(
+    yield* effects.batch(
       officeWindows(floor, groups, props, glass, spill),
       new THREE.MeshBasicMaterial({ vertexColors: true }),
       "Office glazing",
       floor,
     );
-    effects.batch(
+    yield* effects.batch(
       spill,
       new THREE.MeshBasicMaterial({
         vertexColors: true,
@@ -694,13 +717,13 @@ export function* dressFloor(floor: Floor) {
       floor,
     );
   }
-  if (floor.bays) dressBays(floor, effects, floor.bays);
-  if (mood === "obsidian") chippedFeet(props, dungeon, tile);
+  if (floor.bays) yield* dressBays(floor, effects, floor.bays);
+  if (mood === "obsidian") yield* chippedFeet(props, dungeon, tile);
   if (effects.growth) {
     effects.growth.entrance(dungeon, tile, floor.height);
     effects.growth.crossings(dungeon, tile, floor.height);
     if (mood === "verdant")
-      effects.batch(
+      yield* effects.batch(
         effects.growth.roots,
         effects.growth.bark(getReadableRootMaterial(floor.materials)),
         "Vault roots",
@@ -717,10 +740,10 @@ export function* dressFloor(floor: Floor) {
     else halls.gallery(dungeon, tile);
     yield* halls.passages(dungeon, tile, occupancy, mood === "molten");
     yield;
-    effects.batch(halls.fittings, floor.joinery, "Burnt hall fittings", floor);
+    yield* effects.batch(halls.fittings, floor.joinery, "Burnt hall fittings", floor);
     yield;
     if (halls.fittings.hot)
-      effects.batch(
+      yield* effects.batch(
         halls.fittings.hot,
         new THREE.MeshBasicMaterial({ vertexColors: true }),
         "Exposed furnace lining",
@@ -730,9 +753,9 @@ export function* dressFloor(floor: Floor) {
   }
   if (floor.vault && staged) {
     const vault = new ColdVault(dungeon, tile, floor.height, floor.vault.life, props);
-    if (mood === "frost") glacier(vault, floor.pickups);
-    else sluices(vault, floor.pickups);
-    effects.batch(
+    if (mood === "frost") yield* glacier(vault, floor.pickups);
+    else yield* sluices(vault, floor.pickups);
+    yield* effects.batch(
       vault,
       floor.vault.material,
       mood === "frost" ? "Frozen vault" : "Sluices",
@@ -740,16 +763,16 @@ export function* dressFloor(floor: Floor) {
     );
     yield;
   }
-  if (mood === "sunken") strandDebris(dungeon, tile, occupancy, props, debris);
+  if (mood === "sunken") yield* strandDebris(dungeon, tile, occupancy, props, debris);
   if (mood === "frost" || mood === "sunken") galleryRims(dungeon, tile, floor.rim);
   yield;
-  effects.batch(groups, floor.furnishing, "Room fittings", floor);
+  yield* effects.batch(groups, floor.furnishing, "Room fittings", floor);
   yield;
-  effects.batch(props, floor.salvage, "Abandoned furnishings", floor);
+  yield* effects.batch(props, floor.salvage, "Abandoned furnishings", floor);
   yield;
   debris.finish(dungeon.width, dungeon.height, tile);
   yield;
-  effects.batch(debris, floor.litter, "Floor drifts", floor);
+  yield* effects.batch(debris, floor.litter, "Floor drifts", floor);
   yield;
   if (marks.count) floor.add(marks);
   effects.attach(floor);
