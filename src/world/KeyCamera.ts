@@ -16,6 +16,8 @@ export class KeyCamera {
   private readonly lampColor = new T.Color();
   private lamp?: T.PointLight;
   private next = 0;
+  private readonly fullSize = new T.Vector3();
+  private insetScale = 1;
   private live = false;
   private obscuredUntil = 0;
   private warmed = false;
@@ -57,7 +59,8 @@ export class KeyCamera {
       width: width + "px",
       height: height + "px",
     });
-    this.image.scale.set(width / w, height / h, 1);
+    this.fullSize.set(width / w, height / h, 1);
+    this.image.scale.copy(this.fullSize).multiplyScalar(this.insetScale);
     this.image.position.set(1 - (2 * right + width) / w, 1 - (2 * top + height) / h, -1);
     this.next = 0;
   }
@@ -130,8 +133,8 @@ export class KeyCamera {
       if (
         v.z < 1 &&
         v.z > 0 &&
-        Math.abs(v.x - this.image.position.x) < this.image.scale.x + 0.18 &&
-        Math.abs(v.y - this.image.position.y) < this.image.scale.y + 0.42
+        Math.abs(v.x - this.image.position.x) < this.fullSize.x + 0.18 &&
+        Math.abs(v.y - this.image.position.y) < this.fullSize.y + 0.42
       ) {
         this.obscuredUntil = now + 350;
         return this.hide();
@@ -140,6 +143,16 @@ export class KeyCamera {
     this.next = now + 64;
     const { route, point, distance } = flight,
       eye = this.lens.position;
+    // The trim is DOM, the view itself is a quad. Open both on departure
+    // and close them on approach without keeping a stale image over a threat.
+    const size = world.reducedMotion
+      ? 1
+      : T.MathUtils.smoothstep(Math.min(distance - 0.65, route.length - distance), 0, 0.88);
+    if (this.insetScale !== size) {
+      this.insetScale = size;
+      this.image.scale.copy(this.fullSize).multiplyScalar(size);
+      this.trim.style.scale = String(size);
+    }
     let back = Math.min(distance, 1.08);
     // Shorten the boom around corners so the key never disappears behind stone.
     for (;;) {

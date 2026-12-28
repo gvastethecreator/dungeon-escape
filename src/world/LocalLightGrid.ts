@@ -889,7 +889,9 @@ export class LocalLightGrid {
     if (gate) this.lightGate(gate, dungeon, tile, viewer, reduced);
     for (const chest of runtime.chests) {
       const p = chest.root.position;
-      if (chest.opened) {
+      // A mimic keeps the light at its mouth until the reward takes over.
+      const biting = chest.eye && chest.eye.age >= 0;
+      if (chest.opened && !biting) {
         // Borrow a slot from the existing local rig while the lid is open.
         const item = chest.reward;
         if (
@@ -943,7 +945,12 @@ export class LocalLightGrid {
         this.position.x += (viewer.x - p.x) * offset;
         this.position.z += (viewer.z - p.z) * offset;
         this.position.y += THREE.MathUtils.clamp(viewer.y - 0.26, 0.74, 1.18);
-        this.local(this.position, (oak ? 3.2 : 2.15) * reach, distance);
+        let strength = oak ? 3.2 : 2.15;
+        if (biting) {
+          this.position.y -= 0.21;
+          strength += reduced ? 2 : chest.openness * 7;
+        }
+        this.local(this.position, strength * reach, distance);
       }
     }
     // Short, occluded pools reuse the surface grid and the existing light budget.

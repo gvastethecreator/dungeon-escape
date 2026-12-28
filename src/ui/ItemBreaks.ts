@@ -1,3 +1,4 @@
+import { motionPreference } from "../game/MotionPreference";
 import { mapLanguage } from "../systems/BiomeIdentity";
 import { lootName } from "./copy";
 import * as THREE from "three";
@@ -82,7 +83,6 @@ export class ItemBreaks {
   private load = 0;
 
   private jam = 0;
-  private readonly reduced = matchMedia("(prefers-reduced-motion: reduce)");
   constructor(
     private readonly audio: GameAudio,
     private readonly onBreak: () => void,
@@ -120,7 +120,7 @@ export class ItemBreaks {
       .add(camera.position);
     group.quaternion.copy(camera.quaternion);
     group.scale.setScalar(half * 0.94);
-    const reduced = this.reduced.matches;
+    const reduced = motionPreference.matches;
     if (!this.breaking)
       this.opening = reduced
         ? 0.04
@@ -199,7 +199,7 @@ export class ItemBreaks {
         "px) rotate(" +
         Math.round(dx * n) +
         "deg)";
-      if (this.left > 0 && !this.reduced.matches) {
+      if (this.left > 0 && !motionPreference.matches) {
         part.animate(
           [
             { transform: move(0.08, 0) },
@@ -210,7 +210,7 @@ export class ItemBreaks {
           ],
           { duration: fall + i * 27, fill: "forwards" },
         );
-      } else if (this.reduced.matches) {
+      } else if (motionPreference.matches) {
         part.style.transform = move(this.left ? 0.38 : 0.085, 0);
         if (this.left)
           part.animate([{ opacity: 1 }, { opacity: 0 }], {

@@ -110,3 +110,52 @@ dialog.map-results .end-leaderboard-form label {
     border: none;
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce]) {
+    .map-results[open] > div > :is(p:first-child, h1),
+    .map-results[open] dl div {
+      animation: result-arrive 380ms ease-out backwards;
+    }
+
+    .map-results[open] dl div {
+      animation-delay: 110ms;
+    }
+
+    .map-results[open] dl div:nth-child(2) {
+      animation-delay: 165ms;
+    }
+
+    .map-results[open] dl div:nth-child(3) {
+      animation-delay: 220ms;
+    }
+
+    .map-results[open] dl div:nth-child(4) {
+      animation-delay: 275ms;
+    }
+
+    .map-results[open] h1::after {
+      animation: uncover-ward 420ms 100ms ease-out backwards;
+    }
+  }
+}
+
+@keyframes result-arrive {
+  from {
+    opacity: 0;
+    translate: 0 -24px;
+  }
+  62% {
+    opacity: 1;
+    translate: 0 4px;
+  }
+}
+
+@keyframes uncover-ward {
+  from {
+    clip-path: inset(0 50%);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}

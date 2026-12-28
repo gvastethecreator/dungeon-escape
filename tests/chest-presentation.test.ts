@@ -66,10 +66,17 @@ describe("ChestPresentation", () => {
       () => new THREE.Group(),
       (box) => expect(box.id).toBe("box"),
     );
+    // Approach from the hinge. Both the warning and the opening must face us.
+    chest.root.rotation.y = Math.PI;
+    chest.root.add(chest.lid);
+    chest.lid.position.set(0, 0.6, -0.37);
     chest.eye = attachEye(chest);
+    chest.eye.watch({ x: 0, y: 1.62, z: 1.52 }, 0.016, false, false);
+    expect(chest.eye.eye.getWorldDirection(new THREE.Vector3()).z).toBeGreaterThan(0.7);
     openChest(chest);
     expect(advanceBite(chest, 0.23, false)).toBe(false);
     expect(chest.openness).toBeGreaterThan(0.5);
+    expect(chest.lid.getWorldPosition(new THREE.Vector3()).y).toBeGreaterThan(1);
     expect(advanceBite(chest, 0.1, false)).toBe(true);
     expect(chest.reward.available).toBe(false);
     expect(advanceBite(chest, 0.12, false)).toBe(false);

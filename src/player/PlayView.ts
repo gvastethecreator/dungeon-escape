@@ -4,6 +4,7 @@ import type { HurtState } from "../systems/HurtState";
  * lens of the screen. It writes the camera only after the controller has placed it.
  */
 import { MIRROR_CURSE_DURATION_SECONDS } from "../game/MirrorCurse";
+import { FreeHands } from "./FreeHands";
 import { Runner } from "./Runner";
 import { ActionFeedback } from "./ActionFeedback";
 import * as THREE from "three";
@@ -39,12 +40,18 @@ export interface PlayViewFrame {
   handsActive: boolean;
   equipmentDrop: number;
   reducedMotion: boolean;
-  player: FirstPersonMotionInput & { readonly speed: number; readonly sliding?: boolean };
+  player: FirstPersonMotionInput & {
+    readonly speed: number;
+    readonly verticalSpeed: number;
+    readonly sliding?: boolean;
+  };
   justExhausted: boolean;
   threatDistance: number | null;
   itemReach: number;
   itemImpulse: number;
   torchBurn: number;
+  torchSeconds: number;
+  firePressed: boolean;
   torchWall?: number;
   /** Brightness of the lantern in this frame. */
   lantern: number;
@@ -70,6 +77,9 @@ export class PlayView {
   readonly feedback = new ActionFeedback();
   private readonly torch = createFirstPersonTorch();
   private torchGrab = 1;
+  private torchHeld = false;
+  private releaseAge = 1;
+  private readonly hands: FreeHands;
   private readonly shotgun = createFirstPersonShotgun();
   private readonly motion = new FirstPersonMotion();
   private readonly feel = new PovFeelState();
@@ -83,6 +93,7 @@ export class PlayView {
   private exhaustionTrauma = 0;
 
   constructor(private readonly ports: PlayViewPorts) {
+    this.hands = new FreeHands(ports.scene, this.shotgun.glove);
     this.runner = new Runner(ports.scene, this.torch.root, this.shotgun.root);
     for (const hand of [this.torch, this.shotgun]) {
       hand.attach(ports.camera, ports.scene);
@@ -142,6 +153,7 @@ export class PlayView {
   }
 
   setWarmupVisible(visible: boolean): void {
+    this.hands.warm(this.ports.camera, visible);
     this.runner.warm(visible);
     this.torch.setWarmupVisible(visible);
     this.shotgun.setWarmupVisible(visible);
@@ -154,6 +166,9 @@ export class PlayView {
     this.torchGrab = 1;
     this.shotgun.reset();
     this.runner.reset();
+    this.hands.reset();
+    this.releaseAge = 1;
+    this.torchHeld = false;
     this.feedback.reset();
     this.feel.reset();
   }
@@ -223,7 +238,22 @@ export class PlayView {
     const grab = this.torchGrab;
     if (grab < 1) this.torchGrab += delta / 0.62;
     const armed = frame.shotgunEquipped;
-    const showTorch = handsActive && torchBurn > 0 && (!armed || (grab >= 0.16 && grab < 0.84));
+    const lit = torchBurn > 0;
+    if (lit || armed || frame.reducedMotion) this.releaseAge = 1;
+    else if (this.torchHeld) this.releaseAge = 0;
+    else if (handsActive) this.releaseAge += delta;
+    this.torchHeld = lit && !armed;
+    const dropping = this.releaseAge < 0.36;
+    const showTorch = handsActive && (lit || dropping) && (!armed || (grab >= 0.16 && grab < 0.84));
+    this.hands.update(
+      this.ports.camera,
+      frame,
+      this.motion,
+      showTorch,
+      lit
+        ? THREE.MathUtils.smoothstep(grab, 0, 0.18)
+        : 1 - THREE.MathUtils.smoothstep(this.releaseAge, 0.33, 0.61),
+    );
     this.torch.setVisible(showTorch);
     if (showTorch) {
       this.torch.update(
@@ -235,6 +265,8 @@ export class PlayView {
           (freeze ? 0.47 : 1 + (jump >= 0 && !frame.reducedMotion ? 0.61 * recoil(jump) : 0)),
         frame.reducedMotion ? 0 : pressure + gust + (spin >= 0 ? 0.72 * Math.sin(spin * 4.7) : 0),
         frame.torchWall,
+        frame.torchSeconds,
+        dropping ? this.releaseAge : -1,
       );
     }
 

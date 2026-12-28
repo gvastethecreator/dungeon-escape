@@ -2315,7 +2315,11 @@ body {
 .key-slot.is-held:before,
 .end-treasure i:before {
   filter: var(--old-metal) drop-shadow(0 1px 2px #170d09);
-  animation: fall 0.23s steps(8);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce]) .end-treasure i:before {
+    animation: fall 0.23s steps(8);
+  }
 }
 @keyframes fall {
   from {
