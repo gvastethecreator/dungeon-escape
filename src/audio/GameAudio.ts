@@ -1867,7 +1867,13 @@ export class GameAudio {
       id,
       source,
       gain,
-      warning: call || take?.action === "attack" || id === "pursuer" || id.startsWith("enemy-"),
+      // A distant call stays audible in space without cutting a pickup word
+      // in half. Close pursuit, contact and the pursuer still take priority.
+      warning:
+        (call && (!position || this.distance(position) < 5)) ||
+        take?.action === "attack" ||
+        id === "pursuer" ||
+        id === "enemy-attack",
     };
     if (voice.warning) this.interruptLine();
     const room = this.worldActive && this.frame.space ? this.room : undefined;

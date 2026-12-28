@@ -3936,7 +3936,7 @@ function stepRun(
       collectPlayStepPresentation(worldUpdate, effects, playStepPresentationEvents),
       playStepPresentationHost,
     );
-    if (world.itemMotion.contact && spent && !worldUpdate.gateDescent) {
+    if (spent && !worldUpdate.gateDescent) {
       audio.pickupLine(spent, state.quest.keysFound);
     }
     if (
