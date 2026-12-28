@@ -113,8 +113,7 @@ export class DungeonEditorView {
   private async loadEditorFont(): Promise<void> {
     if (typeof document === "undefined" || !("fonts" in document)) return;
     try {
-      await document.fonts.load('10px "Hierro Text"');
-      await document.fonts.load('bold 10px "Hierro Text"');
+      await document.fonts.load('12px "Hierro Text"');
       this.scheduleDraw();
     } catch {
       /* fall back to Courier New silently */
@@ -435,14 +434,16 @@ export class DungeonEditorView {
       });
     }
 
-    this.drawMarker(context, dungeon.exit, view, "#d8d4c9", "E");
-    this.drawMarker(context, this.spawn ?? dungeon.spawn, view, "#8da69b", "S");
+    // Draw labels in backing pixels even when the map uses a fractional scale.
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.font = '12px "Hierro Text", "Courier New", monospace';
+    this.drawMarker(context, dpr, dungeon.exit, view, "#d8d4c9", "E");
+    this.drawMarker(context, dpr, this.spawn ?? dungeon.spawn, view, "#8da69b", "S");
     context.fillStyle = "#777873";
-    context.font = '10px "Hierro Text", "Courier New", monospace';
     context.fillText(
       `${dungeon.seed} · ${dungeon.stats.roomCount} rooms · ${dungeon.stats.loopCount} loops`,
       14,
-      height - 14,
+      this.canvas.height - 14,
     );
     this.commitDiagnostics(startedAt, width, height, dpr, visibleCells);
   }
@@ -593,23 +594,20 @@ export class DungeonEditorView {
 
   private drawMarker(
     context: CanvasRenderingContext2D,
+    dpr: number,
     cell: GridCell,
     view: ViewTransform,
     color: string,
-    label: string,
+    label: "E" | "S",
   ): void {
-    const x = view.originX + (cell.x + 0.5) * view.scale;
-    const y = view.originY + (cell.y + 0.5) * view.scale;
-    const radius = Math.max(5, Math.min(10, view.scale * 1.25));
+    const x = Math.round((view.originX + (cell.x + 0.5) * view.scale) * dpr);
+    const y = Math.round((view.originY + (cell.y + 0.5) * view.scale) * dpr);
+    const radius = Math.max(6, Math.round(Math.min(10, view.scale * 1.25) * dpr));
     context.fillStyle = color;
-    context.fillRect(Math.round(x - radius), Math.round(y - radius), radius * 2, radius * 2);
+    context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
     context.fillStyle = "#070809";
-    context.font = 'bold 10px "Hierro Text", "Courier New", monospace';
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.fillText(label, x, y + 0.5);
-    context.textAlign = "start";
-    context.textBaseline = "alphabetic";
+    // Hierro Text at 12px has a four-pixel E and a five-pixel S.
+    context.fillText(label, x - (label === "E" ? 2 : 3), y + 5);
   }
 
   private cellAt(clientX: number, clientY: number): GridCell | null {

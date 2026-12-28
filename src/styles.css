@@ -1348,7 +1348,9 @@ body {
   [data-engine-mode="play"] .options-card,
   .play-hud
 ) {
-  zoom: var(--relic-scale);
+  --panel-zoom: var(--relic-scale);
+  --type-zoom: var(--panel-zoom);
+  zoom: var(--type-zoom);
 }
 :where(.welcome-content, .end-card, .play-hud, .options-menu, .interaction-prompt, .pickup-feedback)
   :is(button, input, strong),
@@ -1561,7 +1563,6 @@ body {
 ) {
   color: var(--ink);
   text-shadow: 0 2px #120706;
-  -webkit-text-stroke: 0.25px currentColor;
   &:before {
     border-image-source: url("/assets/ui/relicario/gold.webp");
     filter: var(--old-metal);
@@ -1785,7 +1786,8 @@ body {
 }
 .welcome-biome-picker {
   /* Keep the hall's fit on small screens, cap the combined zoom on large ones. */
-  zoom: min(1, 1.2 / var(--relic-scale));
+  --type-zoom: min(1.2, var(--panel-zoom));
+  zoom: calc(var(--type-zoom) / var(--panel-zoom));
   width: 1060px;
   padding: 30px 38px 36px;
 }
@@ -3015,10 +3017,10 @@ kbd {
   .welcome-content,
   .end-card,
   [data-engine-mode="play"] .options-card {
-    zoom: max(0.27, min(tan(atan2(100vw, 1366px)), tan(atan2(100dvh, 768px))));
+    --panel-zoom: max(0.27, min(tan(atan2(100vw, 1366px)), tan(atan2(100dvh, 768px))));
   }
   .welcome-content:has(.welcome-profile:not([hidden])) {
-    zoom: 0.48;
+    --panel-zoom: 0.48;
   }
 }
 @media (max-width: 760px), (pointer: coarse) {

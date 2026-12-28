@@ -1,0 +1,144 @@
+/* One square is 1/12 em in Text and 1/24 em in Display.
+   Resolve sizes inside each zoom boundary, in its own CSS pixels. */
+:root {
+  --type-zoom: 1;
+  --type-dpr: 1;
+  font-kerning: normal;
+}
+:root,
+.welcome-content,
+.welcome-biome-picker,
+.end-card,
+[data-engine-mode="play"] .options-card,
+.play-hud,
+.pickup-feedback {
+  --type-step: calc(12px / var(--type-dpr) / var(--type-zoom));
+  --display-step: calc(2 * var(--type-step));
+  --type-micro: max(var(--type-step), round(12px, var(--type-step)));
+  --type-small: max(var(--type-step), round(16px, var(--type-step)));
+  --type-body: max(var(--type-step), round(19px, var(--type-step)));
+  --type-action: max(var(--type-step), round(23px, var(--type-step)));
+  --type-label: max(var(--display-step), round(24px, var(--display-step)));
+  --type-heading: max(var(--display-step), round(46px, var(--display-step)));
+  --type-title: max(var(--display-step), round(84px, var(--display-step)));
+}
+
+.welcome-content,
+.welcome-biome-picker,
+.end-card,
+[data-engine-mode="play"] .options-card,
+.play-hud,
+.pickup-feedback {
+  font-size: var(--type-body);
+}
+
+:is(.welcome-content, .end-card, .options-menu) :is(small, p),
+.welcome-home :is(.welcome-save, .welcome-status),
+.welcome-content:has(.welcome-save:not([hidden])) .welcome-status,
+.welcome-save :is(p, strong),
+.welcome-profile__form .welcome-profile__avatar,
+.biome-picker-option__stars,
+.leaderboard-rank,
+.leaderboard-meta,
+.leaderboard-meta .leaderboard-seed,
+.leaderboard-stars,
+.status-chip__label,
+.biome-event-status,
+.pickup-feedback small,
+.hazard-status,
+.play-progress:has(:nth-child(6 of :not([hidden]))) .status-chip,
+.options-toggle__value,
+.control-bindings kbd,
+.end-card dt,
+.end-card #end-details,
+#end-leaderboard-delta,
+#end-kicker,
+.end-leaderboard-form,
+kbd {
+  font-size: var(--type-small);
+  letter-spacing: normal;
+}
+
+button.welcome-hall-toggle,
+button.welcome-biome-picker__back,
+.leaderboard-entry,
+.play-hud .status-chip,
+button.pause-settings-back,
+.settings-pages button,
+.control-profiles button,
+#options-ledger,
+#control-advanced,
+#guide-settings,
+#end-copy,
+.end-card button {
+  font-size: var(--type-body);
+}
+
+.welcome-menu .welcome-menu__item,
+.run-timer,
+.inventory #key-count,
+.end-scoreboard dd {
+  font-size: var(--type-action);
+}
+#interaction-prompt {
+  font-size: max(var(--type-step), round(20px * var(--relic-scale), var(--type-step)));
+}
+
+:is(.welcome-content, .end-card, .options-menu) :is(h1, h2, h3),
+.welcome-profile__header:has(button:not([hidden])) h2,
+.is-expanded #leaderboard-title,
+#biome-picker-title,
+#options-title,
+[data-pause-pane="settings"] #options-title,
+[data-end="won"] #end-title {
+  font-size: var(--type-heading);
+  line-height: 1.2;
+}
+.biome-picker-option__name,
+.is-expanded .map-heading,
+.oil-reserve,
+.play-objective,
+.pickup-feedback strong,
+.options-menu .control-bindings h3,
+.break-line {
+  font-size: var(--type-label);
+}
+#shotgun-value:not([data-spare="0"]):after,
+[data-shotgun="false"] #shotgun-value:not([data-spare="0"]):after {
+  font-size: var(--type-small);
+}
+.end-overlay[data-end="dead"] .end-card h1 {
+  font-size: var(--type-title);
+}
+.iron-sign,
+.welcome-brand .welcome-title {
+  font-feature-settings: "ss01";
+  letter-spacing: normal;
+}
+.welcome-brand .welcome-title {
+  line-height: 1.17;
+}
+.welcome-brand .welcome-title:after {
+  height: 52px;
+  width: 360px;
+}
+
+.end-scoreboard {
+  align-items: start;
+}
+
+.end-results #end-seed {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+:is(.record-panel, .generation-form, .record-actions, .display-post-fx-lab)
+  :is(summary, small, label, input, select, button, output),
+.generation-form label > output,
+.generation-form input:not([type="range"]),
+.record-data,
+.scene-loader__kicker,
+.boot-screen__kicker {
+  font-size: var(--type-micro);
+  letter-spacing: normal;
+}

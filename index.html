@@ -15,6 +15,9 @@
     <link rel="stylesheet" href="/src/styles/plan.css" />
     <link rel="stylesheet" href="/src/styles/interface.css" />
     <link rel="stylesheet" href="/src/styles/motion.css" />
+    <link rel="stylesheet" href="/src/styles/typography.css" />
+    <link rel="preload" as="font" href="/assets/fonts/hierro-text.woff2" crossorigin />
+    <link rel="preload" as="font" href="/assets/fonts/hierro-display.woff2" crossorigin />
     <link
       rel="preload"
       as="image"
@@ -1322,12 +1325,12 @@
                 <button id="reroll" type="button">NEW SEED</button>
                 <button id="push-server" type="button">PUSH TO SERVER</button>
               </div>
+              <div class="record-data">
+                <p id="run-stats">Preparing grid.</p>
+                <p id="position-readout">Cell —</p>
+                <p id="server-readout">Server: —</p>
+              </div>
             </form>
-            <div class="record-data">
-              <p id="run-stats">Preparing grid.</p>
-              <p id="position-readout">Cell —</p>
-              <p id="server-readout">Server: —</p>
-            </div>
           </details>
 
           <p id="status" class="options-status" role="status" aria-live="polite">
