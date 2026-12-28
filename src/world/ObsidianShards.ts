@@ -42,7 +42,7 @@ export class ObsidianRelics extends SceneGeometry {
     for (let i = 0; i < color.count; i++) {
       const up = n.getY(i);
       const edge = Math.max(0, 1 - Math.abs(up - 0.73) * 3);
-      const gain = 0.65 + Math.max(0, up) + 2.8 * edge;
+      const gain = 0.53 + Math.max(0, up) + 4.3 * edge;
       color.setXYZ(i, color.getX(i) * gain, color.getY(i) * gain, color.getZ(i) * gain);
     }
     return batch;
@@ -51,7 +51,7 @@ export class ObsidianRelics extends SceneGeometry {
   override append(g: THREE.BufferGeometry, matrix: THREE.Matrix4, color: number) {
     if (g === this.candles) return super.append(g, matrix, 0xc4888b);
     if (g !== this.altar) return super.append(g, matrix, color);
-    super.append(g, matrix, 0x59357b);
+    super.append(g, matrix, 0x55387e);
     // The uppermost 18 cm belong to the offering bowl.
     const top = 1.137;
     const lip = g.boundingBox!.max.z - 0.002;
@@ -63,10 +63,10 @@ export class ObsidianRelics extends SceneGeometry {
       this.fittings.append(part, pose, tint);
       part.dispose();
     };
-    const pool = new THREE.CylinderGeometry(0.14, 0.16, 0.035, 11).scale(1, 1, 1.37);
-    wax(pool, -0.067, top - 0.012, lip - 0.19, 0xffe7c6);
-    for (const [i, length] of [0.08, 0.14, 0.36, 0.24, 0.11, 0.18, 0.07].entries()) {
-      const x = -0.186 + i * 0.039;
+    const pool = new THREE.CylinderGeometry(0.118, 0.147, 0.039, 11).scale(1, 1, 1.37);
+    wax(pool, -0.067, top - 0.012, lip - 0.177, 0xffe7c6);
+    for (const [i, length] of [0.08, 0.12, 0.33, 0.24, 0.095, 0.15, 0.063].entries()) {
+      const x = -0.202 + i * 0.039;
       const drip = new THREE.CylinderGeometry(0.031, 0.009, length, 6);
       wax(
         drip,

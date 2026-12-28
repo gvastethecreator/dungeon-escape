@@ -84,9 +84,9 @@ const finishes: Record<
   molten: { stain: [0.41, 0.29, 0.24], relief: 1.64, moisture: 0.045, polish: 0.18, stretch: 1 },
   obsidian: {
     stain: [0.68, 0.49, 0.83],
-    relief: 1.67,
-    moisture: 0.35,
-    polish: 0.075,
+    relief: 1.54,
+    moisture: 0.42,
+    polish: 0.11,
     stretch: 1.34,
   },
   sunken: { stain: [0.34, 0.87, 0.65], relief: 0.96, moisture: 1, polish: 0.12, stretch: 1.51 },

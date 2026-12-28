@@ -13,9 +13,13 @@ function blade(radius: number, length: number) {
     shoulder = [],
     positions: number[] = [];
   const tip = [radius * 0.44, length, radius * 0.31];
-  const facets = 7;
+  // A pair of close cuts leaves a thin polished arris along larger blades.
+  const bevel = radius >= 0.12 && length >= 0.7;
+  const facets = bevel ? 14 : 7;
   for (let i = 0; i < facets; i++) {
-    const angle = (2 * Math.PI * i) / facets;
+    const angle = bevel
+      ? (2 * Math.PI * Math.floor(i / 2)) / 7 + (i % 2) * 0.088
+      : (2 * Math.PI * i) / 7;
     const x = Math.cos(angle) * radius,
       z = Math.sin(angle) * radius;
     heel.push([x, 0, z]);
@@ -44,22 +48,23 @@ const black = 0x625672,
   ash = 0xa199b8,
   iris = 0x9d57f2;
 
-const chip = blade(0.095, 0.238);
+const chip = blade(0.091, 0.223);
 // Broken wall arrises. The shallow roots stay inside the player's clearance
 // and follow the same seam at the crown and foot of the masonry.
 function wallFracture(batch: SceneGeometry, x: number, z: number, yaw: number, h: number) {
   const phase = x * 3.7 + z * 7.1 + yaw;
+  if (Math.cos(phase) < -0.77) return;
   const offset = 0.87 * Math.sin(phase);
   const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
   const part = new THREE.Object3D();
   for (let i = -2; i <= 2; i++) {
     const u = Math.sin(i * 2.34 + phase);
-    const scale = (1.45 - Math.abs(i) * 0.43) * (0.92 + u * 0.39);
+    const scale = (1.34 - Math.abs(i) * 0.39) * (0.91 + u * 0.31);
     part.position.set(offset + i * 0.126, -0.038, 0.075 + u * 0.052);
     part.rotation.set(0.18, i, u * 0.55);
     part.scale.set(scale, scale, scale);
     part.updateMatrix();
-    batch.append(chip, part.matrix.premultiply(frame), i === 0 ? 0x79448f : 0x382044);
+    batch.append(chip, part.matrix.premultiply(frame), i === 0 ? 0x3b214b : 0x331e42);
   }
   if (Math.cos(phase) > 0) {
     part.position.set(offset, h + 0.095, -0.024);
@@ -83,7 +88,20 @@ export function geode(b: WallBays, flip: number, tall: boolean) {
   }
   for (let i = -2; i <= 2; i++) {
     b.part(basalt, i % 2 ? black : ash, i * 0.317, -0.14, 0.043, -i * 0.106, 0.061, i);
-    b.part(talus, 0x342042, i * 0.329, -0.062, 0.246, -i * 0.13, 0.054, 2 * i, true);
+    if (i) {
+      const split = Math.sin(i * 2.39 + flip);
+      b.part(
+        talus,
+        0x301c3b,
+        i * 0.329,
+        -0.17 + split * 0.14,
+        0.214,
+        split * 0.46,
+        0.054,
+        2 * i,
+        true,
+      );
+    }
   }
   for (const side of [-1, 1]) {
     for (let i = 0; i < 5; i++) {
@@ -99,7 +117,7 @@ export function geode(b: WallBays, flip: number, tall: boolean) {
         i,
       );
     }
-    b.part(chip, 0x8445ac, side * 0.93, -0.03, 0.19, side * 0.17, 0.21, 0.33, true);
+    b.part(chip, 0x572d72, side * 0.93, -0.03, 0.19, side * 0.17, 0.21, 0.33, true);
   }
   b.part(basalt, black, -0.16, 1.1, 0, 0.34, 0.022, 0.38);
   b.part(basalt, black, 0.17, 1.11, 0, -0.39, 0.056, 1.37);
@@ -159,6 +177,10 @@ export function fault(b: WallBays, h: number, width: number, phase: number) {
 // individual triangles. Each blade has separate vertices at every cut.
 function facetLight(g: THREE.BufferGeometry) {
   const n = g.getAttribute("normal");
+  const p = g.getAttribute("position");
+  const a = new THREE.Vector3(),
+    b = new THREE.Vector3();
+  let bevel = false;
   const colors = g.getAttribute("color");
   for (let i = 0; i < n.count; i++) {
     const nx = n.getX(i),
@@ -169,12 +191,20 @@ function facetLight(g: THREE.BufferGeometry) {
     const cap = Math.min(1, Math.abs(ny) * 1.6);
     // The facets fan out from an inclusion at the root to cold white edges.
     const cut = i % 12;
+    if (!cut) {
+      // The two heel vertices span less than 3 cm only on polished cuts.
+      a.fromBufferAttribute(p, i);
+      b.fromBufferAttribute(p, i + 5);
+      bevel = a.distanceToSquared(b) < 0.03 ** 2;
+    }
     const base = cut === 0 || cut === 3 || cut === 5 || cut >= 9;
     const tip = cut === 7;
-    const gain = (base ? 0.12 : tip ? 4.6 : 1.28) * (face + edge * 3 + cap * 1.75);
+    const gain =
+      (base ? 0.12 : tip ? 4.6 : 1.28) * (face + edge * 2.8 + cap * 1.75 + (bevel ? 2.65 : 0));
     const ridge = cut === 1 || cut === 6;
     const sparkle = Math.min(1, colors.getZ(i) * 1.8);
-    const white = sparkle * (base ? 0 : tip ? 0.74 : ridge ? 0.32 : 0.09) * (edge + cap);
+    const white =
+      sparkle * (base ? 0 : tip ? 0.74 : ridge ? 0.32 : 0.09) * (edge + cap + (bevel ? 1.05 : 0));
     colors.setXYZ(
       i,
       colors.getX(i) * gain + white * 0.83,
