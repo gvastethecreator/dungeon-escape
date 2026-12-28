@@ -136,6 +136,7 @@ export class RunHud {
       fogClear: from.fogClearRemaining,
       mobility: from.mobilityBoostRemaining,
       handTorch: from.handTorchRemaining,
+      handTorchDuration: world.handTorchDuration,
       phoenixCharges: update?.phoenixCharges ?? world.phoenixChargeCount,
       slow: from.slowCurseRemaining,
       frenzy: from.frenzyCurseRemaining,

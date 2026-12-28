@@ -239,6 +239,9 @@ body,
     &.curse-status .status-chip__label {
       color: var(--mark);
     }
+    &.hand-torch-status:after {
+      --spent: attr(data-bar-spent type(<percentage>), 0%);
+    }
     &[data-spent]:after {
       content: "";
       position: absolute;

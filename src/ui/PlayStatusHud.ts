@@ -44,6 +44,7 @@ export interface PlayStatusSnapshot {
   fogClear?: number;
   mobility?: number;
   handTorch?: number;
+  handTorchDuration?: number;
   phoenixCharges?: number;
   slow?: number;
   frenzy?: number;
@@ -196,7 +197,8 @@ export class PlayStatusHud {
       this.applyFogClearSideEffect(snapshot.fogClear > 0);
     }
     if (snapshot.mobility !== undefined) this.mobility.sync(snapshot.mobility);
-    if (snapshot.handTorch !== undefined) this.handTorch.sync(snapshot.handTorch);
+    if (snapshot.handTorch !== undefined)
+      this.handTorch.sync(snapshot.handTorch, snapshot.handTorchDuration);
     if (snapshot.phoenixCharges !== undefined) this.syncPhoenix(snapshot.phoenixCharges);
     if (snapshot.slow !== undefined) this.slowCurse.sync(snapshot.slow);
     if (snapshot.frenzy !== undefined) this.frenzyCurse.sync(snapshot.frenzy);
