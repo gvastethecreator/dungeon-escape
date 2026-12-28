@@ -153,7 +153,7 @@ export function coalBasket(b: WallBays, h: number, panel: number, recessed = fal
   const plate = 0x978d84,
     lip = 0xdfbc91;
   b.block(0x39272a, 0, h - 0.613, 0, panel + 0.134, 0.302, 0.45);
-  b.block(0x78391d, 0, h - 0.934, 0, panel, 0.018, 0.565, 0, 1, true);
+  b.block(0xff751c, 0, h - 0.934, 0, panel, 0.018, 0.565, 0, 1, true);
   b.block(plate, 0, h - 0.993, 0, panel + 0.025, 0.143, 0.563);
   for (const side of recessed ? [1] : [-1, 1]) {
     for (let i = -4; i <= 4; i++) {
@@ -171,10 +171,10 @@ export function coalBasket(b: WallBays, h: number, panel: number, recessed = fal
       );
       b.part(
         coal,
-        i % 2 ? 0xbc4213 : 0x632209,
+        i % 2 ? 0xff7e18 : 0xcf3608,
         x,
         h - 0.765,
-        side * 0.155,
+        side * 0.178,
         i * 0.62,
         0.567 * i,
         0,
@@ -383,8 +383,14 @@ export function* lineFoundry(b: WallBays, floor: Floor) {
     const { x, z, yaw, jamb } = vent;
     if (fired.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 4.3 ** 2)) continue;
     yield;
-    b.frame.makeRotationY(yaw).setPosition(x, 0, z);
+    // In the wall there is room for a deeper bed under the hood.
+    // Keep the bottom flush to the sill when raising the damper.
+    b.frame
+      .makeRotationY(yaw)
+      .scale(new THREE.Vector3(1, 1.85, 1))
+      .setPosition(x, -0.16, z);
     coalBasket(b, 1.26, jamb ? 1.14 : 1.68, true);
+    b.frame.makeRotationY(yaw).setPosition(x, 0, z);
     spillCoals(b, fired.length % 2 ? 1 : -1, 0.32);
     b.finish(x, z);
     fired.push(vent);

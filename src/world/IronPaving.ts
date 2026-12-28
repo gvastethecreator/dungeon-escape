@@ -29,11 +29,11 @@ export function ironPaving(grit: Uint8Array, size: number) {
       const t = ((x + (y % 64 >= 32 ? 16 : 0) + 0.5) % 32) - 16;
       const across = z - Math.abs(t) * 0.76 + 5;
       const cut = Math.min(1, Math.max(0, (edge - 13) / 7), Math.max(0, (13 - Math.abs(t)) / 5));
-      const grip = Math.max(0, 1 - Math.abs(across) / 3.1) * cut;
-      const slopeY = Math.sign(across) * grip * 96;
+      const grip = Math.max(0, 1 - Math.abs(across) / 5.2) * cut;
+      const slopeY = Math.sign(across) * grip * 168;
       out[k] = out[k]! - slopeY * Math.sign(t) * 0.76;
       out[k + 1] = out[k + 1]! + slopeY;
-      out[k + 2] = out[k + 2]! + grip * (across < 0 ? 87 : -39);
+      out[k + 2] = out[k + 2]! + grip * (across < 0 ? 145 : -115);
       out[k + 3] = 128;
     }
   return new Uint8Array(out.buffer);
