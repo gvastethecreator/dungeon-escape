@@ -13,13 +13,13 @@ export function officeTubes(root: THREE.Group) {
       lamp.name !== "Fluorescent light panel glow"
     )
       continue;
-    lamp.material.emissive.setHex(0xffbb4b);
-    lamp.material.color.setHex(0xffd688);
+    lamp.material.emissive.setHex(0xffa522);
+    lamp.material.color.setHex(0xffc353);
     lamp.geometry.dispose();
     lamp.geometry = mergePlaced(
       [-1, 1].map((side) => ({
-        geometry: new THREE.CylinderGeometry(0.038, 0.038, 1.48, 10).rotateZ(Math.PI / 2),
-        position: [0, -0.008, side * 0.085],
+        geometry: new THREE.CylinderGeometry(0.029, 0.029, 1.41, 10).rotateZ(Math.PI / 2),
+        position: [0, -0.008, side * 0.098],
       })),
     );
   }
@@ -139,6 +139,21 @@ export function officeModel(m: DungeonMaterials, variant: number, kind: OfficePi
     panel(m.iron, dark, x, 0.033, z, 0.48, 0.066, 0.57);
     panel(m.paintedSteel, enamel, x, height / 2 + 0.028, z, 0.53, height - 0.056, 0.62, 0.016);
     panel(m.paintedSteel, enamel, x, height, z, 0.55, 0.026, 0.64);
+    // Folded returns protect the front corners. Keep the lips inside
+    // the overhang so the cabinet footprint and routes stay unchanged.
+    for (const side of [-1, 1]) {
+      panel(
+        m.iron,
+        0xdfba79,
+        x + side * 0.263,
+        height / 2,
+        z + 0.309,
+        0.019,
+        height - 0.095,
+        0.021,
+      );
+      panel(m.iron, 0xba905d, x + side * 0.268, height - 0.021, z, 0.011, 0.024, 0.626, 0.004);
+    }
     for (let i = 0; i < rows; i++) {
       const y = 0.218 + i * 0.315;
       const gap = i === variant % rows ? 0.21 : 0;

@@ -22,7 +22,7 @@ function blind(bay: HallBay, glass: SceneGeometry, spill: BlindLight, floor: Flo
   }
   bay.rail(trim, 0, 1.83, 0.049, 0.045, 1.58, 0.024);
   bay.rail(trim, 0, 1.024, 0.06, 2.14, 0.044, 0.154);
-  tornSeam(bay, 1.075, 0.25, floor.height - 0.03, index * 5);
+  tornSeam(bay, 1.03, 0.25, floor.height - 0.03, index * 5);
   for (const side of [-1, 1]) bay.rail(0x9f8767, side * 0.969, 0.627, 0.022, 0.067, 0.726, 0.06);
   bay.rail(0xbba681, 0, 2.545, 0.07, 1.95, 0.116, 0.077);
   for (let i = 0; i < 16; i++) {
@@ -66,8 +66,8 @@ function noticeboard(bay: HallBay, floor: Floor, variant: number) {
   const y = 2.25;
   bay.rail(0xb67d4e, 0, y, 0, 1.93, 1.19, 0.076);
   for (const side of [-1, 1]) {
-    bay.rail(enamel, side * 0.95, y, 0.038, 0.046, 1.22, 0.045);
-    bay.rail(enamel, 0, y + 0.59 * side, 0.038, 1.95, 0.044, 0.043);
+    bay.rail(0x684629, side * 0.95, y, 0.038, 0.046, 1.22, 0.045);
+    bay.rail(0x805638, 0, y + 0.59 * side, 0.038, 1.95, 0.044, 0.043);
   }
   for (let i = 0; i < 7; i++) {
     const roll = 0.16 * Math.sin(4 * i + variant);
@@ -165,8 +165,9 @@ export function officeWall(
     yaw,
   );
   if (kind === "arrival") {
-    tornSeam(bay, 0.84, 0.62, 1.72, 3.4);
-    tornSeam(bay, 0.78, 2.78, floor.height, 4.6);
+    spill.wash(bay, 2.3, floor.height, 2.18, 0.22);
+    tornSeam(bay, 0.61, 0.62, 1.72, 3.4);
+    tornSeam(bay, 0.67, 2.78, floor.height, 4.6);
   }
   if (kind === "arrival" || kind === "archive" || kind === "vigil") noticeboard(bay, floor, id);
   else if (kind === "barricade" || kind === "store" || kind === "workshop") {
@@ -218,6 +219,20 @@ export function officeWindows(
       const p = gridToWorld(d, { x, y }, tile);
       const yaw = Math.atan2(-sx, -sz);
       const bay = new HallBay(groups, props, p.x + sx * tile * 0.5, p.z + sz * tile * 0.5, yaw);
+      // Turn the spill around the end of the partition. Require a solid
+      // window cell and a free return before adding its torn outer face.
+      if (d.grid[y + sz - dz]?.[x + sx - dx]) {
+        const edge = new HallBay(
+          groups,
+          props,
+          bay.x + (sx - dx) * tile * 0.5,
+          bay.z + (sz - dz) * tile * 0.5,
+          Math.atan2(-dx, -dz),
+        );
+        spill.wash(edge, tile, floor.height, 2.12, 0.12);
+        tornSeam(edge, side * 0.29, 0.19, floor.height, step);
+        edge.finish(floor.site);
+      }
       blind(bay, glass, spill, floor, count++);
       bay.finish(floor.site);
       if (step === 4) floor.rim(p.x, p.z, yaw);

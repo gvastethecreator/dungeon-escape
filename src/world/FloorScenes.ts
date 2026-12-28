@@ -247,7 +247,7 @@ export function* dressFloor(floor: Floor) {
     const walls = directions.filter(([dx, dz]) => !dungeon.grid[y + dz]?.[x + dx]);
     const corner =
       walls.length > 1 && walls.some(([dx]) => dx === 0) && walls.some(([, dz]) => dz === 0);
-    if (glass) for (const [dx, dz] of walls) officeEdges(floor, groups, p.x, p.z, dx, dz);
+    if (glass) for (const [dx, dz] of walls) officeEdges(floor, groups, cell, p.x, p.z, dx, dz);
     if (mood === "backrooms" && !hazard && !prop && walls.length === 1 && !(mask & Bit.Objective)) {
       const [dx, dz] = walls[0]!;
       carpetWear(mark, p, dx, dz);
@@ -644,7 +644,7 @@ export function* dressFloor(floor: Floor) {
   if (cloth) ancientHall(floor, groups, props, cloth);
   if (cloth && floor.cloth) effects.batch(cloth, floor.cloth, "Ancient hangings", floor);
   if (glass && spill) {
-    officeCeiling(floor, groups);
+    officeCeiling(floor, groups, spill);
     effects.batch(
       officeWindows(floor, groups, props, glass, spill),
       new THREE.MeshBasicMaterial({ vertexColors: true }),
