@@ -63,6 +63,14 @@ describe("gamepad input", () => {
     press(pad, 0, 0);
     frame = mapper.update(1 / 60);
     expect(frame.actions.jump.held).toBe(false);
+
+    // Even a button without a menu action can dismiss the death screen once.
+    mapper.setContext({ menuOpen: true });
+    press(pad, 5);
+    mapper.update(1 / 60);
+    expect(mapper.padButtonPressed).toBe(true);
+    mapper.update(1 / 60);
+    expect(mapper.padButtonPressed).toBe(false);
   });
 
   test("applies a radial dead zone and a response curve to the sticks", () => {

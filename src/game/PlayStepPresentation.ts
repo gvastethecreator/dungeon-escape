@@ -9,7 +9,7 @@ import type { DamageWashKind } from "../systems/HazardFeel";
 import type { RunSessionEffects, SessionWorldUpdate } from "./RunSession";
 
 /** Phoenix owns the whole rescue. Its spent charge is already zero on this frame. */
-export function shouldStartDeathBlood(effects: RunSessionEffects): boolean {
+export function shouldStartDeathScreen(effects: RunSessionEffects): boolean {
   return effects.endOverlay === "dead" && !effects.phoenixRevive;
 }
 

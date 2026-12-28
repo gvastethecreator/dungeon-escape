@@ -4,7 +4,6 @@ import { ItemBreaks } from "./ui/ItemBreaks";
 import { mapResults, showMapResults } from "./ui/MapResults";
 import { GateWalk } from "./player/GateWalk";
 import { runMetal, showMetal } from "./ui/Patina";
-import { DeathBlood } from "./systems/DeathBlood";
 import { shellDescent } from "./shellRoute";
 import { GateCompass } from "./ui/GateCompass";
 import { GateNeedle } from "./ui/GateNeedle";
@@ -110,7 +109,7 @@ import { readMusicMuted, writeMusicMuted } from "./game/MusicMutePreference";
 import {
   applyPlayStepPresentation,
   collectPlayStepPresentation,
-  shouldStartDeathBlood,
+  shouldStartDeathScreen,
   type PlayStepPresentationEvent,
   type PlayStepPresentationHost,
 } from "./game/PlayStepPresentation";
@@ -501,21 +500,6 @@ try {
   // Long-task entries are optional. Frame-gap percentiles remain available.
 }
 let hurt = new HurtState();
-const deathBlood = new DeathBlood(
-  elements.deathBlood,
-  (id) => audio.playHurt(id),
-  () => showEndOverlay("dead"),
-);
-window.addEventListener(
-  "keydown",
-  (event) => {
-    if (!deathBlood.running) return;
-    event.stopImmediatePropagation();
-    event.preventDefault();
-    if (!event.repeat) deathBlood.skip();
-  },
-  true,
-);
 const bodySound = (id: "air" | "breath" | "frost") => audio.playHurt(id, id === "frost" ? 0.55 : 1);
 let engineMode: EngineMode = "editor";
 let welcomeOpen = true;
@@ -1694,7 +1678,8 @@ function showRunHint() {
 // when no key/gate state changed. We compare the cheap quest getters instead.
 
 function syncQuestHud(): void {
-  if (!runHud.syncQuest(playRuntime.state().quest) || deathBlood.running) return;
+  const state = playRuntime.state();
+  if (!runHud.syncQuest(state.quest) || state.runMode === "dead") return;
   // The fourth key opened the gate: one banner, and a stronger music bed.
   setActiveBiomeMusic();
   const gate = openGateLeadsToEscape() ? COPY.objective.openGate : COPY.objective.nextGate;
@@ -1741,8 +1726,7 @@ async function rebuildDungeonCovered(build: () => void | Promise<unknown>): Prom
   if (engineMode === "play" && !welcomeOpen) setMusicBed("descent");
   controller.setEnabled(false);
   try {
-    const cover = deathBlood.running ? { instant: true, showLoader: false } : { durationMs: 180 };
-    await setSceneFadeOpaque(true, cover);
+    await setSceneFadeOpaque(true, { durationMs: 180 });
     await build();
     // The reveal waits for the new world's compiled first frame; otherwise the
     // old layout flashes through the fade and the new one pops in behind it.
@@ -2462,7 +2446,6 @@ async function activateDungeon(
   elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
   elements.editorCell.textContent = `SPAWN ${formatCell(dungeon.spawn)}`;
   hurt = new HurtState();
-  deathBlood.clear();
   resetVitalsHud();
   chargeSpent = false;
   playView.reset();
@@ -3895,10 +3878,16 @@ function stepRun(
     ) {
       updateResolve();
     }
-    if (shouldStartDeathBlood(effects)) {
+    if (shouldStartDeathScreen(effects)) {
       setMusicBed("lose");
-      world.getActiveEnemyRuntime()?.projections.hidePlayer();
-      deathBlood.start(hurt.source.x);
+      if (pause.open) pause.setOpen(false);
+      if (mapExpanded) toggleMap(false);
+      audio.stopWorldAmbience();
+      audio.syncPlayerLines(false);
+      audio.setPoisoned(false);
+      audio.setPaused(false);
+      heartbeat(1);
+      endings.showDeath();
     } else if (worldUpdate.gateDescent) {
       audio.playerMoment(world.isShotgunEquipped ? "jam" : "exit");
       itemBreaks.cross(world);
@@ -3976,14 +3965,13 @@ function lightView(delta: number): number {
     currentThreatDistance,
     lanternForward,
     explorationFogMul,
-    lanternMul * (1 - 0.68 * deathBlood.torchDrop),
+    lanternMul,
     handTorchBurnFactor(handTorchFuel),
     world.reducedMotion,
     world.isFogClearActive,
     gloom ? GLOOM_CURSE_FOG_MULTIPLIER : 1,
     handLight,
   );
-  if (deathBlood.torchDrop > 0) lighting.lowerTorch(deathBlood.torchDrop);
   if (hurt.fire > 0 && playRuntime.state().runMode === "playing")
     lighting.burningBody(
       hurt.fire *
@@ -4007,8 +3995,10 @@ function frame(now: number): void {
   if (REDUCED_MOTION_QUERY.matches) shotStop = 0;
   const pauseTime = Math.min(frameDelta, shotStop);
   shotStop -= pauseTime;
-  let delta = (frameDelta - pauseTime) * (deathBlood.falling ? 0.24 : 1);
+  let delta = frameDelta - pauseTime;
   lastFrameMs = now;
+  // Leave the last submitted view on the compositor until results cover it.
+  if (endings.death.running) return endings.death.step(delta);
   smoothedFrameMs = THREE.MathUtils.lerp(smoothedFrameMs, frameDelta * 1000, 0.08);
   const reducedMotion = REDUCED_MOTION_QUERY.matches;
   world.reducedMotion = reducedMotion;
@@ -4125,8 +4115,7 @@ function frame(now: number): void {
     }
     const projections = world.getActiveFloorRuntime()?.enemyRuntime?.projections;
     if (projections) {
-      projections.player =
-        deathBlood.running || playRuntime.state().runMode !== "playing" ? undefined : player;
+      projections.player = playRuntime.state().runMode === "playing" ? player : undefined;
       projections.held = world.heldItem;
     }
     world.updateEffects(
@@ -4136,7 +4125,7 @@ function frame(now: number): void {
       frameDelta,
       yaw,
       playView.shellPort,
-      deathBlood.running ? undefined : camera,
+      camera,
     );
     world.airLight.sampleAir(playerPosition.x, playerPosition.z, spill);
     const fire = world.isShotgunEquipped ? 0 : handTorchBurnFactor(world.handTorchRemaining);
@@ -4169,12 +4158,13 @@ function frame(now: number): void {
   }
   if (simulationActive && document.visibilityState === "visible") {
     steppedUpdate = stepRun(delta, Math.max(0, rawFrameGapMs / 1000), player, result);
+    if (endings.death.running) return;
   }
   runHud.syncDanger(currentThreatDistance);
   runHud.syncStatus(steppedUpdate ?? undefined);
   runHud.syncTimer();
 
-  if ((simulationActive || deathBlood.running) && !pause.open)
+  if (simulationActive)
     heart.step(
       Math.min(frameDelta, 0.1),
       currentThreatDistance,
@@ -4219,22 +4209,6 @@ function frame(now: number): void {
             : 1,
     );
   }
-  deathBlood.step(Math.max(0, Math.min(0.4, rawFrameGapMs / 1000)), reducedMotion);
-  if (deathBlood.falling) {
-    hurt.age += frameDelta;
-    hurt.clock += frameDelta;
-    camera.position.copy(playerPosition);
-    camera.position.y -= (1.36 + player.jumpHeight) * deathBlood.fall;
-    camera.rotation.set(
-      player.lookPitch * (1 - deathBlood.fall) - 0.095 * deathBlood.fall,
-      player.lookYaw,
-      deathBlood.roll * 1.02,
-      "YXZ",
-    );
-    handLight.y -= (1.16 + player.jumpHeight) * deathBlood.torchDrop;
-    handLight.x -= Math.sin(player.lookYaw) * deathBlood.torchDrop * 0.88;
-    handLight.z -= Math.cos(player.lookYaw) * deathBlood.torchDrop * 0.88;
-  }
   const crossing = walk.active;
   const alive = playRuntime.state().runMode === "playing";
   if (simulationActive && alive)
@@ -4247,7 +4221,7 @@ function frame(now: number): void {
       runHud.poisoned,
     );
   audio.setPoisoned(walk.active || (simulationActive && alive && hurt.muted));
-  const handsActive = !deathBlood.running && !crossing && simulationActive && alive;
+  const handsActive = !crossing && simulationActive && alive;
   const inWorld = handsActive && !pause.open;
   const reflected = inWorld && mirrorViewActive(world.mirrorCurseRemaining, reducedMotion);
   // Composite only the play canvas and map. Menus, chips and labels stay readable.
@@ -4283,8 +4257,8 @@ function frame(now: number): void {
   playView.update({
     delta,
     seconds: now * 0.001,
-    active: simulationActive || deathBlood.falling || jam,
-    handsActive: handsActive || (jam && !deathBlood.running),
+    active: simulationActive || jam,
+    handsActive: handsActive || jam,
     reducedMotion,
     player,
     justExhausted: result.justExhausted,

@@ -431,22 +431,12 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
     spatial: { refDistance: 1.8, maxDistance: 14, rolloff: 1.3 },
   },
   ...Object.fromEntries(
-    [
-      "claw",
-      "bite",
-      "slime",
-      "frost",
-      "spikes",
-      "fire",
-      "toxin",
-      "air",
-      "breath",
-      "heart",
-      "flood",
-    ].map((kind) => [
-      "hurt-" + kind,
-      { file: "hurt-" + kind + ".opus", group: "sfx" as const, gain: 0.81 },
-    ]),
+    ["claw", "bite", "slime", "frost", "spikes", "fire", "toxin", "air", "breath", "heart"].map(
+      (kind) => [
+        "hurt-" + kind,
+        { file: "hurt-" + kind + ".opus", group: "sfx" as const, gain: 0.81 },
+      ],
+    ),
   ),
   damage: { file: "damage.opus", group: "sfx", gain: 0.74 },
   lose: { file: "lose.opus", group: "sfx", gain: 0.99 },

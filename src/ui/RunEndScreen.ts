@@ -14,6 +14,7 @@ import type { PlayRuntimeSnapshot, PlayRuntimeState } from "../game/PlayRuntime"
 import { isLeaderboardEligible, type RunSource } from "../game/RunSource";
 import { loadLeaderboard } from "../leaderboard/client";
 import { computeLeaderboardScore } from "../leaderboard/contract";
+import { DeathScreen } from "./DeathScreen";
 import { createEscapeScore } from "./EscapeScore";
 import type { FirstPersonController } from "../player/FirstPersonController";
 import { nextBiomeId } from "../systems/BiomeCampaign";
@@ -195,7 +196,13 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     revealDetails(elements.endResults.hasAttribute("hidden"));
   });
 
+  const death = new DeathScreen(() => {
+    controller.releasePointerLock();
+    focusEndAction();
+  });
+
   function closeEndOverlay(): void {
+    death.clear();
     endScreenParticles.setActive(false);
     elements.endOverlay.hidden = true;
     scoreForm.close();
@@ -208,10 +215,10 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     if (!run.welcomeOpen && run.engineMode === "play") ports.setActiveBiomeMusic();
   }
 
-  function showEndOverlay(mode: "dead" | "won"): void {
+  function showEndOverlay(mode: "dead" | "won", freshDeath = false): void {
     elements.shell.dataset.mode = mode;
     controller.setEnabled(false);
-    controller.releasePointerLock();
+    if (!freshDeath) controller.releasePointerLock();
     // A restored finished run remains useful context in editor/debug, but its
     // play-only ending must never cover the creation workspace.
     if (run.engineMode !== "play") {
@@ -275,11 +282,12 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
       elements.retry.hidden = false;
       elements.newDungeon.textContent = COPY.end.newDungeon;
     }
-    window.requestAnimationFrame(focusEndAction);
+    if (freshDeath) death.start();
+    else window.requestAnimationFrame(focusEndAction);
   }
 
   function focusEndAction(): void {
-    if (elements.endOverlay.hidden) return;
+    if (elements.endOverlay.hidden || death.running) return;
     if (elements.shell.dataset.mode === "dead" || run.source === "custom") elements.retry.focus();
     else if (!elements.endLeaderboardForm.hidden && !elements.leaderboardName.disabled)
       elements.leaderboardName.focus();
@@ -290,5 +298,13 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     else elements.newDungeon.focus();
   }
 
-  return { closeEndOverlay, showEndOverlay, focusEndAction, resetCampaignClear, showMapScore };
+  return {
+    death,
+    showDeath: () => showEndOverlay("dead", true),
+    closeEndOverlay,
+    showEndOverlay,
+    focusEndAction,
+    resetCampaignClear,
+    showMapScore,
+  };
 }
