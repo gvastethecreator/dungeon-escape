@@ -15,11 +15,12 @@ import { registerTslBuilder } from "../systems/TslMaterialModules";
 export function passageMaterialTsl(
   params: THREE.MeshBasicMaterialParameters,
   aperture: THREE.Vector4,
+  projection: THREE.Matrix4,
 ): THREE.MeshBasicMaterial {
   const material = new MeshBasicNodeMaterial(params);
-  // The stair is compressed into the recess by a projective model matrix.
-  // The standard view-position node discards w, putting the back wall in front.
-  material.vertexNode = cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(positionGeometry, 1)));
+  // Preserve homogeneous w through the view transform, as in the GLSL pass.
+  const projected = uniform(projection).mul(vec4(positionGeometry, 1));
+  material.vertexNode = cameraProjectionMatrix.mul(modelViewMatrix.mul(projected));
   const eye = uniform(aperture);
   const p = positionGeometry;
   const gate = varying(vec3(p.xy.mul(eye.z).sub(eye.xy.mul(p.z)), eye.z.sub(p.z)));

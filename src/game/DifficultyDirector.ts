@@ -138,20 +138,23 @@ export function resolveDifficultyTuning(
   roomCount: number,
   availableEnemies: number,
   fastSeconds: number,
+  firstMap = false,
 ): DifficultyTuning {
   const difficulty = clamp01(value);
   const rooms = Math.max(1, Math.floor(roomCount));
   const available = Math.min(ENEMY_HARD_CAP, Math.max(0, Math.floor(availableEnemies)));
-  // Aim for five timed pulses on a fast route. Front-load short maps where
-  // runners can reach the next room before even the shortest interval.
-  const waveSeconds = Math.max(6, Math.min(12, Math.round(fastSeconds / 5)));
+  // On the first map send a patrol before a fast runner clears the gallery.
+  const waveSeconds = firstMap
+    ? Math.max(4, Math.min(8, Math.round(fastSeconds / 7)))
+    : Math.max(6, Math.min(12, Math.round(fastSeconds / 5)));
   const doubles = mix(0.1, 0.5, difficulty) + Math.min(0.35, 9 / Math.max(1, fastSeconds));
   // Leave seats for the four key pulses as well as the timed reinforcements.
   const pulses = 4 + Math.floor(fastSeconds / waveSeconds);
   const initialEnemies = Math.min(
     available,
-    Math.round(rooms * (1 + doubles)),
-    Math.max(rooms, available - pulses),
+    Math.round(rooms * (1 + doubles)) + (firstMap ? 2 : 0),
+    // On sparse first maps, keep two timed waves and four key waves in reserve.
+    Math.max(rooms, available - (firstMap ? Math.min(pulses, 6) : pulses)),
   );
   const share = Math.round(rooms * mix(0.22, 0.44, difficulty));
   const enemiesPerWave = Math.max(
@@ -175,7 +178,7 @@ export function resolveDifficultyTuning(
     enemiesPerWave,
     waveSeconds,
     dangerUnlockScale: 1,
-    safeSpawnDistance: mix(14, 11, difficulty),
+    safeSpawnDistance: firstMap ? mix(10, 8, difficulty) : mix(14, 11, difficulty),
     revealSeconds: mix(1.45, 1.05, difficulty),
   };
 }
@@ -227,12 +230,13 @@ export function resolveDifficultySnapshot(
   reserveEnemies: number,
   fastSeconds: number,
   keysFound = 0,
+  firstMap = false,
 ): DifficultySnapshot {
   const active = Math.max(0, Math.floor(activeEnemies));
   const reserve = Math.max(0, Math.floor(reserveEnemies));
   const available = active + reserve;
   const elapsed = Math.max(0, Number.isFinite(elapsedSeconds) ? elapsedSeconds : 0);
-  const tuning = resolveDifficultyTuning(value, roomCount, available, fastSeconds);
+  const tuning = resolveDifficultyTuning(value, roomCount, available, fastSeconds, firstMap);
   const waves = progressWaves(elapsed, tuning.waveSeconds, keysFound);
   const timeWaves = Math.floor(elapsed / tuning.waveSeconds);
   // Time and objectives use the same bounded reinforcement size.

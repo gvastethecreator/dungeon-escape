@@ -23,6 +23,7 @@ export function showResolve(resolve: number): void {
   const health = Math.max(0, Math.min(100, resolve));
   if (health === previous) return;
   const display = elements.playVitals;
+  if (previous >= 0 && health > previous) delete display.dataset.damageKind;
   heart.setHealth(health, previous < 0);
   if (previous >= 0) revealHud(display);
   previous = health;

@@ -1,3 +1,5 @@
+import { floorDrift } from "./FloorWear";
+import type { DungeonMoodId } from "../systems/DungeonMood";
 import * as THREE from "three";
 
 // Keep the static vertex buffers in place. Only the compact index list changes
@@ -85,10 +87,26 @@ export class SceneGeometry {
       this.indices.push(offset + (index ? index.getX(i) : i));
   }
 
-  protected floorUVs(width: number, height: number, tile: number, scale: number) {
+  protected floorUVs(
+    width: number,
+    height: number,
+    tile: number,
+    scale: number,
+    mood: DungeonMoodId,
+  ) {
+    const drift = (value: number) => {
+      const start = Math.floor(value);
+      return THREE.MathUtils.lerp(
+        floorDrift(mood, start),
+        floorDrift(mood, start + 1),
+        value - start,
+      );
+    };
     for (let i = 0; i < this.surfaceUVs.length; i += 2) {
-      this.surfaceUVs[i] = (this.surfaceUVs[i]! / tile + width / 2) * scale;
-      this.surfaceUVs[i + 1] = (1 - this.surfaceUVs[i + 1]! / tile - height / 2) * scale;
+      const u = this.surfaceUVs[i]! / tile + width / 2;
+      const v = 1 - this.surfaceUVs[i + 1]! / tile - height / 2;
+      this.surfaceUVs[i] = (u + drift(v)) * scale;
+      this.surfaceUVs[i + 1] = (v + drift(u)) * scale;
     }
   }
 

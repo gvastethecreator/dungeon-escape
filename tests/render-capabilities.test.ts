@@ -205,7 +205,9 @@ describe("render capabilities", () => {
     expect(warmup).toContain("povPost.render(renderer, scene, camera);");
     expect(warmup).toContain("povPost.warmup(renderer, scene, camera);");
     expect(warmup).toContain("window.setTimeout(runWarmup, 250)");
-    expect(warmup).toContain("povPost.compileAsync(renderer, scene, camera)");
+    expect(warmup).toMatch(
+      /povPost\.compileAsync\(renderer, scene, camera, \{\s*current,\s*nextFrame: yieldMapLoadFrame,\s*\}\)/,
+    );
     expect(warmup).toContain("lighting.bindEnvironment(renderer)");
     expect(warmup).not.toContain("compileScene(");
     expect(warmup).not.toContain("rendererWarmupQueue");

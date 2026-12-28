@@ -4,10 +4,13 @@ import * as THREE from "three";
 import { RELICS, isSupply, type Relic, type Supply } from "../game/ItemRules";
 import { loadModel } from "./LoadModel";
 
-export type AncientItem = Exclude<Relic, "shotgun"> | Supply;
+export type AncientItem = Exclude<Relic, "shotgun" | "luminous-ward"> | Supply;
 
 export function isAncientItem(kind: string): kind is AncientItem {
-  return (kind !== "shotgun" && Object.hasOwn(RELICS, kind)) || isSupply(kind);
+  return (
+    (kind !== "shotgun" && kind !== "luminous-ward" && Object.hasOwn(RELICS, kind)) ||
+    isSupply(kind)
+  );
 }
 
 const { scene } = await loadModel("/assets/models/ancient-items.glb");

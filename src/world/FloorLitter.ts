@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { SeededRandom } from "../core/random";
 import type { DungeonMoodId } from "../systems/DungeonMood";
-import { DUNGEON_SURFACE_WORLD_UV_SCALE } from "./TextureTreatment";
+import { FLOOR_UV_SCALE } from "./TextureTreatment";
 import { SceneGeometry } from "./SceneGeometry";
 
 const loader = new THREE.TextureLoader();
@@ -63,7 +63,7 @@ const plane = new THREE.PlaneGeometry(1, 1, 6, 6);
 export class FloorLitter extends SceneGeometry {
   private readonly patches = Array.from({ length: 54 }, () => [] as { x: number; z: number }[]);
   finish(width: number, height: number, tile: number) {
-    this.floorUVs(width, height, tile, DUNGEON_SURFACE_WORLD_UV_SCALE);
+    this.floorUVs(width, height, tile, FLOOR_UV_SCALE, this.mood);
   }
   private readonly pose = new THREE.Object3D();
   constructor(

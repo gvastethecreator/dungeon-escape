@@ -31,9 +31,10 @@ describe("damage feedback — knockback direction", () => {
 });
 
 describe("damage feedback — HUD markup and styles", () => {
-  test("heart exposes health without a numeric label", async () => {
+  test("heart exposes health as a meter", async () => {
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
     expect(host).toContain('id="heart"');
+    expect(host).toMatch(/id="heart"[^>]+role="meter"/);
     expect(host).not.toContain('id="damage-vignette"');
   });
 
@@ -58,7 +59,7 @@ describe("damage feedback — HUD markup and styles", () => {
       new URL("../src/game/PlayStepPresentation.ts", import.meta.url),
     ).text();
     expect(src).toContain("triggerDamageFeedback");
-    expect(src).toContain("heart.hit()");
+    expect(src).toContain('heart.hit(washKind === "enemy" ? hurt.contact : washKind)');
     expect(src).toContain("elements.playVitals.dataset.damageKind");
     expect(presentation).toContain("worldUpdate.knockback");
     expect(presentation).toContain("projectPlayStepDamage");

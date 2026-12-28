@@ -5,11 +5,13 @@ import { projectPickupFeedback } from "./PickupFeedback";
 
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)");
 
+let arrival: Animation | undefined;
 let objectiveBannerTimer: ReturnType<typeof setTimeout> | null = null;
 let objectiveFadeTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** Cancel the running hold and fade. */
 export function clearObjectiveBannerTimers(): void {
+  arrival?.cancel();
   if (objectiveBannerTimer !== null) {
     clearTimeout(objectiveBannerTimer);
     objectiveBannerTimer = null;
@@ -28,7 +30,7 @@ export function showObjectiveBanner(
   text: string,
   state: "hunt" | "gate" | "escaped" = "hunt",
   holdMs = 3200,
-  fadeMs = 1400,
+  fadeMs = 220,
 ): void {
   clearObjectiveBannerTimers();
   const el = elements.playObjective;
@@ -37,6 +39,13 @@ export function showObjectiveBanner(
   el.dataset.state = state;
   el.classList.remove("is-fading");
   el.classList.add("is-visible");
+  arrival = el.animate(
+    [
+      { opacity: 0, translate: REDUCED_MOTION.matches ? "none" : "0 -6px" },
+      { opacity: 1, translate: "none" },
+    ],
+    { duration: 180, easing: "ease-out" },
+  );
   objectiveBannerTimer = setTimeout(() => {
     el.classList.add("is-fading");
     el.classList.remove("is-visible");
@@ -66,27 +75,14 @@ export function showPickupFeedback(
   elements.pickupFeedback.classList.add("is-active");
   pickupFeedbackAnimation?.cancel();
   // Reduced motion keeps the text on screen for the same time, without the slide.
-  const still = { transform: "translate(-50%, 0)" };
-  const reducedFrames = [
-    { opacity: 0, ...still, offset: 0 },
-    { opacity: 1, ...still, offset: 0.1 },
-    { opacity: 1, ...still, offset: 0.8 },
-    { opacity: 0, ...still, offset: 1 },
-  ];
-  const slideFrames = [
-    { opacity: 0, transform: "translate(-50%, 22px)", offset: 0 },
-    { opacity: 1, transform: "translate(-50%, -4px)", offset: 0.12 },
-    { opacity: 1, transform: "translate(-50%, 0)", offset: 0.22 },
-    { opacity: 1, transform: "translate(-50%, -6px)", offset: 0.72 },
-    { opacity: 1, transform: "translate(-50%, -6px)", offset: 1 },
-  ];
   pickupFeedbackAnimation = elements.pickupFeedback.animate(
-    REDUCED_MOTION.matches ? reducedFrames : slideFrames,
-    {
-      duration: 1200,
-      easing: "steps(10, end)",
-      fill: "both",
-    },
+    [
+      { opacity: 0, translate: REDUCED_MOTION.matches ? "none" : "0 6px" },
+      { opacity: 1, translate: "none", offset: 0.1 },
+      { opacity: 1, offset: 0.8 },
+      { opacity: 0 },
+    ],
+    { duration: 1500, fill: "both" },
   );
   pickupFeedbackAnimation.addEventListener(
     "finish",

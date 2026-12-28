@@ -130,16 +130,36 @@ const trace = /* glsl */ `
       light+=glow.rgb*(0.015*beam*stride*length(ray));
     }
   }
-  // Only the exposed strip of floor in front of the raised grille catches
-  // the return. The approach tile is clear in every gate orientation.
-  if(gate.w>0.0 && floorMask>0.0){
-    vec2 deltaGate = endPoint.xz-gate.xy;
+  // The two cells between the grille and the approach are always clear.
+  // Integrate the fan only there, stopping at the nearest opaque receiver.
+  if(gate.w>0.0){
     vec2 forwardGate = vec2(sin(gate.z),cos(gate.z));
-    float run = dot(deltaGate,forwardGate);
-    float across = abs(dot(deltaGate,vec2(forwardGate.y,-forwardGate.x)));
-    float width = 1.0-smoothstep(0.64,1.04,across);
-    float reach = smoothstep(0.0,0.12,run)*(1.0-smoothstep(0.12,0.2+2.65*gate.w,run));
-    light+=gateTint*(0.098*gate.w*stone*floorMask*width*reach);
+    vec2 sideGate = vec2(forwardGate.y,-forwardGate.x);
+    vec2 rel = eyePos.xz-gate.xy;
+    float along = dot(rel,forwardGate);
+    float slope = dot(ray.xz,forwardGate);
+    float mid = dot(forwardGate*1.5-rel,ray.xz)/max(dot(ray.xz,ray.xz),0.001);
+    float span = 1.95/max(length(ray.xz),0.01);
+    float startT = max(0.0,mid-span);
+    float stride = (min(depth,mid+span)-startT)*0.2;
+    if(stride>0.0){
+      float beam = 0.0;
+      for(int i=0;i<6;i++){
+        float k = float(i);
+        float t = mix(startT+(k+0.5)*stride,depth,step(4.5,k));
+        float z = along+t*slope;
+        float x = abs(dot(rel+t*ray.xz,sideGate));
+        float h = eyePos.y+ray.y*t;
+        float band = 1.0-smoothstep(0.38,1.19,x);
+        float fan = smoothstep(0.0,0.28,z)*(1.0-smoothstep(0.36,0.4+3.14*gate.w,z))*band;
+        if(i==5){light+=gateTint*(0.18*gate.w*stone*floorMask*fan);}
+        else{
+          float crown = h+0.43*z+0.52*x*x-3.14*gate.w;
+          beam+=fan*(1.0-smoothstep(-0.92,0.0,crown))*smoothstep(-0.03,0.34,h);
+        }
+      }
+      light+=gateTint*(0.048*gate.w*beam*stride*length(ray));
+    }
   }
   // Integrate only the air between the eye and the nearest opaque surface.
   // Depth is axial, so take the ray length into account at wide fields of view.
@@ -154,19 +174,21 @@ const trace = /* glsl */ `
     float along = clearRadius + path*f*(1.6-0.6*f);
     vec3 p = eyePos + ray*(along/reach);
     vec2 curl = vec2(0.47,-0.31)*sin(dot(p.xz,vec2(0.82,1.13))+p.y*2.1+flow.x*0.16);
-    float cloud = mist(grain,(p.xz+wind+curl)*0.052);
-    float strand = smoothstep(0.27,0.72,cloud);
-    float bank = 1.0-smoothstep(0.05,1.24,p.y+0.93*(0.5-cloud));
-    float airDensity = (0.21+0.38*strand)*exp(-0.52*max(p.y,0.0));
-    float lowDensity = bank*(0.32+2.4*strand);
+    // Tilt each layer through the noise field so wisps shear at different
+    // heights. Leave clear pockets between banks even on long sight lines.
+    float cloud = mist(grain,(p.xz+wind*(0.74+0.39*p.y)+curl+vec2(0.6,-0.8)*p.y)*0.079);
+    float strand = smoothstep(0.34,0.69,cloud);
+    float bank = 1.0-smoothstep(0.12,1.36,p.y+1.43*(0.5-cloud));
+    float airDensity = (0.11+0.59*strand)*exp(-0.62*max(p.y,0.0));
+    float lowDensity = bank*(0.16+3.6*strand);
     column += (airDensity+lowDensity)*(1.6-1.2*f);
   }
   float extinction = 1.0-exp(-fog.w*path*column*0.25);
-  float opacity = 0.28*extinction;
+  float opacity = 0.35*extinction;
   // Keep distant unlit corridors black. Scattered lamp colour already stops
   // at this receiver in the light volume, including at creature silhouettes.
   float ambient = (0.34+0.44*stone)*(1.0-smoothstep(12.0,24.0,depth*reach));
-  light += (fog.rgb*ambient + air*(0.16*visibility))*opacity;
+  light += (fog.rgb*ambient + air*(0.34*visibility))*opacity;
   return vec4(light,opacity);
 `;
 

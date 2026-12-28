@@ -152,7 +152,7 @@ export class Runner {
     // Below the knee the torch cone clears the shrunken first-person mesh.
     // Return more of its diffuse bounce as the eye approaches the lit floor.
     const bounce = 1 + 2.1 * THREE.MathUtils.smoothstep(p.slideDepth, 0, 1);
-    this.material.lightMapIntensity = 0.12 + Math.min(15, lantern * 10.4) * bounce;
+    this.material.lightMapIntensity = 1.42 + Math.min(14, lantern * 10.4) * bounce;
     this.root.scale.set(scale * 1.01, scale, scale);
     this.root.position.set(
       p.position.x + Math.sin(p.lookYaw) * behind,
@@ -169,7 +169,9 @@ export class Runner {
     held: "torch" | "shotgun" | "empty",
   ) {
     this.show(this.scene, true);
-    const depth = 1.21 * walk.t - 0.74;
+    // One tread per footfall. The runner clears the bars before they descend.
+    const depth = (0.5 / 0.44) * walk.t - 0.58;
+    this.material.lightMapIntensity = 2.7 + 1.4 * THREE.MathUtils.smoothstep(depth, 0, 1.6);
     const position = this.root.position;
     position.set(0, 0.951 + stairElevation(depth), -depth);
     // The tunnel is projected into a shallow recess. Match its scale and

@@ -24,7 +24,6 @@ const pickups = {
   "shell-box": lines(47, 1),
   resolve: lines(48, 2),
   "time-freeze": lines(50, 2),
-  "luminous-ward": lines(52, 2),
   "cull-brand": lines(54, 2),
   clarity: lines(56, 2),
   mobility: lines(58, 2),
@@ -126,7 +125,7 @@ export class PlayerLines {
     const urgent = kind === "bite" || kind === "phoenix" || kind in kills;
     if (now - this.last < (urgent ? 6 : 12) || now - (this.played.get(kind) ?? -Infinity) < 30)
       return;
-    if (this.pending && !urgent && !passage(kind)) return;
+    if (this.pending && !urgent && (this.pending.pickup || !passage(kind))) return;
     const at = now + delay;
     this.pending = { kind, at, deadline: at + 0.16 };
   }

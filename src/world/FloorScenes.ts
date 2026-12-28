@@ -9,6 +9,7 @@ import { FloorOccupancyBit as Bit, type FloorOccupancyGrid } from "./FloorOccupa
 import { isProtectedTraversalCell, keepsNeighboursJoined } from "./PropPlacement";
 import { FloorLitter } from "./FloorLitter";
 import { LivingGrowth } from "./LivingGrowth";
+import { getReadableRootMaterial } from "./LocalModelMaterials";
 import { SceneGeometry } from "./SceneGeometry";
 import { scenePlaces, type ScenePlace } from "./ScenePlaces";
 import { deposit } from "./SurfaceWear";
@@ -17,17 +18,31 @@ import { brokenBeam, gateCollapse, smokeStain } from "./AshDamage";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import { RoomGroups } from "./RoomGroups";
 import { grimVigils } from "./GrimVigils";
+import { ancientHall, campWall } from "./AncientHall";
+import { burialShelf, grimChapel, ossuary } from "./GrimChapel";
+import { HallBay } from "./HallBay";
+import { officeWall, officeWindows } from "./OfficeInterior";
 import { carpetWear, dampSkirting, looseForms } from "./OfficeWear";
+import { dressBays } from "./WallBays";
 import { chippedFeet } from "./ObsidianShards";
 import { frostRime } from "./FrostDetail";
 import { galleryRims } from "./ColdOpenings";
+import { ColdVault } from "./ColdVault";
+import { glacier } from "./Glacier";
+import { sluices } from "./Sluices";
+import type { RoomLife } from "./RoomLife";
 import { stainTimber, washedEdge } from "./SunkenDetail";
 import { strandDebris } from "./SunkenBanks";
+import { BurntHalls } from "./BurntHalls";
 
-interface Floor {
+export interface Floor {
+  bays?: { life: RoomLife; material: THREE.MeshStandardMaterial };
   materials: DungeonMaterials;
   height: number;
   furnishing: THREE.Material;
+  joinery?: THREE.Material;
+  vault?: { material: THREE.Material; life: RoomLife };
+  cloth?: THREE.Material;
   dungeon: DungeonData;
   mood: DungeonMoodId;
   tile: number;
@@ -48,6 +63,7 @@ type Stone = { x: number; z: number; index: number; dx: number; dz: number; age:
 
 export class FloorScenes {
   growth?: LivingGrowth;
+  heat?: BurntHalls["heat"];
   private readonly batches: { around: (x: number, z: number) => void }[] = [];
   private lastX = Infinity;
   private lastZ = Infinity;
@@ -161,6 +177,9 @@ export function* dressFloor(floor: Floor) {
   const props = new SceneGeometry();
   const groups = new RoomGroups(floor.materials, mood, floor.height);
   const staged = dungeon.options.circuit === "campaign";
+  const halls = floor.joinery ? new BurntHalls(props, floor.height) : undefined;
+  const glass = staged && mood === "backrooms" ? new SceneGeometry() : undefined;
+  const cloth = staged && floor.cloth ? new SceneGeometry() : undefined;
   const marks = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(),
     new THREE.MeshBasicMaterial({
@@ -292,7 +311,7 @@ export function* dressFloor(floor: Floor) {
   for (const pickup of floor.pickups) {
     if (!pickup.available) continue;
     if (effects.growth && "kind" in pickup && pickup.kind === "key")
-      effects.growth.plinth(pickup.object.position);
+      effects.growth.plinth(pickup.object.position, floor.height);
     const { x, y } = worldToGrid(dungeon, pickup.object.position, tile);
     reserved.add(y * dungeon.width + x);
   }
@@ -396,6 +415,29 @@ export function* dressFloor(floor: Floor) {
     const againstWall =
       !dungeon.grid[cell.y - Math.round(Math.cos(yaw))]?.[cell.x - Math.round(Math.sin(yaw))];
     if (entry && againstWall) effects.growth?.arrival(anchor.matrix);
+    effects.growth?.backdrop(anchor.matrix, kind, againstWall, floor.height, variant);
+    if (cloth && againstWall && kind !== "barricade") {
+      const depth = entry ? 1.54 : 0.98;
+      campWall(
+        new HallBay(groups, props, x - depth * Math.sin(yaw), z - depth * Math.cos(yaw), yaw),
+        floor,
+        cloth,
+        kind,
+        room.id,
+      );
+    }
+    if (glass && againstWall) officeWall(floor, groups, props, glass, place, room.id);
+    if (staged && mood === "grim" && entry && againstWall)
+      ossuary(
+        new HallBay(groups, props, x - 1.12 * Math.sin(yaw), z - 1.12 * Math.cos(yaw), yaw),
+        floor,
+      );
+    if (staged && mood === "grim" && againstWall && room.role === "room" && kind !== "altar")
+      burialShelf(
+        new HallBay(groups, props, x - 0.65 * Math.sin(yaw), z - 0.65 * Math.cos(yaw), yaw),
+        floor,
+        room.id,
+      );
     const scene =
       mood === "backrooms"
         ? {
@@ -412,8 +454,12 @@ export function* dressFloor(floor: Floor) {
       );
     for (const shadow of scene.contacts)
       mark(shadow.x, shadow.z, shadow.w, shadow.d, shadow.yaw, 0x0b0806);
-    if (mood === "ash" && entry && againstWall)
-      smokeStain(marks, x - 1.52 * Math.sin(yaw), 0.89, z - 1.52 * Math.cos(yaw), yaw, 1.2);
+    if (mood === "molten" && againstWall) halls?.furnace(place, variant);
+    if (mood === "ash" && againstWall && kind !== "barricade") {
+      halls?.burntBay(place, variant);
+      const back = entry ? 1.52 : 0.96;
+      smokeStain(marks, x - back * Math.sin(yaw), 1.55, z - back * Math.cos(yaw), yaw, 1.52);
+    }
     if (mood === "ash" && againstWall && scene.wicks.length) {
       const tip = scene.wicks[0]!;
       const u = x - 0.96 * Math.sin(yaw) + tip.x * Math.cos(yaw);
@@ -512,7 +558,7 @@ export function* dressFloor(floor: Floor) {
       }
       if (room.width * room.height >= 30 || mood === "backrooms") {
         if (mood === "ash") brokenBeam(props, x, z, yaw, floor.height, room.id);
-        else groups.hang(x, z, yaw, room.id);
+        else if (mood !== "molten") groups.hang(x, z, yaw, room.id);
       }
       let fallenChair =
         mood === "backrooms" && kind !== "store" && kind !== "cell" && kind !== "remains";
@@ -587,10 +633,57 @@ export function* dressFloor(floor: Floor) {
       }
   }
   if (mood === "grim" && staged) grimVigils(dungeon, tile, props, occupancy, debris, floor.site);
+  if (mood === "grim" && staged) grimChapel(floor, groups, props);
+  if (cloth) ancientHall(floor, groups, props, cloth);
+  if (cloth && floor.cloth) effects.batch(cloth, floor.cloth, "Ancient hangings", floor);
+  if (glass)
+    effects.batch(
+      officeWindows(floor, groups, props, glass),
+      new THREE.MeshBasicMaterial({ vertexColors: true }),
+      "Office glazing",
+      floor,
+    );
+  if (floor.bays) dressBays(floor, effects, floor.bays);
   if (mood === "obsidian") chippedFeet(props, dungeon, tile);
   if (effects.growth) {
+    effects.growth.entrance(dungeon, tile, floor.height);
+    effects.growth.crossings(dungeon, tile, floor.height);
+    if (mood === "verdant")
+      effects.batch(
+        effects.growth.roots,
+        getReadableRootMaterial(floor.materials),
+        "Vault roots",
+        floor,
+      );
     effects.growth.gate(dungeon, tile, props, floor.site);
-    floor.add(effects.growth.build());
+    effects.growth.build(floor.add);
+  }
+  if (floor.joinery && halls) {
+    if (staged) halls.entrance(dungeon, tile, mood === "molten");
+    if (mood === "molten") halls.keyRooms(dungeon, tile, occupancy);
+    else halls.gallery(dungeon, tile);
+    halls.passages(dungeon, tile, occupancy, mood === "molten");
+    effects.batch(halls.fittings, floor.joinery, "Burnt hall fittings", floor);
+    if (halls.fittings.hot)
+      effects.batch(
+        halls.fittings.hot,
+        new THREE.MeshBasicMaterial({ vertexColors: true }),
+        "Exposed furnace lining",
+        floor,
+      );
+    effects.heat = halls.heat;
+  }
+  if (floor.vault && staged) {
+    const vault = new ColdVault(dungeon, tile, floor.height, floor.vault.life, props);
+    if (mood === "frost") glacier(vault, floor.pickups);
+    else sluices(vault, floor.pickups);
+    effects.batch(
+      vault,
+      floor.vault.material,
+      mood === "frost" ? "Frozen vault" : "Sluices",
+      floor,
+    );
+    yield;
   }
   if (mood === "sunken") strandDebris(dungeon, tile, occupancy, props, debris);
   if (mood === "frost" || mood === "sunken") galleryRims(dungeon, tile, floor.rim);

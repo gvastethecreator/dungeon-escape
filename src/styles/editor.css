@@ -31,9 +31,8 @@
   cursor: pointer;
   color: var(--ash);
   font-family: var(--font-pixel);
-  font-size: 10px;
+  font-size: var(--type-micro);
   font-weight: 600;
-  letter-spacing: 0.1em;
   text-transform: uppercase;
   user-select: none;
 }
@@ -82,8 +81,7 @@
 .preset-row button {
   min-height: 32px;
   padding: 0 5px;
-  font-size: 9px;
-  letter-spacing: 0.05em;
+  font-size: var(--type-micro);
 }
 
 /* Shared editor shell */
@@ -161,15 +159,17 @@
   border-inline-end: var(--rule);
 }
 
-.app-shell[data-engine-mode="editor"] .options-header strong,
-.app-shell[data-engine-mode="debug"] .options-header strong {
-  font-size: 25px;
+.app-shell[data-engine-mode="editor"] #options-title,
+.app-shell[data-engine-mode="debug"] #options-title {
+  margin: 0;
+  font-size: var(--type-label);
   line-height: 1;
 }
 
 .app-shell[data-engine-mode="editor"] .mode-switcher,
 .app-shell[data-engine-mode="debug"] .mode-switcher {
   grid-area: modes;
+  font-size: var(--type-body);
   height: 44px;
   min-width: 0;
   background: rgb(14 16 18 / 88%);
@@ -212,7 +212,7 @@
   padding: 0 8px;
   overflow: hidden;
   color: var(--bone-dim);
-  font-size: 11px;
+  font-size: var(--type-micro);
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -340,9 +340,8 @@
   border-inline-end: var(--rule);
   color: var(--ash);
   font-family: var(--font-pixel);
-  font-size: 9px;
+  font-size: var(--type-micro);
   font-weight: 600;
-  letter-spacing: 0.14em;
 }
 
 .editor-tabs {
@@ -356,9 +355,8 @@
   min-height: 38px;
   padding: 0 10px;
   font-family: var(--font-pixel);
-  font-size: 10px;
+  font-size: var(--type-micro);
   font-weight: 600;
-  letter-spacing: 0.05em;
   transition:
     background-color 150ms ease-out,
     color 150ms ease-out,
@@ -380,8 +378,7 @@
   overflow: hidden;
   color: var(--ash);
   font-family: var(--font-pixel);
-  font-size: 10px;
-  letter-spacing: 0.05em;
+  font-size: var(--type-micro);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -457,22 +454,21 @@
 }
 
 .editor-readout strong {
-  font-size: 18px;
+  font-size: var(--type-label);
   line-height: 1.1;
 }
 
 .editor-readout span {
   color: #9aa79f;
   font-family: var(--font-pixel);
-  font-size: 11px;
+  font-size: var(--type-micro);
 }
 
 .editor-readout small {
   overflow: hidden;
   color: var(--ash);
   font-family: var(--font-pixel);
-  font-size: 9px;
-  letter-spacing: 0.04em;
+  font-size: var(--type-micro);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -503,13 +499,12 @@
   border-inline-end: var(--rule);
   color: var(--bone);
   font-family: var(--font-pixel);
-  font-size: 10px;
-  letter-spacing: 0.08em;
+  font-size: var(--type-micro);
 }
 
 .debug-panel header span {
   color: #8ea397;
-  font-size: 9px;
+  font-size: var(--type-micro);
 }
 
 .debug-panel[data-frame-state="warn"] header span {
@@ -536,8 +531,7 @@
 .debug-panel dt {
   color: var(--ash);
   font-family: var(--font-pixel);
-  font-size: 9px;
-  letter-spacing: 0.06em;
+  font-size: var(--type-micro);
   white-space: nowrap;
 }
 
@@ -546,7 +540,7 @@
   overflow: hidden;
   color: var(--bone);
   font-family: var(--font-pixel);
-  font-size: 11px;
+  font-size: var(--type-micro);
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -610,16 +604,11 @@
     border-inline-end: 0;
   }
 
-  .app-shell[data-engine-mode="editor"] .options-header strong,
-  .app-shell[data-engine-mode="debug"] .options-header strong {
-    font-size: 22px;
-  }
-
   .app-shell[data-engine-mode="editor"] .record-panel > summary,
   .app-shell[data-engine-mode="debug"] .record-panel > summary {
     min-height: 36px;
     padding: 0 6px;
-    font-size: 9px;
+    font-size: var(--type-micro);
   }
 
   .app-shell[data-engine-mode="editor"] .mode-switcher,
@@ -630,7 +619,7 @@
   .app-shell[data-engine-mode="editor"] .mode-switcher button,
   .app-shell[data-engine-mode="debug"] .mode-switcher button {
     min-height: 38px;
-    font-size: 9px;
+    font-size: var(--type-micro);
   }
 
   .app-shell[data-engine-mode="editor"] .options-status,
@@ -638,7 +627,7 @@
     display: -webkit-box;
     padding: 0 3px;
     overflow: hidden;
-    font-size: 9px;
+    font-size: var(--type-micro);
     line-height: 1.25;
     text-overflow: clip;
     white-space: normal;
@@ -694,14 +683,14 @@
     min-width: 0;
     min-height: 36px;
     padding: 0 7px;
-    font-size: 9px;
+    font-size: var(--type-micro);
     white-space: nowrap;
   }
 
   #editor-status {
     grid-row: 2;
     padding: 0 3px;
-    font-size: 9px;
+    font-size: var(--type-micro);
   }
 
   .debug-panel {
@@ -730,11 +719,6 @@
   .app-shell[data-engine-mode="editor"] .options-card,
   .app-shell[data-engine-mode="debug"] .options-card {
     grid-template-columns: minmax(0, 1fr) 96px 96px;
-  }
-
-  .app-shell[data-engine-mode="editor"] .options-header strong,
-  .app-shell[data-engine-mode="debug"] .options-header strong {
-    font-size: 20px;
   }
 }
 

@@ -3,8 +3,7 @@
 .welcome-brand .welcome-title {
   display: block;
   position: relative;
-  font: 40px/1.3 var(--font-gothic);
-  letter-spacing: -0.025em;
+  font: var(--type-heading) / 1.3 var(--font-gothic);
   white-space: nowrap;
   text-align: center;
   text-shadow: none;
@@ -24,7 +23,7 @@
 }
 
 .welcome-brand .welcome-title {
-  font-size: 72px;
+  font-size: var(--type-title);
   margin-inline: -80px;
 }
 .welcome-content .welcome-brand {
@@ -114,17 +113,6 @@
 .end-actions button:active {
   filter: brightness(0.7);
 }
-.threshold-seam {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100px;
-  height: 2px;
-  z-index: 249;
-  pointer-events: none;
-  transform-origin: left center;
-  background: var(--line);
-}
 .threshold {
   position: fixed;
   z-index: 250;
@@ -132,12 +120,35 @@
   overflow: hidden;
   isolation: isolate;
   touch-action: none;
-  background: radial-gradient(ellipse at 50% 48%, #452717, transparent 66%), #0d0908;
+  background: var(--ground);
 }
-.threshold > .biome-picker-grid {
+.threshold > .welcome-content {
+  background: none;
+}
+.threshold-caption {
   position: absolute;
-  margin: 0;
-  transform-origin: 0 0;
+  inset: auto 0 8%;
+  text-align: center;
+  font: clamp(28px, 4.2vh, 46px) / 1.2 var(--font-gothic);
+  color: var(--ink);
+  text-shadow:
+    0 2px 4px black,
+    0 0 14px black;
+  z-index: 1;
+}
+.threshold-caption::after {
+  content: "";
+  display: block;
+  width: 4em;
+  height: 0.66em;
+  margin: auto;
+  background: url("/assets/ui/relicario/ward.webp") center/contain no-repeat;
+  image-rendering: pixelated;
+  filter: var(--gilding);
+}
+.threshold:has(.uc-intro) .threshold-caption {
+  opacity: 0;
+  transition: opacity var(--arrive);
 }
 .threshold:before,
 .threshold-vista,
@@ -148,7 +159,7 @@
 }
 .threshold:before {
   content: "";
-  opacity: 0.26;
+  opacity: 0.18;
 }
 .threshold-vista:after {
   content: "";
@@ -156,7 +167,7 @@
 }
 .threshold .uc-intro {
   animation: none;
-  opacity: 0.9;
+  opacity: 0.8;
   transform-origin: var(--entry-x) var(--entry-y);
 }
 .threshold .uc-intro:after {
@@ -170,13 +181,20 @@
   translate: -50% -50%;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .threshold-caption:after {
+    animation: key-light 1.4s ease-in-out alternate infinite;
+  }
+  @keyframes key-light {
+    from {
+      opacity: 0.45;
+    }
+  }
   .threshold-vista:after {
-    animation: threshold-light 1.55s ease-in-out alternate infinite;
+    animation: threshold-light 2.4s ease-in-out alternate infinite;
   }
   @keyframes threshold-light {
     to {
       opacity: 0.58;
-      transform: scale(1.13);
     }
   }
   .threshold .uc-intro {
@@ -193,7 +211,8 @@
   }
   @keyframes threshold-enter {
     to {
-      transform: translate(calc(50% - var(--entry-x)), calc(50% - var(--entry-y))) scale(2.2);
+      transform: scale(1.07);
+      opacity: 0;
     }
   }
   .threshold.arriving :is(.uc-title, .uc-intro p) {
@@ -205,7 +224,7 @@
   }
   @keyframes threshold-kindle {
     to {
-      transform: scale(4);
+      transform: scale(1.4);
     }
   }
 }
@@ -272,10 +291,8 @@
   button[aria-pressed="false"]:not(:hover, :focus):before {
   filter: var(--old-metal) brightness(0.9);
 }
-.end-overlay[data-end="dead"] {
-  background: color-mix(in srgb, var(--ground), #460606 24%);
-  animation: arrive 0.24s ease-out;
-}
+/* DeathBlood uncovers the card. A second fade on the backdrop exposes
+   the fallen camera between the last beat and the score. */
 .end-overlay[data-end="won"] {
   background: var(--ground);
   animation: arrive 0.18s ease-out;
@@ -292,22 +309,6 @@
   background:
     radial-gradient(ellipse 40% 68% at 15% 42%, #c98b6b24, transparent),
     linear-gradient(90deg, transparent 26%, #0d0805ad 65%);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .end-overlay:not([hidden]) .end-card {
-    mask: url("/assets/ui/relicario/fracture.webp") 0 0/100% 1600% no-repeat;
-    animation: gather 220ms steps(7, end);
-  }
-  @keyframes gather {
-    from {
-      mask-position: 0 46.66667%;
-      opacity: 0.45;
-    }
-    to {
-      mask-position: 0 0;
-      opacity: 1;
-    }
-  }
 }
 [data-end="won"] .relic-crest {
   filter: var(--old-metal) drop-shadow(0 3px #281208);
@@ -342,17 +343,12 @@
 }
 .boot-screen__inner .iron-sign {
   margin: 0;
-  font-size: clamp(38px, 5.4vh, 80px);
 }
 .boot-screen__inner:before,
 .scene-loader:before {
   position: static;
   margin: 0;
   align-self: center;
-}
-
-.welcome-content:has(.welcome-save:not([hidden])) .welcome-title {
-  font-size: 65px;
 }
 
 .welcome-screen:has(#welcome-biome-picker:not([hidden])) #welcome-content {
@@ -387,11 +383,11 @@ body[data-biome-id] .scene-loader {
 }
 .boot-screen__inner .iron-sign,
 .scene-loader .iron-sign {
-  font-size: clamp(34px, 5.2vh, 72px);
+  font-size: max(var(--display-step), round(clamp(34px, 5.2vh, 72px), var(--display-step)));
 }
 .boot-screen #boot-status,
 .scene-loader .scene-loader__text {
-  font-size: clamp(16px, 2.2vh, 25px);
+  font-size: max(var(--type-step), round(clamp(16px, 2.2vh, 25px), var(--type-step)));
 }
 .boot-screen__inner:before,
 .scene-loader:before {
@@ -427,73 +423,12 @@ body[data-biome-id] .scene-loader {
   transition: opacity 210ms;
 }
 
-/* One sheet of chipped cells cuts the real, outgoing surface. Display
-   stays discrete until the last frame. Hidden controls never catch clicks. */
+/* The map and the workshop keep their chipped parchment transition. */
 @media (prefers-reduced-motion: no-preference) {
-  :is(
-    .welcome-home,
-    .welcome-profile,
-    .welcome-biome-picker,
-    .end-overlay,
-    .pickup-feedback,
-    .status-chip,
-    .biome-event-status,
-    .uc-slip,
-    .uc-help,
-    .settings-page
-  ),
-  [data-engine-mode="play"] .options-menu.is-closing {
+  :is(.uc-slip, .uc-help) {
     transition: display var(--ash-time, 280ms) allow-discrete;
   }
-  :is(.play-objective, .pickup-feedback, .status-chip, .biome-event-status) {
-    --ash-time: 200ms;
-    --pull: 4px;
-  }
-  .welcome-biome-picker,
-  .welcome-profile,
-  .settings-page {
-    --pull: -19px;
-  }
-  .welcome-home {
-    --pull: 21px;
-  }
-  .welcome-content:has(.welcome-leaderboard.is-expanded:not([hidden])) .welcome-home,
-  :is(
-    .welcome-home,
-    .welcome-profile,
-    .welcome-biome-picker,
-    .settings-page,
-    .options-menu,
-    .end-overlay
-  )[hidden] {
-    interactivity: inert;
-  }
-  .end-overlay[data-end][hidden],
-  [data-engine-mode="play"] .options-menu[hidden] {
-    pointer-events: none;
-    background: transparent;
-    & * {
-      pointer-events: none !important;
-    }
-    & :is(.options-backdrop, .end-stage) {
-      opacity: 0;
-    }
-  }
-  .welcome-content:has(.welcome-leaderboard.is-expanded:not([hidden])) .welcome-home,
-  :is(
-    .welcome-home,
-    .welcome-profile,
-    .welcome-biome-picker,
-    .status-chip,
-    .biome-event-status,
-    .uc-slip,
-    .uc-help,
-    .settings-page
-  )[hidden],
-  .play-objective.is-fading,
-  .pickup-feedback:not(.is-active),
-  [data-engine-mode="play"] .options-menu.is-closing[hidden] .options-card,
-  .end-overlay[hidden] .end-card,
+  :is(.uc-slip, .uc-help)[hidden],
   .folding-plan {
     mask: url("/assets/ui/relicario/fracture.webp") 0 0/100% 1600% no-repeat;
     animation: fracture var(--ash-time, 280ms) steps(15, end) both;
@@ -501,18 +436,6 @@ body[data-biome-id] .scene-loader {
     & * {
       pointer-events: none !important;
     }
-  }
-  .settings-page[hidden] {
-    position: absolute;
-    inset: 115px 50px auto;
-  }
-  .play-objective.is-fading {
-    opacity: 1;
-    transform: translateX(-50%);
-    transition: none;
-  }
-  .pickup-feedback:not(.is-active) {
-    transform: translateX(-50%);
   }
   .folding-plan {
     --ash-time: 230ms;
@@ -530,25 +453,6 @@ body[data-biome-id] .scene-loader {
     }
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  :is(
-    .options-menu.is-closing,
-    .welcome-home,
-    .welcome-profile,
-    .welcome-biome-picker,
-    .end-overlay,
-    .status-chip
-  ) {
-    transition:
-      opacity 100ms,
-      display 100ms allow-discrete !important;
-    &[hidden] {
-      opacity: 0;
-      pointer-events: none;
-    }
-  }
-}
-
 .material-flakes {
   position: fixed;
   inset: 0;

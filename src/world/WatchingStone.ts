@@ -9,7 +9,13 @@ import { WALL } from "../dungeon/generateDungeon";
 import { gridToWorld } from "../dungeon/gridCollision";
 import type { CellOccupancyQuery } from "./FloorOccupancyGrid";
 import { isProtectedTraversalCell } from "./PropPlacement";
-import { CARDINAL_NEIGHBORS, surfaceThemeForCell } from "./ResidentShell";
+import {
+  CARDINAL_NEIGHBORS,
+  dungeonCeilingUvOffset,
+  dungeonWallUvOffset,
+  floorProjection,
+  surfaceThemeForCell,
+} from "./ResidentShell";
 import type { RoomSurfaceSet, SurfaceTheme } from "./RoomSurfaceMaterials";
 import { hasGridLineOfSight } from "./LightOcclusion";
 import { livingEyes, part, type Socket } from "./LivingEye";
@@ -199,8 +205,19 @@ export function placeWatchers(
       const y = pos.getY(j) + (wall ? center.y : dy * offset * (above ? 1 : -1));
       uv.setXY(j, 0.5 + x / tile, (wall ? 0 : 0.5) + y / tile);
     }
-    const u = wall ? (dy ? -dy * seat.x : dx * seat.y) : seat.x;
-    const v = wall ? 0 : above ? seat.y : -seat.y;
+    // Match the underlying tile, including its shear where the floor bends.
+    const projection = wall
+      ? dungeonWallUvOffset(seat, -dx, -dy)
+      : above
+        ? dungeonCeilingUvOffset(seat)
+        : floorProjection(seat, biome);
+    const [u, v] = projection;
+    if (projection.length === 4) {
+      geometry.setAttribute(
+        "aFloorShear",
+        new THREE.InstancedBufferAttribute(new Float32Array([projection[2], projection[3]]), 2),
+      );
+    }
     geometry.setAttribute(
       "aTileUvOffset",
       new THREE.InstancedBufferAttribute(new Float32Array([u, v]), 2),

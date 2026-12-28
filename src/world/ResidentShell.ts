@@ -1,3 +1,4 @@
+import { floorDrift } from "./FloorWear";
 import * as THREE from "three";
 import { FLOOR, WALL } from "../dungeon/generateDungeon";
 import { gridToWorld, groupBySpatialChunk } from "../dungeon/gridCollision";
@@ -44,6 +45,14 @@ export function dungeonFloorUvOffset(cell: GridCell): readonly [number, number] 
   return [cell.x, -cell.y] as const;
 }
 
+/** The floor and the submerged paving share this affine mapping per tile. */
+export function floorProjection(cell: GridCell, mood: DungeonMoodId) {
+  const [x, y] = dungeonFloorUvOffset(cell);
+  const u = floorDrift(mood, y),
+    v = floorDrift(mood, x);
+  return [x + u, y + v, floorDrift(mood, y + 1) - u, floorDrift(mood, x + 1) - v] as const;
+}
+
 export function dungeonCeilingUvOffset(cell: GridCell): readonly [number, number] {
   return [cell.x, cell.y] as const;
 }
@@ -63,26 +72,6 @@ export const CARDINAL_NEIGHBORS: ReadonlyArray<readonly [number, number]> = [
   [0, 1],
   [-1, 0],
 ];
-// Pairs of opposite edges, then the four corners. A diagonal
-// wall continues the same deposit around a turn, even on an open tile.
-const floorNeighbors = [
-  [-1, 0],
-  [1, 0],
-  [0, -1],
-  [0, 1],
-  [-1, -1],
-  [1, -1],
-  [-1, 1],
-  [1, 1],
-] as const;
-
-function floorBoundary(dungeon: DungeonData, cell: GridCell): number {
-  let mask = 0;
-  for (const [bit, [dx, dy]] of floorNeighbors.entries()) {
-    if (dungeon.grid[cell.y + dy]?.[cell.x + dx] === WALL) mask |= 1 << bit;
-  }
-  return mask;
-}
 
 export function buildResidentShell(
   options: ShellOptions,
@@ -138,15 +127,19 @@ export function buildResidentShell(
       for (const [chunkKey, chunkSeats] of groupBySpatialChunk(floorSeats, (cell) => cell)) {
         const floorOffsets = new Float32Array(chunkSeats.length * 2);
         const floorGeometry = floorTemplate.clone();
-        const wear = new Float32Array(floorOffsets.length);
+        const shear = new Float32Array(floorOffsets.length);
         chunkSeats.forEach((cell, instance) => {
-          const floorUv = dungeonFloorUvOffset(cell);
+          const floorUv = floorProjection(cell, options.mood);
           floorOffsets[instance * 2] = floorUv[0];
           floorOffsets[instance * 2 + 1] = floorUv[1];
-          // Negative Y distinguishes floor boundaries from soot on wall faces.
-          wear[instance * 2 + 1] = -floorBoundary(dungeon, cell);
+          shear[instance * 2] = floorUv[2];
+          shear[instance * 2 + 1] = floorUv[3];
         });
-        setTileUvOffsets(floorGeometry, floorOffsets, wear);
+        floorGeometry.setAttribute(
+          "aTileUvOffset",
+          new THREE.InstancedBufferAttribute(floorOffsets, 2),
+        );
+        floorGeometry.setAttribute("aFloorShear", new THREE.InstancedBufferAttribute(shear, 2));
         const floor = new THREE.InstancedMesh(
           floorGeometry,
           options.surfaceMaterials[theme].floor,

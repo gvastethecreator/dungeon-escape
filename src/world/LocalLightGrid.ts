@@ -1,4 +1,4 @@
-import { CHEST_REVEAL_SECONDS } from "./ChestPresentation";
+import { chestLight, CHEST_REVEAL_SECONDS } from "./ChestPresentation";
 import { lightForPickup } from "./PickupLight";
 import type { LightVolume } from "../systems/LightVolume";
 import { surfaceResponse } from "../systems/SurfaceResponse";
@@ -17,6 +17,7 @@ import {
 } from "../systems/LivingLight";
 import type { ResidentFloorRuntime } from "./ResidentFloorRuntime";
 import { hasGridLineOfSight } from "./LightOcclusion";
+import { EscapeLight } from "./EscapeLight";
 
 const SIZE = 128;
 const STEP = 0.3;
@@ -66,6 +67,7 @@ export class LocalLightGrid {
   private hand?: THREE.Vector3Like;
   private readonly origin = { x: 0, z: 0 };
   private enabled = false;
+  private escape?: EscapeLight;
   private mood: DungeonMoodId = "ancient";
 
   constructor() {
@@ -75,6 +77,8 @@ export class LocalLightGrid {
   }
 
   clear(): void {
+    this.escape?.dispose();
+    this.escape = undefined;
     if (this.volume) this.volume.lights.length = 0;
     this.enabled = false;
     this.transform.x = Number.MAX_SAFE_INTEGER;
@@ -87,7 +91,12 @@ export class LocalLightGrid {
     this.map.needsUpdate = true;
   }
 
-  bind(runtime: ResidentFloorRuntime, mood: DungeonMoodId): void {
+  bind(
+    runtime: ResidentFloorRuntime,
+    mood: DungeonMoodId,
+    dungeon: DungeonData,
+    tile: number,
+  ): void {
     this.clear();
     this.enabled = true;
     this.mood = mood;
@@ -99,6 +108,7 @@ export class LocalLightGrid {
       this.sources.push(o);
     });
     runtime.root.add(...this.pool);
+    this.escape = new EscapeLight(dungeon, tile, SIZE, STEP, runtime.root);
   }
 
   /** Reuse the occluded spill map for mist. The grid is in linear RGB. */
@@ -199,6 +209,7 @@ export class LocalLightGrid {
     spread = 1,
     shaftTime?: number,
     roomViewer?: THREE.Vector3Like,
+    gate?: THREE.Group,
   ): void {
     const cx = (p.x - this.transform.x) / STEP - 0.5;
     const cy = (p.z - this.transform.y) / STEP - 0.5;
@@ -279,6 +290,9 @@ export class LocalLightGrid {
           }
         }
         if (!visible) continue;
+        // A freestanding gate has walkable cells behind it. Keep its light
+        // on the approach side, including when viewed around a corner.
+        if (gate && dx * (p.x - gate.position.x) + dz * (p.z - gate.position.z) < -0.9) continue;
         if (shaftTime !== undefined)
           energy *= wave
             ? 0.35 + 0.65 * Math.max(0, this.shaftColumns[i]! * rowWave)
@@ -340,7 +354,53 @@ export class LocalLightGrid {
   }
 
   private readonly itemPoint = new THREE.Vector3();
-  private local(p: THREE.Vector3Like, power: number, distance: number): void {
+  private lightGate(
+    gate: THREE.Group,
+    dungeon: DungeonData,
+    tile: number,
+    viewer: THREE.Vector3Like,
+    reduced: boolean,
+  ) {
+    const { x, z } = gate.position;
+    const distance = Math.hypot(viewer.x - x, viewer.z - z);
+    if (distance > 19) return;
+    const yaw = gate.rotation.y;
+    const s = Math.sin(yaw),
+      c = Math.cos(yaw);
+    const opening = Math.min(1, gate.userData.opening / 3.19);
+    const rise = THREE.MathUtils.smoothstep(opening, 0, 0.78);
+    const charge = gate.userData.keyCharge * (1 - rise);
+    const flare = reduced ? 0 : Math.sin(Math.PI * opening);
+    const fade = 1 - THREE.MathUtils.smoothstep(distance, 15, 19);
+    const tint: THREE.Color = gate.userData.tunnel.light;
+    // Change hue as the first sliver opens, before the flare. Otherwise
+    // opposite map colours mix to white at the brightest part of the lift.
+    this.color
+      .setHex(roomLight[this.mood].shaft)
+      .lerp(tint, THREE.MathUtils.smoothstep(opening, 0, 0.16));
+    this.color.multiplyScalar(1 / Math.max(0.5, this.color.r, this.color.g, this.color.b));
+    const gain = 1 / (0.86 + 0.45 * this.color.g);
+    if (opening > 0 && this.volume) {
+      this.volume.threshold.set(x, z, yaw, opening);
+      this.volume.gateTint.copy(this.color).multiplyScalar(fade * gain * (1 + 0.65 * flare));
+    }
+    const p = this.position.set(x + s, 2.14 - 0.48 * rise, z + c);
+    this.spill(
+      dungeon,
+      tile,
+      p,
+      3.65 + 0.74 * charge + 2.9 * rise,
+      (5 + 3.3 * charge + 16 * rise + 10 * flare) * fade * gain,
+      4,
+      undefined,
+      undefined,
+      gate,
+    );
+    if ((viewer.x - x) * s + (viewer.z - z) * c > 0 && hasGridLineOfSight(dungeon, viewer, p, tile))
+      this.local(p, (5 + 1.55 * charge + 9 * rise + 8 * flare) * fade * gain, distance, 2.05);
+  }
+
+  private local(p: THREE.Vector3Like, power: number, distance: number, radius = 2.35): void {
     const score = power / (1 + distance * distance);
     let weakest = 0;
     for (let i = 1; i < this.pool.length; i++)
@@ -348,6 +408,7 @@ export class LocalLightGrid {
     if (score <= this.ranks[weakest]!) return;
     this.ranks[weakest] = score;
     const light = this.pool[weakest]!;
+    light.distance = radius;
     light.position.copy(p);
     light.color.copy(this.color);
     light.intensity = power;
@@ -411,8 +472,9 @@ export class LocalLightGrid {
     handLight: THREE.Vector3Like = viewer,
     muzzleFlash = 0,
     mirrorRemaining = 0,
-    gatePosition: THREE.Vector3Like | null = null,
+    gate: THREE.Group | null = null,
     camera?: THREE.PerspectiveCamera,
+    sun?: { position: THREE.Vector3; radiance: number } | null,
   ): void {
     if (!this.enabled) return;
     if (camera) this.gaze.set(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -421,20 +483,39 @@ export class LocalLightGrid {
     const lead = camera && this.mood === "backrooms" ? tile : 0;
     const left = Math.floor((viewer.x + lead * this.gaze.x) / STEP) * STEP - EXTENT / 2;
     const top = Math.floor((viewer.z + lead * this.gaze.z) / STEP) * STEP - EXTENT / 2;
-    if (this.transform.x !== left || this.transform.y !== top) {
+    const moved = this.transform.x !== left || this.transform.y !== top;
+    if (moved) {
       this.transform.set(left, top, 1 / EXTENT);
       this.rebuildMask(dungeon, tile);
     }
     this.ranks.fill(0);
     for (const light of this.pool) light.intensity = 0;
     this.data.set(this.mask);
+    this.escape?.update(gate, viewer, time, reduced, moved, this.transform, this.data);
     const reflective = surfaceResponse[this.mood].gain > 0;
     if (reflective) this.sheen.fill(0);
     this.hand = handLight;
     const air = this.volume;
     air?.begin(this.mood, reduced ? 0 : time);
+    if (this.escape?.flash) {
+      const { crest, tint, flash } = this.escape;
+      const distance = Math.hypot(crest.x - viewer.x, crest.z - viewer.z);
+      if (distance < 16 && hasGridLineOfSight(dungeon, viewer, crest, tile)) {
+        this.color.copy(tint);
+        air?.add(crest, tint, 0.42 * flash, 1.24, 0, 1.52);
+        this.local(crest, 8 * flash, distance, 1.95);
+      }
+    }
     let nearestGrate = 16,
       nearestDoor = 12;
+    if (sun && sun.radiance > 0) {
+      const p = this.position.copy(sun.position);
+      p.y += 0.76;
+      this.color.setHex(0xffcd60);
+      this.spill(dungeon, tile, p, 3.8, 16 * sun.radiance);
+      this.local(p, 9 * sun.radiance, Math.hypot(p.x - viewer.x, p.z - viewer.z));
+      air?.add(p, this.color, 0.46 * sun.radiance, 1.7, 0);
+    }
     if (mirrorRemaining > 0) {
       // The cold reflection follows the player, using one of the local lights.
       const age = MIRROR_CURSE_DURATION_SECONDS - mirrorRemaining;
@@ -650,6 +731,7 @@ export class LocalLightGrid {
         );
       }
     }
+    if (gate) this.lightGate(gate, dungeon, tile, viewer, reduced);
     for (const chest of runtime.chests) {
       const p = chest.root.position;
       if (chest.opened) {
@@ -691,15 +773,20 @@ export class LocalLightGrid {
         continue;
       }
       const distance = Math.hypot(p.x - viewer.x, p.z - viewer.z);
-      if (distance > 11) continue;
-      const reach = 1 - THREE.MathUtils.smoothstep(distance, 3, 11);
-      this.color.setHex(profile.shaft);
-      this.spill(dungeon, tile, p, 2.65, 1.9 * reach);
+      if (distance >= 17) continue;
+      const reach = 1 - THREE.MathUtils.smoothstep(distance, 12, 17);
+      this.color.setHex(chestLight(chest));
+      // The compact pool stays on the wood even if a nearer fire wins the slot.
+      const oak = this.mood === "ancient";
+      this.spill(dungeon, tile, p, 2.15, (oak ? 9.2 : 6.8) * reach, 1.65);
       if (hasGridLineOfSight(dungeon, viewer, p, tile)) {
-        // Pick out the curve of the lid even from the unmarked back.
+        // Rake the facing side as well as the curve of the lid.
         this.position.copy(p);
-        this.position.y += 1.35;
-        this.local(this.position, 0.32 * reach, distance);
+        const offset = 0.53 / Math.max(1, distance);
+        this.position.x += (viewer.x - p.x) * offset;
+        this.position.z += (viewer.z - p.z) * offset;
+        this.position.y += 0.95;
+        this.local(this.position, (oak ? 3.2 : 2.15) * reach, distance);
       }
     }
     // Short, occluded pools reuse the surface grid and the existing light budget.
@@ -798,7 +885,6 @@ export class LocalLightGrid {
     const actors = runtime.enemyRuntime?.actors ?? [];
     // Keep pools of fire local in a crowd so dozens of overlapping
     // emitters do not flatten all the shadows into solid orange.
-    let wardLights = 0;
     let fires = 0;
     for (const actor of actors) {
       if (response(actor).event === "fire") fires++;
@@ -852,32 +938,7 @@ export class LocalLightGrid {
           rim.needsUpdate = true;
         }
       }
-      // The impact lights the underside of the creature through
-      // the same six slots as the surrounding room.
       const fx = response(actor);
-      if (
-        fx.event === "ward" &&
-        wardLights < 2 &&
-        !frozen &&
-        fx.age > 0 &&
-        fx.age < 0.92 &&
-        hasGridLineOfSight(dungeon, viewer, p, tile)
-      ) {
-        const light =
-          THREE.MathUtils.smoothstep(fx.age, 0, 0.12) *
-          (1 - THREE.MathUtils.smoothstep(fx.age, 0.36, 0.92)) *
-          (reduced ? 10 : 59);
-        const stone = this.position.set(
-          fx.contact.x - fx.dx * 0.77 - fx.dz * fx.sign * 1.46,
-          1.18,
-          fx.contact.z - fx.dz * 0.77 + fx.dx * fx.sign * 1.46,
-        );
-        this.color.setHex(0xff9c38);
-        this.spill(dungeon, tile, stone, 8.4, light * 1.8);
-        this.local(stone, light, distance);
-        air?.add(stone, this.color, light * 0.018, 1.56, 0, 1.28);
-        wardLights++;
-      }
       const hunt = actor.pursuer?.active;
       const eyePosition = fx.eyePower ? fx.eyeLight : p;
       const fever = fx.coat.w;
@@ -953,12 +1014,20 @@ export class LocalLightGrid {
           continue;
         const distance = Math.sqrt(d2);
         if (corner.passage) {
-          const gain = 1 - THREE.MathUtils.smoothstep(distance, 11, 16);
+          const cold = this.mood === "frost" || this.mood === "sunken";
+          if (cold && distance >= 11) continue;
+          const exposed = hasGridLineOfSight(dungeon, viewer, p, tile);
+          // Keep a short return around a bend, without rasterizing pools
+          // hidden behind the walls of adjacent rooms.
+          if (cold && !exposed && distance > 5.5) continue;
+          const gain = 1 - THREE.MathUtils.smoothstep(distance, cold ? 7 : 11, cold ? 11 : 16);
           corner.gain = gain;
           this.color.setHex(profile.shaft);
-          this.spill(dungeon, tile, p, 4.9, corner.passage * gain * 3, 4);
-          if (hasGridLineOfSight(dungeon, viewer, p, tile))
-            this.local(p, corner.passage * gain, distance);
+          const power = corner.passage * gain;
+          this.spill(dungeon, tile, p, cold ? 5.5 : 4.9, power * (cold ? 4 : 3), cold ? 6 : 4);
+          // A 2.12 m skylight needs enough reach to light a full tile below it.
+          if (exposed)
+            this.local(p, cold ? power * 0.64 : power, distance, corner.overhead ? 3.75 : 2.35);
           continue;
         }
         if (this.mood === "molten" && corner.fracture && distance < 6) {
@@ -1067,10 +1136,20 @@ export class LocalLightGrid {
         viewer,
         air.lights,
         air.fine,
-        gatePosition,
+        gate && !gate.userData.open ? gate.position : null,
         camera,
       );
-    life?.update(viewer, time, reduced, frozen, torch, camera, runtime.root.position.y, this);
+    life?.update(
+      viewer,
+      time,
+      reduced,
+      frozen,
+      torch,
+      camera,
+      runtime.root.position.y,
+      this,
+      runtime.chests,
+    );
     this.map.needsUpdate = true;
   }
 }

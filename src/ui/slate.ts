@@ -1,3 +1,4 @@
+import type { PlanFrame } from "./PlanFrame";
 import { activePlan } from "./Patina";
 import { FLOOR } from "../dungeon/generateDungeon";
 import type { DungeonData } from "../dungeon/types";
@@ -12,27 +13,45 @@ export function cutWalls(
   oy: number,
   s: number,
 ) {
+  const l = ox + x * s;
+  const t = oy + y * s;
+  const r = l + s;
+  const b = t + s;
   if (s >= 6) {
-    // A survey point keeps a newly seen stretch legible even in a room with no walls in sight.
-    c.fillRect(Math.round(ox + (x + 0.5) * s), Math.round(oy + (y + 0.5) * s), 1, 1);
+    const dot = Math.min(2, Math.max(1, Math.round(s * 0.065)));
+    c.fillRect(Math.round(l + (s - dot) / 2), Math.round(t + (s - dot) / 2), dot, dot);
   }
   const grid = d.grid;
-  const cut = (a: number, b: number, u: number, v: number) => {
-    const sway = Math.min(1.1, Math.max(0, s - 2) * 0.14);
-    const nick = (i: number, j: number) => (((i * 71 + j * 53 + i * j * 7) & 15) / 15 - 0.5) * sway;
-    c.moveTo(ox + a * s + nick(a, b), oy + b * s + nick(b, a));
-    c.lineTo(ox + u * s + nick(u, v), oy + v * s + nick(v, u));
-  };
-  if (grid[y - 1]?.[x] !== FLOOR) cut(x, y, x + 1, y);
-  if (grid[y + 1]?.[x] !== FLOOR) cut(x, y + 1, x + 1, y + 1);
-  if (grid[y]?.[x - 1] !== FLOOR) cut(x, y, x, y + 1);
-  if (grid[y]?.[x + 1] !== FLOOR) cut(x + 1, y, x + 1, y + 1);
+  if (grid[y - 1]?.[x] !== FLOOR) {
+    c.moveTo(l, t);
+    c.lineTo(r, t);
+  }
+  if (grid[y + 1]?.[x] !== FLOOR) {
+    c.moveTo(l, b);
+    c.lineTo(r, b);
+  }
+  if (grid[y]?.[x - 1] !== FLOOR) {
+    c.moveTo(l, t);
+    c.lineTo(l, b);
+  }
+  if (grid[y]?.[x + 1] !== FLOOR) {
+    c.moveTo(r, t);
+    c.lineTo(r, b);
+  }
 }
-export function beginCuts(c: CanvasRenderingContext2D, s: number, colors = activePlan) {
+export function wallWidth(s: number) {
+  return Math.min(3.5, Math.max(1, s * 0.18));
+}
+
+export function beginCuts(
+  c: CanvasRenderingContext2D,
+  s: number,
+  colors: Pick<typeof activePlan, "ink" | "survey"> = activePlan,
+) {
   c.strokeStyle = colors.ink;
   c.fillStyle = colors.survey;
   c.lineCap = "square";
-  c.lineWidth = Math.min(2.6, Math.max(1, s * 0.24));
+  c.lineWidth = wallWidth(s);
   c.beginPath();
 }
 
@@ -44,8 +63,8 @@ export function doorway(
   size: number,
   color: string,
 ) {
-  const span = Math.max(5, Math.round(size));
-  const u = Math.max(1, Math.round(span * 0.22));
+  const span = Math.min(18, Math.max(3, Math.round(size * 0.74)));
+  const u = Math.max(1, Math.round(span * 0.18));
   const l = Math.round(x - span / 2);
   const t = Math.round(y - span / 2);
   c.fillStyle = activePlan.field;
@@ -65,7 +84,7 @@ export function drawFloor(
   ox: number,
   oy: number,
   size: number,
-  colors = activePlan,
+  colors: Pick<typeof activePlan, "ink" | "survey"> = activePlan,
 ) {
   beginCuts(c, size, colors);
   for (let y = 0; y < dungeon.height; y++) {
@@ -78,7 +97,7 @@ export function drawFloor(
 
 /** At seven pixels per cell the gate and keys fit two pixels per glyph dot. */
 export function objectiveSize(cellSize: number) {
-  return Math.min(22, cellSize * 2.5);
+  return Math.min(33, cellSize * 2.4);
 }
 
 // Compact silhouettes of the inventory's four keys and portcullis.
@@ -178,13 +197,17 @@ export function sign(
   y: number,
   size: number,
   color: string,
+  plan?: PlanFrame,
 ) {
   const rows = glyphs[kind],
     u = Math.max(1, Math.round(size / rows.length));
   const l = Math.round(x - (rows[0]!.length * u) / 2),
     t = Math.round(y - (rows.length * u) / 2);
   c.fillStyle = activePlan.field;
-  c.fillRect(l - 1, t - 1, rows[0]!.length * u + 2, rows.length * u + 2);
+  const w = rows[0]!.length * u;
+  const h = rows.length * u;
+  plan?.mark(l, t, l + w, t + h);
+  c.fillRect(l - 1, t - 1, w + 2, h + 2);
   c.fillStyle = color;
   c.beginPath();
   for (let i = 0; i < rows.length; i++)

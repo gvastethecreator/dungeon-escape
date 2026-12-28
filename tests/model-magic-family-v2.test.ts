@@ -3,7 +3,7 @@ import * as THREE from "three";
 
 import { createRoomProp } from "../src/world/RoomPropFactory";
 import {
-  createLuminousWardStone,
+  createSunMedallion,
   createResolveFlask,
   createTimeFreezeRelic,
 } from "../src/world/ItemFactory";
@@ -48,43 +48,6 @@ function materialCount(root: THREE.Object3D): number {
     }
   }
   return materials.size;
-}
-
-function maxVertexDistanceToSurface(detail: THREE.Mesh, surface: THREE.Mesh): number {
-  detail.updateWorldMatrix(true, false);
-  surface.updateWorldMatrix(true, false);
-  const surfacePosition = surface.geometry.getAttribute("position");
-  const surfaceIndex = surface.geometry.index;
-  const triangles: THREE.Triangle[] = [];
-  const vertex = (index: number): THREE.Vector3 =>
-    new THREE.Vector3()
-      .fromBufferAttribute(surfacePosition, index)
-      .applyMatrix4(surface.matrixWorld);
-  const indexCount = surfaceIndex?.count ?? surfacePosition.count;
-  for (let offset = 0; offset < indexCount; offset += 3) {
-    triangles.push(
-      new THREE.Triangle(
-        vertex(surfaceIndex?.getX(offset) ?? offset),
-        vertex(surfaceIndex?.getX(offset + 1) ?? offset + 1),
-        vertex(surfaceIndex?.getX(offset + 2) ?? offset + 2),
-      ),
-    );
-  }
-
-  const detailPosition = detail.geometry.getAttribute("position");
-  const point = new THREE.Vector3();
-  const closest = new THREE.Vector3();
-  let maximum = 0;
-  for (let index = 0; index < detailPosition.count; index += 1) {
-    point.fromBufferAttribute(detailPosition, index).applyMatrix4(detail.matrixWorld);
-    let minimum = Number.POSITIVE_INFINITY;
-    for (const triangle of triangles) {
-      triangle.closestPointToPoint(point, closest);
-      minimum = Math.min(minimum, point.distanceTo(closest));
-    }
-    maximum = Math.max(maximum, minimum);
-  }
-  return maximum;
 }
 
 function expectFiniteUv(part: THREE.Mesh): void {
@@ -312,91 +275,18 @@ describe("image-sculpted magic family v2", () => {
     expect(relic.userData.sculptRuntime.destructionGroups.frame).toBeDefined();
   });
 
-  test("ward uses an asymmetric faceted mineral core, anchored veins, and eight plinth runes", () => {
-    const materials = createDungeonMaterials({ compact: true });
-    const ward = createLuminousWardStone(materials);
-    const crystal = ward.getObjectByName("Luminous ward faceted crystal") as THREE.Mesh;
-    const material = crystal.material as THREE.MeshPhysicalMaterial;
-    const stopper = ward.getObjectByName("Luminous ward faceted stopper") as THREE.Mesh;
-    const collar = ward.getObjectByName("Luminous ward bolted neck collar") as THREE.Mesh;
-    const veins = ward.getObjectByName(
-      "Luminous ward three irregular gold facet inlays",
-    ) as THREE.Mesh;
-    const crystalSize = boundsSize(crystal);
-    const position = crystal.geometry.getAttribute("position");
-    const middleRingRadii = new Set<number>();
-    for (let index = 0; index < position.count; index += 1) {
-      if (Math.abs(position.getY(index) - 0.2) > 1e-4) continue;
-      middleRingRadii.add(
-        Number(Math.hypot(position.getX(index), position.getZ(index)).toFixed(3)),
-      );
-    }
-
-    expect(ward.userData.reference).toContain("model-references-v2/magic/luminous-ward");
-    expect(crystal.geometry.type).toBe("BufferGeometry");
-    expect(crystal.geometry.userData.wardCore).toMatchObject({
-      ringCount: 7,
-      segmentCount: 8,
-      profile: "asymmetric mineral loft",
-    });
-    expect(middleRingRadii.size).toBeGreaterThanOrEqual(6);
-    expect(crystalSize.x / crystalSize.y).toBeGreaterThan(1.05);
-    expect(material.color.r).toBeGreaterThan(0.55);
-    expect(material.color.r).toBeGreaterThan(material.color.g);
-    expect(material.color.g).toBeGreaterThan(material.color.b);
-    expect(material).toBeInstanceOf(THREE.MeshPhysicalMaterial);
-    expect(material.roughness).toBeGreaterThanOrEqual(0.44);
-    expect(material.roughness).toBeLessThanOrEqual(0.6);
-    expect(material.metalness).toBe(0);
-    expect(material.envMapIntensity).toBeGreaterThanOrEqual(0.7);
-    expect(material.transmission).toBe(0);
-    expect(material.thickness).toBe(0);
-    expect(material.emissiveIntensity).toBeGreaterThanOrEqual(0.4);
-    expect(material.userData.materialRole).toBe("luminous-ward-gold");
-    expect(material.map?.name).toContain("luminous-ward-gold");
-    expect(material.normalMap).toBeNull();
-    expect(material.roughnessMap).toBeNull();
-    expectUsefulUv(crystal);
-    expect(
-      ward.getObjectByName("Luminous ward three irregular gold facet inlays")?.userData,
-    ).toMatchObject({
-      instanceCount: 3,
-      layout: "asymmetric",
-      frontAnchorAngle: 0.04,
-      frontBranchCount: 2,
-    });
-    expect(veins.userData.surfaceAttachment).toEqual({
-      target: "Luminous ward faceted crystal",
-      centerOffset: 0.002,
-      tubeRadius: 0.014,
-      embeddedDepth: 0.012,
-    });
-    expect(maxVertexDistanceToSurface(veins, crystal)).toBeLessThanOrEqual(0.04);
-    expect(collar.userData).toMatchObject({
-      boltCount: 6,
-      attachment: { coreOverlap: 0.04, stopperOverlap: 0.01, wrapsNeck: true },
-    });
-    const coreBounds = new THREE.Box3().setFromObject(crystal);
-    const collarBounds = new THREE.Box3().setFromObject(collar);
-    const stopperBounds = new THREE.Box3().setFromObject(stopper);
-    expect(stopper.geometry.userData.wardStopper).toMatchObject({
-      ringCount: 3,
-      segmentCount: 7,
-      profile: "short asymmetric mineral cap",
-      closedProfile: true,
-    });
-    expect(coreBounds.max.y - collarBounds.min.y).toBeGreaterThanOrEqual(0.035);
-    expect(collarBounds.max.y - stopperBounds.min.y).toBeGreaterThanOrEqual(0.005);
-    expect(stopperBounds.getSize(new THREE.Vector3()).y).toBeLessThanOrEqual(0.19);
-    expect(ward.getObjectByName("Luminous ward six guard posts")).toBeDefined();
-    expect(ward.getObjectByName("Luminous ward eight rune plaques")?.userData.instanceCount).toBe(
-      8,
+  test("sun medallion presents its rays and stays inside the relic render budget", () => {
+    const pickup = createSunMedallion();
+    const disk = pickup.getObjectByName("Sun medallion") as THREE.Mesh;
+    const size = boundsSize(disk);
+    expect(size.y).toBeGreaterThan(1.4);
+    expect(size.x).toBeGreaterThan(0.9);
+    expect(size.z).toBeLessThan(0.3);
+    expect(disk.geometry.getAttribute("color").count).toBe(
+      disk.geometry.getAttribute("position").count,
     );
-    expect(ward.getObjectByName("Luminous ward eight rune strokes")?.userData.instanceCount).toBe(
-      8,
-    );
-    expect(materialCount(ward)).toBeLessThanOrEqual(6);
-    expect(triangleCount(ward)).toBeLessThanOrEqual(2_800);
+    expect(materialCount(pickup)).toBeLessThanOrEqual(2);
+    expect(triangleCount(pickup)).toBeLessThanOrEqual(2_800);
   });
 
   test("four key silhouettes keep distinct geometry and bounded render cost", () => {

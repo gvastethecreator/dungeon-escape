@@ -49,9 +49,11 @@ describe("persistent leaderboard UI", () => {
     const endScreen = await Bun.file(new URL("../src/ui/RunEndScreen.ts", import.meta.url)).text();
     const copy = await Bun.file(new URL("../src/ui/copy.ts", import.meta.url)).text();
     expect(endScreen).toContain("prepareLeaderboardSubmission(");
-    expect(endScreen).toContain("const { entry } = await submitLeaderboardEntry({");
-    expect(endScreen).toContain("queueMicrotask(() => void submitPreparedLeaderboardEntry())");
-    expect(endScreen).toContain("void ports.refreshLeaderboard();");
+    const score = await Bun.file(new URL("../src/ui/EscapeScore.ts", import.meta.url)).text();
+    expect(endScreen).toContain("showMapScore");
+    expect(score).toContain("await saveEscape(submission)");
+    expect(score).toContain("if (profile.current.name) send()");
+    expect(source).toContain("void refreshLeaderboard()");
     expect(endScreen).toContain('runSource: "campaign"');
     expect(endScreen).toContain("isLeaderboardEligible(run.source)");
     expect(source).toContain('setRunSource("custom"');
@@ -84,13 +86,10 @@ describe("persistent leaderboard UI", () => {
     const renderer = await Bun.file(
       new URL("../src/leaderboard/render.ts", import.meta.url),
     ).text();
-    expect(renderer).toContain("leaderboard-body");
-    expect(renderer).toContain("leaderboard-meta");
+    expect(renderer).toContain("leaderboard-name");
+    expect(renderer).toContain("leaderboard-rank");
     expect(renderer).toContain("leaderboard-seed");
-    expect(renderer).toContain("leaderboard-portrait");
-    expect(renderer).toContain("leaderboard-frame");
-    expect(renderer).toContain("frameForRank(");
-    expect(renderer).toContain("portraitForIndex(");
+    expect(renderer).not.toContain("portrait");
     expect(renderer).toContain("formatTime(entry.durationMs / 1000)");
     expect(source).toContain('startPlayWithSeed(entry.seed, { runSource: "campaign" })');
     expect(source).toContain("startNewGameWithBiome(biomeId)");
@@ -117,27 +116,16 @@ describe("persistent leaderboard UI", () => {
     expect(css).toMatch(/\[hidden\]\s*\{\s*display: none !important/);
   });
 
-  test("first-time profile setup still shows and loads the empty leaderboard", async () => {
+  test("first-time home still shows and loads the empty leaderboard", async () => {
     const source = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
     const shell = await Bun.file(new URL("../src/shell.ts", import.meta.url)).text();
     expect(shell).toMatch(
-      /function showProfile[\s\S]*welcomeLeaderboard\.hidden = false[\s\S]*classList\.add\("is-ranked"\)/,
+      /function showHome[\s\S]*welcomeLeaderboard\.hidden = false[\s\S]*classList\.add\("is-ranked"\)/,
     );
     expect(shell).toMatch(/hydrateWelcome\(\);[^{}]*void refreshLeaderboard\(\);/);
     expect(source).toMatch(
       /setWelcomeOpen[\s\S]*showWelcomeHome\(\);[\s\S]*void refreshLeaderboard\(\);/,
     );
-  });
-
-  test("victory form previews the portrait in an interactive wood frame", async () => {
-    const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
-    const source = await Bun.file(new URL("../src/ui/RunEndScreen.ts", import.meta.url)).text();
-    expect(host).toContain('id="leaderboard-portrait-preview-face"');
-    expect(host).toContain('id="leaderboard-portrait-preview"');
-    expect(host).toContain('role="button"');
-    expect(host).toContain('title="Click to change portrait"');
-    expect(host).toContain("/assets/ui/portraits/frames/frame-wood.webp");
-    expect(source).toContain("cycleLeaderboardPortrait()");
   });
 
   test("responsive styles stack the ranking and name form", async () => {
@@ -147,16 +135,13 @@ describe("persistent leaderboard UI", () => {
       ".welcome-content:has(.welcome-biome-picker:not([hidden])) .welcome-leaderboard",
     );
     expect(css).toContain(".leaderboard-list");
-    expect(css).toContain(".leaderboard-body");
-    expect(css).toContain(".leaderboard-meta");
-    expect(css).toContain(".leaderboard-seed");
-    expect(css).toContain(".leaderboard-face");
-    expect(css).toContain(".leaderboard-frame");
-    expect(css).toContain(".leaderboard-portrait");
-    expect(css).toContain(".leaderboard-entry.is-gold");
+    const hall = await Bun.file(new URL("../src/styles/hall.css", import.meta.url)).text();
+    expect(hall).toContain(".leaderboard-rank");
+    expect(hall).toContain(".leaderboard-name");
+    expect(hall).toContain(".leaderboard-seed");
+    expect(hall).not.toContain(".leaderboard-face");
     expect(css).toContain("min-height: 0");
     expect(css).toContain(".end-leaderboard-form");
-    expect(css).toContain(".end-leaderboard-preview");
     expect(css).toContain(".end-leaderboard-form__row");
     expect(css).toMatch(/@media \(max-width: 720px\)[\s\S]*\.welcome-content[\s\S]*zoom: max/);
     expect(css).toMatch(/@media \(max-width: 560px\)[\s\S]*\.end-leaderboard-form__row/);

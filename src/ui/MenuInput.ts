@@ -1,12 +1,20 @@
 import type { InputFrame } from "../input";
 import { input } from "./Controls";
+import { closeNamePad, navigateNamePad } from "./NamePad";
 
 export function navigateMenu(root: HTMLElement, menu: InputFrame["menu"]): void {
   const horizontal = Number(menu.right.pressed) - Number(menu.left.pressed);
   const vertical = Number(menu.down.pressed) - Number(menu.up.pressed);
   if (!horizontal && !vertical && !menu.accept.pressed) return;
-  const targets = menuTargets(root);
   const active = document.activeElement;
+  if (
+    input.usingPad &&
+    active instanceof HTMLInputElement &&
+    (active.id === "leaderboard-name" || active.id === "welcome-profile-name") &&
+    navigateNamePad(active, menu)
+  )
+    return;
+  const targets = menuTargets(root);
   const index = targets.findIndex((node) => node === active);
   const current = targets[index];
   if (menu.accept.pressed) {
@@ -33,15 +41,29 @@ export function navigateMenu(root: HTMLElement, menu: InputFrame["menu"]): void 
     current.dispatchEvent(new Event("change", { bubbles: true }));
     return;
   }
-  if (horizontal && current?.id === "welcome-profile-avatar") {
-    current.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: horizontal < 0 }));
-    return;
-  }
   if (horizontal && current?.hasAttribute("data-settings-page")) {
     const pages = targets.filter((node) => node.hasAttribute("data-settings-page"));
     const next = pages[(pages.indexOf(current) + horizontal + pages.length) % pages.length];
     next.focus();
     next.click();
+    return;
+  }
+  // Follow the visible columns, including a centred, incomplete last row.
+  if (vertical && current?.matches(".biome-picker-option")) {
+    const { offsetTop, offsetLeft } = current;
+    let nearest: HTMLElement | undefined;
+    let best = Infinity;
+    for (const target of targets) {
+      if (!target.matches(".biome-picker-option")) continue;
+      const dy = vertical * (target.offsetTop - offsetTop);
+      if (dy <= 0) continue;
+      const distance = dy * root.clientWidth + Math.abs(target.offsetLeft - offsetLeft);
+      if (distance < best) {
+        nearest = target;
+        best = distance;
+      }
+    }
+    (nearest ?? root.querySelector<HTMLElement>("#biome-picker-back"))?.focus();
     return;
   }
   const direction = vertical || horizontal;
@@ -84,8 +106,9 @@ export function startMenuInput(root: HTMLElement, back: () => void): () => void 
   function poll() {
     request = requestAnimationFrame(poll);
     const { menu } = input.update(0);
-    if (menu.back.pressed) back();
-    else navigateMenu(root, menu);
+    if (menu.back.pressed) {
+      if (!closeNamePad()) back();
+    } else navigateMenu(root, menu);
   }
   return () => {
     cancelAnimationFrame(request);

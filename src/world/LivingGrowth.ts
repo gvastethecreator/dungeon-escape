@@ -6,6 +6,10 @@ import { salvagePart } from "./AbandonedPlaces";
 import type { SceneGeometry } from "./SceneGeometry";
 import type { ScenePlace } from "./ScenePlaces";
 import { trailingIvy } from "./TrailingIvy";
+import { RootVault } from "./RootVault";
+import { pendantFungus } from "./PendantFungus";
+import { livingPassages } from "./LivingPassages";
+import type { RoomLife } from "./RoomLife";
 
 const { sin, cos } = Math;
 
@@ -76,8 +80,65 @@ function gateVotives(
 }
 
 export class LivingGrowth {
+  private readonly openings: RoomLife["corners"] = [];
+
+  mount(life: RoomLife) {
+    life.corners.push(...this.openings);
+    if (this.mood === "fungal") life.fungalCaps = this.caps;
+  }
+
+  private skylight(position: THREE.Vector3, yaw: number, power: number) {
+    const { x, z } = position;
+    this.openings.push({
+      site: { x, z, yaw },
+      position,
+      passage: power,
+      overhead: true,
+      fracture: false,
+      gain: 0,
+    });
+  }
+
+  crossings(dungeon: DungeonData, tile: number, height: number) {
+    livingPassages(dungeon, tile, (x, z, yaw, phase) => {
+      const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, height, z);
+      const side = phase % 2 ? -1 : 1;
+      if (this.mood === "fungal") {
+        // Smaller, staggered families along one side. Leave a clear view
+        // under the gills and across the opposite wall.
+        const drop = 1.41 + 0.24 * sin(phase);
+        this.cap(frame, side * 0.63, 0, drop, 0.59, -side * 0.19);
+        this.cap(frame, side * 0.28, 0.64, drop * 0.63, 0.34, side * 0.16);
+        this.cap(frame, side * 0.72, -0.71, drop * 0.74, 0.27, side * 0.21);
+        this.lights.push({
+          position: new THREE.Vector3(side * 0.55, -drop - 0.27, 0).applyMatrix4(frame),
+          power: 9,
+          tint: 0xbde781,
+        });
+        return;
+      }
+      this.roots.branch(frame, [
+        [-2.5, 0.22, 0.66, 0.27],
+        [-1.24, -0.69, 0.35, 0.24],
+        [-0.52, -0.56, 0.22, 0.16],
+        [0.28, -0.73, -0.22, 0.115],
+        [1.27, 0.14, -0.41, 0.078],
+      ]);
+      this.roots.endCell(x, z);
+      for (let i = 0; i < 6; i++) {
+        const u = -1.42 + i * 0.17;
+        const leaf = new THREE.Matrix4().makeTranslation(u, -0.63, 0.31).premultiply(frame);
+        this.ivy(leaf, 0.74 + 0.49 * sin(phase + i * 2.26), 0.41 * cos(i + phase));
+      }
+      this.skylight(new THREE.Vector3(-0.24, -1.66, side * 0.66).applyMatrix4(frame), yaw, 8);
+    });
+  }
+
+  readonly roots = new RootVault();
   readonly lights: { position: THREE.Vector3; tint: number; power: number }[] = [];
   private readonly poses: THREE.Matrix4[] = [];
+  private readonly caps: THREE.Matrix4[] = [];
+  private pendant?: THREE.InstancedMesh;
 
   private shelves(frame: THREE.Matrix4, size: number, count: number) {
     const pose = new THREE.Object3D();
@@ -148,12 +209,236 @@ export class LivingGrowth {
 
   constructor(private readonly mood: "verdant" | "fungal") {}
 
+  private cap(
+    frame: THREE.Matrix4,
+    x: number,
+    z: number,
+    drop: number,
+    radius: number,
+    tilt: number,
+  ) {
+    const pose = new THREE.Object3D();
+    pose.rotation.set(0.1 * sin(x * 5), z * 2, tilt);
+    pose.scale.set(radius, drop, radius * 0.87);
+    pose.position.set(x, -drop, z);
+    pose.updateMatrix();
+    this.caps.push(pose.matrix.premultiply(frame));
+  }
+
+  // The entrance opens towards the exit. The crossing roots hang entirely
+  // above the lane and disappear back into the roof on both sides.
+  entrance(dungeon: DungeonData, tile: number, height: number) {
+    const { spawn, exit } = dungeon;
+    const yaw = Math.atan2(spawn.x - exit.x, spawn.y - exit.y);
+    const origin = gridToWorld(dungeon, spawn, tile);
+    const frame = new THREE.Matrix4()
+      .makeRotationY(yaw)
+      .setPosition(origin.x - 6.8 * sin(yaw), height, origin.z - 6.8 * cos(yaw));
+    if (this.mood === "fungal") {
+      // One broad fruit and two younger clusters on either side of the opening.
+      this.cap(frame, -0.86, 0.26, 1.51, 1.16, 0.16);
+      this.cap(frame, -2.16, 0.63, 1.09, 0.69, -0.13);
+      this.cap(frame, -1.97, 1.31, 1.68, 0.38, -0.16);
+      this.cap(frame, 0.42, -0.28, 0.88, 0.56, 0.04);
+      this.cap(frame, 1.76, -0.23, 1.34, 0.83, -0.13);
+      this.cap(frame, 1.18, 0.52, 1.8, 0.34, 0.19);
+      this.cap(frame, 2.54, 0.54, 1.59, 0.43, -0.15);
+      this.lights.push({
+        position: new THREE.Vector3(-0.86, -1.76, 0.26).applyMatrix4(frame),
+        tint: 0xd5ed72,
+        power: 11,
+      });
+      return;
+    }
+    for (const side of [-1, 1]) {
+      const arch = frame
+        .clone()
+        .multiply(new THREE.Matrix4().makeRotationY(side < 0 ? Math.PI : 0));
+      this.roots.branch(arch, [
+        [-3.6, 0.24, 0.61, 0.57],
+        [-2.61, -0.81, 0.36, 0.43],
+        [-1.98, -1.11, 0.42, 0.34],
+        [-0.67, -0.48, 0.11, 0.25],
+        [0.17, -0.54, 0.15, 0.18],
+        [1.23, 0.21, 0.91, 0.11],
+      ]);
+      this.roots.branch(arch, [
+        [-2.6, -0.81, 0.36, 0.25],
+        [-1.96, -0.96, 0.87, 0.21],
+        [-1.18, -0.71, 1.14, 0.14],
+        [-0.61, 0.12, 2.05, 0.076],
+      ]);
+      this.roots.branch(arch, [
+        [-2.4, -0.93, 0.4, 0.17],
+        [-2.83, -1.19, -0.2, 0.16],
+        [-3.53, -0.89, -1.07, 0.14],
+        [-4.05, 0.2, -2.02, 0.08],
+      ]);
+      for (let i = 0; i < 10; i++) {
+        const x = -2.55 + i * 0.18;
+        const y = -1.02 + Math.max(0, x + 2) * 0.49;
+        const shoot = new THREE.Matrix4()
+          .makeTranslation(x, y, 0.43 - 0.25 * Math.max(0, x + 2))
+          .premultiply(arch);
+        this.ivy(
+          shoot,
+          0.51 + 0.39 * sin(i * 2.71 + side) + 0.2 * Math.abs(x / 2.5),
+          0.45 * cos(i * 2.13),
+        );
+      }
+    }
+    this.roots.endCell(frame.elements[12], frame.elements[14]);
+    this.skylight(new THREE.Vector3(-0.38, -1.32, 0.66).applyMatrix4(frame), yaw, 12);
+  }
+
   private ivy(frame: THREE.Matrix4, length: number, lean: number, pitch = 0) {
     const pose = new THREE.Object3D();
     pose.scale.set(Math.min(1, length), length, Math.min(1, length));
     pose.rotation.set(pitch, 0, lean);
     pose.updateMatrix();
     this.poses.push(pose.matrix.premultiply(frame));
+  }
+
+  backdrop(
+    frame: THREE.Matrix4,
+    kind: ScenePlace["kind"],
+    attached: boolean,
+    height: number,
+    variant: number,
+  ) {
+    if (kind === "barricade") return;
+    // The anchor has already moved away from the entrance wall, and
+    // towards the wall at the other seats. Keep the relief within the
+    // shoulder of the masonry, even when the bench sits on a corner.
+    const wall = new THREE.Matrix4()
+      .makeTranslation(0, 0, kind === "arrival" ? -1.54 : -0.98)
+      .premultiply(frame);
+    const shrine = kind === "altar" || kind === "arrival" || kind === "vigil";
+    const tangle = kind === "nest" || kind === "remains";
+    const side = variant % 2 ? -1 : 1;
+    if (this.mood === "fungal") {
+      const roof = new THREE.Matrix4().makeTranslation(0, height, 0.91).premultiply(wall);
+      if (!attached || tangle) {
+        this.cap(roof, side * 0.31, 0, 1.84, 0.85, 0.18);
+        this.cap(roof, -side * 0.54, 0.22, 1.31, 0.45, -0.21);
+        this.cap(roof, -side * 0.39, 0.62, 1.69, 0.23, 0.12);
+      }
+      if (attached) {
+        // The fans below head height stay shallow against the masonry.
+        // The broad crown projects over the furniture above the player.
+        const fans = (x: number, y: number, size: number, count: number, depth: number) => {
+          const bed = new THREE.Matrix4()
+            .makeScale(1, 1, depth)
+            .setPosition(x * side, y, 0)
+            .premultiply(wall);
+          this.shelves(bed, size, count);
+        };
+        if (kind === "vigil") {
+          // The fan spreads behind the watchman's shoulders. Keep the
+          // space above his head open, unlike the hood of an altar.
+          fans(-0.37, 1.24, 0.47, 4, 0.64);
+          fans(0.44, 1.11, 0.4, 3, 0.7);
+          fans(-0.61, 0.45, 0.28, 4, 0.9);
+        } else if (shrine) {
+          fans(0, 2.5, 0.86, 3, 1.21);
+          fans(-0.56, 1.49, 0.39, 4, 0.77);
+          fans(0.6, 0.77, 0.31, 5, 0.83);
+        } else if (tangle) {
+          fans(-0.32, 0.66, 0.51, 4, 0.62);
+          fans(0.43, 1.24, 0.43, 4, 0.65);
+        } else {
+          fans(-0.32, 2.55, 0.74, 2, 1.32);
+          fans(0.48, 1.87, 0.44, 4, 0.66);
+          fans(0.67, 1.48, 0.18, 3, 1);
+        }
+      }
+      this.lights.push({
+        position: new THREE.Vector3(
+          side * (shrine ? -0.48 : 0.26),
+          shrine ? 1.89 : 1.71,
+          0.78,
+        ).applyMatrix4(wall),
+        power: shrine ? 5.4 : 7.4,
+        tint: kind === "vigil" ? 0x9be6ba : tangle ? 0xa2d580 : 0xe0df83,
+      });
+      return;
+    }
+    if (attached && kind === "vigil") {
+      // A single leaning trunk and a torn curtain of ivy behind the watch.
+      this.roots.branch(wall, [
+        [side * 0.47, -0.18, -0.12, 0.32],
+        [side * 0.69, 0.68, -0.07, 0.25],
+        [side * 0.55, 1.36, -0.01, 0.2],
+        [side * 0.17, 1.94, 0.03, 0.17],
+        [-side * 0.46, 2.48, 0.16, 0.14],
+        [-side * 0.74, height + 0.09, 0.68, 0.24],
+      ]);
+      this.roots.branch(wall, [
+        [side * 0.41, 1.58, 0.035, 0.153],
+        [side * 0.49, 2.28, 0.128, 0.11],
+        [side * 0.26, 2.91, 0.24, 0.094],
+        [side * 0.82, height + 0.14, 0.41, 0.054],
+      ]);
+      for (let i = 0; i < 7; i++) {
+        const twig = new THREE.Matrix4()
+          .makeTranslation(side * (0.17 - i * 0.105), 1.94 + i * 0.09, 0.09 + i * 0.019)
+          .premultiply(wall);
+        this.ivy(twig, 0.36 + 0.144 * i, -side * (0.24 + 0.17 * sin(i * 2.3)));
+      }
+      this.roots.endCell(frame.elements[12], frame.elements[14]);
+      this.skylight(new THREE.Vector3(-side * 0.36, 2.16, 1.25).applyMatrix4(wall), 0.58, 6.4);
+      return;
+    }
+    const top = tangle ? 1.78 : shrine ? 2.81 : 2.36;
+    if (attached) {
+      const trunk = (s: number) => {
+        this.roots.branch(wall, [
+          [s * 0.48, -0.12, -0.042, 0.23],
+          [s * 0.77, 0.51, -0.019, 0.184],
+          [s * 0.61, top * 0.57, 0.023, 0.166],
+          [s * 0.74, top * 0.79, 0.018, 0.145],
+          [s * 0.31, top - 0.06, 0.016, 0.138],
+          [s * -0.16, top + 0.19, -0.18, 0.112],
+        ]);
+        this.roots.branch(wall, [
+          [s * 0.77, 0.51, -0.018, 0.112],
+          [s * 0.48, 0.77, 0.074, 0.068],
+          [s * 0.61, top * 0.57, 0.15, 0.043],
+          [s * 0.83, top * 0.78, -0.12, 0.04],
+        ]);
+        for (let j = 0; j < (tangle ? 6 : 3); j++) {
+          this.ivy(
+            new THREE.Matrix4()
+              .makeTranslation(s * (0.71 - j * 0.048), top * 0.78 - j * 0.08, 0.07)
+              .premultiply(wall),
+            0.59 + 0.42 * cos(variant + j * 4),
+            s * (j % 2 ? 0.41 : -0.21),
+          );
+        }
+      };
+      trunk(side);
+      if (shrine || tangle) trunk(-side);
+    }
+    // A freestanding seat has no masonry behind it. Only grow from above.
+    this.roots.branch(wall, [
+      [-side * 1.33, height + 0.14, 0.71, 0.28],
+      [-side * 0.48, height - 0.86, 0.29, 0.225],
+      [side * 0.1, attached ? top + 0.08 : height - 1.23, attached ? 0.02 : 0.38, 0.18],
+      [side * 0.83, height - 0.96, 0.3, 0.138],
+      [side * 1.57, height + 0.18, 1.03, 0.083],
+    ]);
+    this.roots.endCell(frame.elements[12], frame.elements[14]);
+    for (let i = 0; i < 4; i++) {
+      const limb = new THREE.Matrix4()
+        .makeTranslation(-side * 0.5, height - 0.86, 0.29)
+        .premultiply(wall);
+      this.ivy(limb, 0.74 + 0.39 * sin(variant + i * 4), -0.66 + i * 0.4);
+    }
+    this.skylight(
+      new THREE.Vector3(side * 0.32, 2.22, 1.13).applyMatrix4(wall),
+      0.3 * variant,
+      shrine ? 5.6 : 8.4,
+    );
   }
 
   // The centre of every fan sits in the soil. A low reflection strikes
@@ -193,9 +478,36 @@ export class LivingGrowth {
     );
   }
 
-  plinth({ x, z }: THREE.Vector3) {
+  plinth({ x, z }: THREE.Vector3, height: number) {
     const frame = new THREE.Matrix4();
     if (this.mood === "verdant") {
+      // Three bowed limbs curl around the key beam. Leave the inlay, beam
+      // and the whole player-height circle around the key unobstructed.
+      for (let i = 0; i < 3; i++) {
+        frame.makeRotationY((i * 2 * Math.PI) / 3 + sin(x + z)).setPosition(x, height, z);
+        this.roots.branch(frame, [
+          [-0.36, 0.23, -3.43, 0.38],
+          [-0.72, -0.79, -2.14, 0.28],
+          [0.08, -1.18, -1.52, 0.22],
+          [1.29, -1.04, -0.87, 0.18],
+          [1.54, -0.71, 0.28, 0.12],
+          [2.42, 0.15, 1.25, 0.09],
+        ]);
+        this.roots.branch(frame, [
+          [-0.67, -0.77, -2.12, 0.16],
+          [-1.29, -1.18, -1.11, 0.13],
+          [-1.1, -0.89, -0.15, 0.08],
+          [-0.71, 0.09, 0.55, 0.04],
+        ]);
+        for (let j = 0; j < 6; j++) {
+          const foot = new THREE.Matrix4()
+            .makeTranslation(0.08 + 0.21 * j, -1.17 + 0.017 * j, -1.52 + 0.104 * j)
+            .premultiply(frame);
+          this.ivy(foot, 0.46 + 0.39 * sin(i * 4 + j * 2.24), 0.38 * sin(j * 3.47 + i));
+        }
+      }
+      this.roots.endCell(x, z);
+      this.skylight(new THREE.Vector3(x, height - 1.79, z), 0.52, 10);
       for (const side of [-1, 1]) {
         frame
           .makeRotationY(side < 0 ? Math.PI : 0)
@@ -207,6 +519,21 @@ export class LivingGrowth {
       }
       return;
     }
+    // Inward-facing fruit surrounds the central shaft. Uneven heights
+    // separate the far caps from the near ones when circling the pedestal.
+    for (let i = 0; i < 5; i++) {
+      const angle = (i * Math.PI * 2) / 5 + sin(x - z);
+      frame.makeRotationY(angle).setPosition(x, height, z);
+      const drop = 1.16 + 0.33 * sin(i * 3.81);
+      this.cap(frame, 1.56, 0, drop, 0.73 + 0.14 * cos(i * 2.35), 0.19);
+      this.cap(frame, 1.43, 0.78, drop * 0.76, 0.32, -0.18);
+      if (i % 2 === 0) this.cap(frame, 2.04, 0.61, drop + 0.13, 0.26, 0.06);
+    }
+    this.lights.push({
+      position: new THREE.Vector3(x, height - 2.02, z),
+      power: 8.7,
+      tint: 0xe1ed90,
+    });
     // Keep every shelf below the seal and rooted in a carved side panel.
     for (const side of [-1, 1]) {
       frame
@@ -303,10 +630,13 @@ export class LivingGrowth {
   // The floor refreshes its nearby sets every three metres. Keep the full
   // floor sphere for frustum tests, and send only nearby transforms.
   around(x: number, z: number) {
-    const mesh = this.mesh;
-    if (!mesh) return;
+    if (this.mesh) this.nearby(this.mesh, this.poses, x, z);
+    if (this.pendant) this.nearby(this.pendant, this.caps, x, z);
+  }
+
+  private nearby(mesh: THREE.InstancedMesh, poses: THREE.Matrix4[], x: number, z: number) {
     mesh.count = 0;
-    for (const pose of this.poses) {
+    for (const pose of poses) {
       const e = pose.elements;
       if ((e[12] - x) ** 2 + (e[14] - z) ** 2 < 17 ** 2) mesh.setMatrixAt(mesh.count++, pose);
     }
@@ -317,7 +647,7 @@ export class LivingGrowth {
     }
   }
 
-  build() {
+  build(add: (mesh: THREE.Mesh) => void) {
     const vine = this.mood === "verdant";
     const mesh = new THREE.InstancedMesh(
       vine ? trailingIvy() : bracket(),
@@ -331,10 +661,18 @@ export class LivingGrowth {
       this.poses.length,
     );
     mesh.name = vine ? "Trailing ivy" : "Luminous bracket fungi";
-    for (const [i, pose] of this.poses.entries()) mesh.setMatrixAt(i, pose);
-    mesh.computeBoundingSphere();
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    function register(batch: THREE.InstancedMesh, poses: THREE.Matrix4[]) {
+      for (const [i, pose] of poses.entries()) batch.setMatrixAt(i, pose);
+      batch.computeBoundingSphere();
+      batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      add(batch);
+    }
     this.mesh = mesh;
-    return mesh;
+    register(mesh, this.poses);
+    if (this.caps.length) {
+      this.pendant = new THREE.InstancedMesh(pendantFungus(), mesh.material, this.caps.length);
+      this.pendant.name = "Hanging fruiting bodies";
+      register(this.pendant, this.caps);
+    }
   }
 }

@@ -1,10 +1,13 @@
 import { dressFloor } from "./FloorScenes";
+import { mineralCrown } from "./ObsidianVeins";
+import { forgePlate } from "./IronPost";
+import { pressedPanel } from "./IronPanels";
 import { addPassageLights } from "./PassageLights";
 import { coldOpenings } from "./ColdOpenings";
 import { hangingIce } from "./FrostDetail";
 import { reclaimed } from "./RoomGroups";
 import { grimPillar, stainOssuaries } from "./GrimPillar";
-import { ballast, officeModel } from "./OfficeFittings";
+import { ballast, officeModel, slippedLight } from "./OfficeFittings";
 import { salvageMaterial } from "./AbandonedPlaces";
 import { litterMaterial } from "./FloorLitter";
 import { ancientItemModel, isAncientItem } from "./AncientItems";
@@ -69,6 +72,7 @@ import { hasGridLineOfSight } from "./LightOcclusion";
 import type { ScenePlace } from "./ScenePlaces";
 import { RoomLife } from "./RoomLife";
 import { FireTraces } from "./FireTraces";
+import { ceramicFlues } from "./FireJoinery";
 import type { LocalLightGrid } from "./LocalLightGrid";
 import { AssetLibrary, spriteRelief } from "./AssetLibrary";
 import {
@@ -124,7 +128,7 @@ import {
   createAnnihilationPulseRelic,
   createCullBrandRelic,
   createDungeonMapPickup,
-  createLuminousWardStone,
+  createSunMedallion,
   createClarityPhial,
   createMobilityDraught,
   createCurseVessel,
@@ -899,11 +903,47 @@ export class StaticDungeonScene {
           fires: floorBuild.runtime.fires,
           materials: this.materials,
           height: this.wallHeight,
+          cloth:
+            mood.id === "ancient"
+              ? this.litProp(this.materials.cloth, false, "fittings")
+              : undefined,
           furnishing: this.litProp(
             mood.id === "backrooms" ? this.materials.wood : carvedOak,
             false,
             "fittings",
           ),
+          joinery:
+            mood.id === "ash" || mood.id === "molten"
+              ? this.litProp(
+                  mood.id === "ash" ? this.materials.wood : this.materials.iron,
+                  false,
+                  "fittings",
+                )
+              : undefined,
+          vault:
+            floorBuild.runtime.life && (mood.id === "frost" || mood.id === "sunken")
+              ? {
+                  life: floorBuild.runtime.life,
+                  material: this.litProp(
+                    mood.id === "frost" ? this.materials.ice : this.materials.wood,
+                    false,
+                    "fittings",
+                  ),
+                }
+              : undefined,
+          bays:
+            (mood.id === "iron" || mood.id === "obsidian") && floorBuild.runtime.life
+              ? {
+                  life: floorBuild.runtime.life,
+                  material: this.litProp(
+                    mood.id === "iron"
+                      ? forgePlate(this.materials.iron, this.surfaceMaterials.corridor.wall)
+                      : this.materials.stone,
+                    false,
+                    "fittings",
+                  ),
+                }
+              : undefined,
           salvage: this.litProp(salvageMaterial),
           litter,
           rim: (x, z, yaw) => floorBuild.runtime.life?.rim(x, z, yaw),
@@ -921,7 +961,15 @@ export class StaticDungeonScene {
         });
       }
       const life = floorBuild.runtime.life;
-      if (life && (mood.id === "obsidian" || mood.id === "iron"))
+      if (life && (mood.id === "verdant" || mood.id === "fungal"))
+        floorBuild.runtime.fixedSceneEffects.floorScenes?.growth?.mount(life);
+      if (
+        life &&
+        (mood.id === "obsidian" ||
+          mood.id === "iron" ||
+          mood.id === "sunken" ||
+          mood.id === "frost")
+      )
         addPassageLights(mood.id, life, dungeon, this.tileSize, floorBuild.occupancy);
       if ((mood.id === "molten" || mood.id === "ash") && life)
         life.fire = new FireTraces(
@@ -932,6 +980,7 @@ export class StaticDungeonScene {
           floorBuild.occupancy,
           life.sites,
           this.wallHeight,
+          floorBuild.runtime.fixedSceneEffects.floorScenes?.heat,
         );
       this.commitStaticContactShadows();
       yield;
@@ -1476,7 +1525,10 @@ export class StaticDungeonScene {
       if (surface === "fittings") {
         finish.vertexColors = true;
         finish.emissiveMap = finish.map;
-        finish.emissive.setRGB(0.063, 0.054, 0.042);
+        if (source === this.materials.ice) {
+          finish.emissive.setRGB(0.012, 0.025, 0.035);
+          finish.roughness = 0.31;
+        } else finish.emissive.setRGB(0.063, 0.054, 0.042);
         finish.emissiveIntensity = 1;
       }
       lit.userData.sharedDungeonMaterial = true;
@@ -1792,7 +1844,12 @@ export class StaticDungeonScene {
             : memorial
               ? grimPillar(broken)
               : service
-                ? serviceColumn(this.materials, this.activeMood.id === "backrooms", this.wallHeight)
+                ? serviceColumn(
+                    this.materials,
+                    this.activeMood.id === "backrooms",
+                    this.wallHeight,
+                    this.surfaceMaterials.corridor.wall,
+                  )
                 : furniture
                   ? ancientFurniture(kind)
                   : (reclaimed(fluted ? "obsidian-pillar" : kind, grimCoffin) ??
@@ -1802,6 +1859,7 @@ export class StaticDungeonScene {
                       this.textureSink,
                     ));
           if (!template) throw new Error(`Missing map prop ${kind}`);
+          if (fluted) template.add(mineralCrown(this.materials.stone));
           try {
             const batches = createStaticPropTemplateBatches(template, {
               resourceCatalog: this.resourceCatalog,
@@ -2326,7 +2384,8 @@ export class StaticDungeonScene {
     const material = new THREE.MeshBasicMaterial({
       name: "Static prop contact shadow material",
       map: this.getStaticContactShadowTexture(),
-      color: deposit[this.activeMood.id],
+      // The lit paving now carries the pigment. Keep this unlit grain in shadow.
+      color: new THREE.Color(deposit[this.activeMood.id]).multiplyScalar(0.19),
       transparent: true,
       opacity: this.activeMood.id === "backrooms" ? 0.26 : 0.61,
       depthWrite: false,
@@ -2524,6 +2583,13 @@ export class StaticDungeonScene {
       const rail = new THREE.Mesh(ballast(index), this.materials.iron);
       rail.position.y = -0.072;
       root.add(frame, panel, rail);
+      if (
+        dungeon.options.circuit === "campaign" &&
+        !aboveGate &&
+        cell.x === dungeon.spawn.x &&
+        cell.y === dungeon.spawn.y
+      )
+        slippedLight(root, frame, dungeon.exit.x - cell.x, dungeon.exit.y - cell.y);
 
       this.add(root);
       this.registerFireEffect({
@@ -3448,19 +3514,12 @@ export class StaticDungeonScene {
       // The artist already letterboxed each silhouette in a square atlas cell.
       // A second aspect correction squeezed ladders and stretched pipework.
       const size = Math.max(definition.worldSize.width, definition.worldSize.height);
-      // The four ceramic flues sit side by side in the centre of their
-      // square atlas cell. Round the faces without changing their footprint.
-      const flues = definition.id === "ceramic-flue-cluster";
-      const geometry = new THREE.PlaneGeometry(size, size, flues ? 48 : 1);
-      if (flues) {
-        const p = geometry.getAttribute("position");
-        const span = definition.worldSize.width / 4;
-        for (let i = 0; i < p.count; i++) {
-          const x = Math.abs(p.getX(i));
-          if (x < 2 * span) p.setZ(i, Math.sin((Math.PI * (x % span)) / span) * span * 0.44);
-        }
-        geometry.computeVertexNormals();
-      }
+      const geometry =
+        definition.id === "ceramic-flue-cluster"
+          ? ceramicFlues(size)
+          : this.activeMood.id === "iron"
+            ? pressedPanel(definition.id, size)
+            : new THREE.PlaneGeometry(size, size);
       geometry.translate(
         (0.5 - definition.anchor.x) * definition.worldSize.width,
         (definition.anchor.y - 0.5) * definition.worldSize.height,
@@ -3619,6 +3678,12 @@ export class StaticDungeonScene {
     if (cached) return cached;
     const material = createBiomeWallDecalMaterial(texture, this.activeMood, alphaTest);
     material.name = `${this.activeMood.label} v2 biome wall props`;
+    if (this.activeMood.id === "iron") {
+      material.emissive.setHex(0xb86636);
+      material.emissiveIntensity = 0.075;
+      material.roughness = 0.74;
+      material.metalness = 0.27;
+    }
     if (this.lightGrid) lightRoomProp(material, this.lightGrid, false);
     this.biomeWallDecalMaterials.set(key, material);
     return material;
@@ -4290,7 +4355,7 @@ export class StaticDungeonScene {
       if (ancient) template = ancientItemModel(rewardKind);
       else if (rewardKind === "time-freeze") template = createTimeFreezeRelic(this.materials);
       else if (rewardKind === "luminous-ward") {
-        template = createLuminousWardStone(this.materials, this.textureSink);
+        template = createSunMedallion();
       } else if (rewardKind === "annihilation-pulse") {
         template = createAnnihilationPulseRelic(this.materials);
       } else if (rewardKind === "cull-brand") template = createCullBrandRelic(this.materials);
@@ -4319,9 +4384,7 @@ export class StaticDungeonScene {
       const clone = (material: THREE.Material): THREE.Material => {
         // Tagged materials own runtime textures through a non-enumerable
         // lifecycle seam. Three.js material.clone() does not copy that tag,
-        // so cloning here would orphan those textures from the disposer. The
-        // luminous-ward material is created per template and is already
-        // detached from the shared palette; retain it as the explicit owner.
+        // so cloning here would orphan those textures from the disposer. Retain the explicit owner.
         if (hasTaggedOwnedMaterialTextures(material)) return material;
         const owned =
           material instanceof THREE.MeshStandardMaterial && material.type === "MeshStandardMaterial"
@@ -4380,7 +4443,7 @@ export class StaticDungeonScene {
     if (rewardKind === "time-freeze") return 0.32 / 1.576;
     if (rewardKind === "phoenix-egg") return 0.32 / 0.88;
     if (rewardKind === "cull-brand") return 0.32 / 0.92;
-    if (rewardKind === "luminous-ward") return 0.32 / 1.38;
+    if (rewardKind === "luminous-ward") return 0.36 / 1.48;
     if (rewardKind === "mobility") return 0.32 / 0.91;
     if (rewardKind === "resolve") return 0.32 / 0.994;
     return 0.32 / 1.071;
@@ -4406,11 +4469,11 @@ export class StaticDungeonScene {
         baseIntensity: TIME_FREEZE_PICKUP_LIGHT_INTENSITY,
       };
     } else if (rewardKind === "luminous-ward") {
-      const light = pickupLight("Luminous ward pickup light");
+      const light = pickupLight("Sun pickup light");
       if (!light) return;
       reward.luminousWardSignal = {
         light,
-        glow: item.getObjectByName("Luminous ward pickup halo") as THREE.Mesh,
+        glow: item.getObjectByName("Sun glint") as THREE.Mesh,
         baseIntensity: LUMINOUS_WARD_PICKUP_LIGHT_INTENSITY,
         baseGlowOpacity: LUMINOUS_WARD_PICKUP_GLOW_OPACITY,
       };

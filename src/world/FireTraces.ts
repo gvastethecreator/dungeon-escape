@@ -54,11 +54,22 @@ export function moltenSeam(
 // The visible aperture and its contribution to the local light grid share a seat.
 export class FireTraces {
   readonly sources: {
-    kind: "grate" | "cinders" | "vault" | "fissure" | "flue";
+    kind:
+      | "grate"
+      | "cinders"
+      | "vault"
+      | "fissure"
+      | "flue"
+      | "kiln"
+      | "coal"
+      | "pot"
+      | "duct"
+      | "hearth";
     x: number;
     y: number;
     z: number;
     yaw: number;
+    socket?: { x: number; y: number; z: number };
     power: number;
     radius: number;
     tint: number;
@@ -73,6 +84,7 @@ export class FireTraces {
     occupancy: FloorOccupancyGrid,
     sites: readonly ScenePlace[],
     ceiling: number,
+    fixtures?: FireTraces["sources"],
   ) {
     const molten = mood === "molten";
     for (const cell of cells) {
@@ -111,6 +123,7 @@ export class FireTraces {
         break;
       }
     }
+    if (fixtures) this.sources.push(...fixtures);
     if (!molten) {
       for (const { x, z, yaw, kind } of sites) {
         if (kind !== "workshop" && kind !== "store" && kind !== "archive" && kind !== "workbench")
@@ -242,7 +255,85 @@ export class FireTraces {
       // Reduced motion builds a single batch for the entire floor.
       const gain = reduced ? 0.84 : p.gain;
       if (!gain) continue;
-      if (p.kind === "flue") {
+      if (p.kind === "hearth") {
+        motes.add("vent", p.x, p.y, p.z, 0.61, 0.52, p.yaw, Math.PI / 2, 0xffc451, gain);
+      } else if (p.kind === "duct") {
+        motes.add("vent", p.x, p.y, p.z, 0.23, 0.14, p.yaw, 0, 0xffbb45, gain);
+        const age = (time + Math.abs(p.x + p.z)) % 3.9;
+        if (!reduced && age < 0.74) {
+          const y = p.y - 4.9 * age * age;
+          const fade = gain * MathUtils.smoothstep(y, 0.15, 1);
+          motes.add("ember", p.x, y, p.z, 0.036, 0.055 + age * 0.13, p.yaw, 1.57, 0xffb336, fade);
+        }
+      } else if (p.kind === "pot") {
+        const rim = p.socket!.y - 0.08;
+        motes.add("lichen", p.x, rim - 0.04, p.z, 0.68, 0.68, p.yaw, 0, 0xffba40, gain);
+        for (let i = 0; i < 6; i++) {
+          const a = (i * Math.PI) / 3;
+          const lift = (time * 0.82 + i * 0.34 + Math.abs(p.x)) % 1;
+          if (!reduced && i < 3 && lift < 0.87) {
+            const size = 0.038 * (1 - lift);
+            motes.add(
+              "ember",
+              p.x + 0.51 * Math.sin(a + lift),
+              rim + lift * 0.79,
+              p.z + 0.51 * Math.cos(a + lift),
+              size,
+              size * 2.4,
+              a + time,
+              1.38,
+              0xffb93a,
+              gain,
+            );
+          }
+          motes.add(
+            "seam",
+            p.x + 0.68 * Math.sin(a),
+            rim - 0.035,
+            p.z + 0.68 * Math.cos(a),
+            0.38,
+            0.116,
+            a,
+            Math.PI / 2,
+            0xff9f2f,
+            gain,
+          );
+        }
+      } else if (p.kind === "coal") {
+        const tip = p.socket!;
+        motes.add("seam", tip.x, tip.y, tip.z, 0.43, 0.16, p.yaw, Math.PI / 2, 0xff6b22, gain);
+        motes.add("lichen", tip.x, tip.y, tip.z, 0.26, 0.15, p.yaw, Math.PI / 2, 0xff8125, gain);
+        if (reduced) continue;
+        // Scales of char tumble off the exposed break. The edge cools first,
+        // then the whole flake disappears into the ash before touching down.
+        for (let i = 0; i < 4; i++) {
+          const age = (time * 0.46 + Math.abs(p.x * 0.31 + p.z * 0.19) + i * 0.14) % 1.95;
+          if (age >= 1) continue;
+          const a = p.x + i * 2.45;
+          const x = tip.x + 0.14 * Math.cos(a) + age * 0.28 * Math.sin(9 * age + a);
+          const z = tip.z + 0.13 * Math.sin(a) + age * 0.19 * Math.cos(13 * age + a);
+          const y = tip.y - (tip.y - 0.07) * Math.pow(age, 1.37);
+          const fade = gain * (1 - MathUtils.smoothstep(age, 0.74, 1));
+          const roll = age * 8 + a;
+          const size = 0.041 + 0.013 * Math.sin(a);
+          motes.add("ash", x, y, z, size, 0.6 * size, roll, roll * 1.31, 0xdfc1a3, fade);
+          if (i !== 1 && age < 0.76)
+            motes.add(
+              "ember",
+              x,
+              y,
+              z,
+              size * 0.75,
+              size,
+              roll,
+              1.5,
+              0xff7b22,
+              fade * (1 - age / 0.76),
+            );
+        }
+      } else if (p.kind === "kiln") {
+        motes.add("vent", p.x, p.y, p.z, 0.28, 0.36, p.yaw, Math.PI / 2, 0xffbd64, gain);
+      } else if (p.kind === "flue") {
         motes.add("vent", p.x, p.y, p.z, 0.51, 0.29, p.yaw, Math.PI / 2, 0xff8d37, gain);
       } else if (p.kind === "fissure") {
         motes.add(

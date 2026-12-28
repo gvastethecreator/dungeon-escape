@@ -10,7 +10,7 @@ describe("welcome and map flow", () => {
     expect(host).toContain("Custom run");
     expect(host).toContain('id="welcome-biome-picker"');
     expect(host).toContain('id="biome-picker-grid"');
-    expect(host).toContain("Choose biome");
+    expect(host).toContain("Choose a map");
     expect(host).toContain('id="boot-screen"');
     expect(host).toContain('class="is-booting"');
     expect(host).toContain('class="welcome-art"');
@@ -21,14 +21,14 @@ describe("welcome and map flow", () => {
     expect(host).not.toContain('id="pointer-lock"');
   });
 
-  test("first-run profile starts a new game flow instead of stopping at save", async () => {
+  test("the name editor is optional and never starts a descent", async () => {
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
-    const source = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
+    const shell = await Bun.file(new URL("../src/shell.ts", import.meta.url)).text();
     expect(host).toContain('id="welcome-profile-submit"');
-    expect(host).toContain("START NEW GAME");
-    expect(host).not.toContain("SAVE PLAYER");
-    expect(source).toContain('required ? "START NEW GAME" : "SAVE CHANGES"');
-    expect(source).toMatch(/welcomeProfileForm[\s\S]*startingNewGame[\s\S]*showBiomePicker\(\)/);
+    expect(host).toContain("SAVE NAME");
+    expect(host).not.toContain("START NEW GAME");
+    expect(shell).toMatch(/function hydrateWelcome[\s\S]*?showHome\(\);/);
+    expect(shell).not.toContain("profile-submit");
   });
 
   test("boot screen covers the shell until main dismisses it", async () => {
@@ -44,7 +44,7 @@ describe("welcome and map flow", () => {
     expect(main).toContain("setBootProgress");
   });
 
-  test("normal first-run boot reaches the profile before building or warming a play world", async () => {
+  test("normal first-run boot reaches the menu before building or warming a play world", async () => {
     const main = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
     const qaBranchAt = main.lastIndexOf("if (visualQaState)");
     const normalBranchAt = main.indexOf("} else {", qaBranchAt);

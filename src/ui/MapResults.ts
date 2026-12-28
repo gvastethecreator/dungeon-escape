@@ -5,6 +5,9 @@ import { biomeCampaignFloorCount } from "../systems/BiomeCampaign";
 import type { BiomeId } from "../systems/BiomeIdentity";
 import { biomeScreenArtSrc } from "../systems/BiomeScreenArt";
 import { getDungeonMood } from "../systems/DungeonMood";
+import { elements } from "./AppElements";
+import { input } from "./Controls";
+import { openNamePad } from "./NamePad";
 import "../styles/map-results.css";
 
 interface MapResult {
@@ -22,10 +25,16 @@ mapResults.setAttribute("aria-labelledby", "survived");
 mapResults.addEventListener("cancel", (event) => event.preventDefault());
 // A repeating key bypasses the input mapper. Block native button activation too.
 mapResults.addEventListener("keydown", (event) => {
-  if (event.repeat) event.preventDefault();
+  if (event.repeat && (event.key === "Enter" || event.target instanceof HTMLButtonElement)) {
+    event.preventDefault();
+  }
 });
 
-export function showMapResults(result: MapResult, next: () => void) {
+export function showMapResults(
+  result: MapResult,
+  showScore: (seconds: number, distance: number, next: HTMLButtonElement) => () => boolean,
+  next: () => void,
+) {
   const { current, floor, mood, activeFloor, resume, quest } = result;
   const es = navigator.language.startsWith("es");
   const map = (id: BiomeId, index: number) => {
@@ -35,7 +44,8 @@ export function showMapResults(result: MapResult, next: () => void) {
       : name;
   };
   const progress = resume.mapProgress!;
-  const time = formatRunClock(resume.runSeconds - progress.startSeconds);
+  const seconds = resume.runSeconds - progress.startSeconds;
+  const time = formatRunClock(seconds);
   const distance = Math.round(resume.player.distanceTravelled - progress.startDistance);
   mapResults.lang = es ? "es" : "en";
   mapResults.style.setProperty("--art", `url("${biomeScreenArtSrc(current, "ending")}")`);
@@ -50,17 +60,21 @@ export function showMapResults(result: MapResult, next: () => void) {
         <div><dt>${es ? "Distancia" : "Distance"}</dt><dd>${distance} m</dd></div>
       </dl>
       <p id="destination">${map(mood, activeFloor)}</p>
-      <button type="button" aria-describedby="destination" autofocus>
+      <button type="button" aria-describedby="destination">
         ${es ? "Siguiente mapa" : "Next map"}
       </button>
     </div>`;
   const button = mapResults.querySelector("button")!;
+  mapResults.querySelector("#destination")!.before(elements.endLeaderboardForm);
+  document.body.append(mapResults);
+  const finish = showScore(seconds, distance, button);
   button.onclick = () => {
-    if (!mapResults.open) return;
-    button.disabled = true;
+    if (!mapResults.open || !finish()) return;
     mapResults.close();
     next();
   };
-  document.body.append(mapResults);
   mapResults.showModal();
+  if (input.usingPad && document.activeElement instanceof HTMLInputElement) {
+    openNamePad(document.activeElement);
+  }
 }

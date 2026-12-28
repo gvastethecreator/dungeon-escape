@@ -20,11 +20,13 @@ import { TIME_FREEZE_DURATION_SECONDS } from "../game/TimeFreeze";
 export const COPY = {
   objective: {
     label: "OBJECTIVE",
-    /** Run intro banner (fades after a few seconds). */
-    intro: "Find the four keys",
-    findKeys: (found: number, total: number) => `Find the four keys (${found}/${total})`,
-    openGate: "All keys bound. Reach the open gate",
-    nextGate: "All keys bound. Walk through the gate",
+    findKeys: (found: number, total: number) => {
+      const left = total - found;
+      if (!found) return total === 1 ? "Find the key" : `Find the ${total} keys`;
+      return left === 1 ? "1 key left" : `${left} keys left`;
+    },
+    openGate: "Escape through the open gate",
+    nextGate: "Walk through the open gate",
     escape: "Escape through the iron gate",
   },
   threat: {
@@ -101,7 +103,7 @@ export const COPY = {
     gateOpen: "The gate is open. Walk through.",
     keyFound: (name: string, found: number, total: number) => `${name} bound · ${found}/${total}`,
     timeFreeze: `Time frozen for ${TIME_FREEZE_DURATION_SECONDS} seconds.`,
-    luminousWard: `Ward active for ${LUMINOUS_WARD_DURATION_SECONDS} seconds.`,
+    luminousWard: `Sunlight strikes one nearby enemy every 2.5 seconds for ${LUMINOUS_WARD_DURATION_SECONDS} seconds.`,
     annihilationPulse: `Annihilation pulse active for ${ANNIHILATION_PULSE_DURATION_SECONDS} seconds.`,
     cullBrand: `Next enemy contact kills for ${CULL_BRAND_DURATION_SECONDS} seconds.`,
     shotgun: "Shotgun equipped.",
@@ -123,7 +125,7 @@ export const COPY = {
     generation: (profile: string, mood: string) =>
       `Profile ${profile} · mood ${mood}. Collect four keys. Avoid the presence.`,
     /** Player-facing line after a map loads (no tech profile / renderer timing). */
-    generationPlayer: (mood: string) => `${mood}. Find the four keys. Avoid the presence.`,
+    generationPlayer: (mood: string) => `${mood}. Find the 4 keys. Avoid the presence.`,
     pushOk: "Map params sent to the server (best effort).",
     pushOffline: "Server offline · local only.",
     serverOnline: (active: string, count: number) =>
@@ -156,13 +158,10 @@ export const COPY = {
   leaderboard: {
     title: "Hall of Escapes",
     loading: "Reading local records…",
-    empty: "No completed escapes yet. Be the first face on the wall.",
+    empty: "No escapes recorded yet.",
     unavailable: "Local records are unavailable.",
-    nameLabel: "Name for the hall",
-    namePlaceholder: "Wanderer",
     submit: "Save score",
     saving: "Saving…",
-    saved: "Score saved.",
     comparisonLoadingTitle: "CHECKING THE HALL",
     comparisonLoading: "Comparing this run with the leaderboard.",
     comparisonEmptyTitle: "FIRST ESCAPE",

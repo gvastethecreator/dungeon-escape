@@ -5,7 +5,7 @@ import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
 import { createImageSculptedAmbient } from "./AtmospherePropsKit";
 import { createDungeonProp } from "./DungeonPropKit";
 import { officeDuct } from "./OfficeFittings";
-import { ironBands, ironCladding } from "./IronPost";
+import { forgePlate, ironBands, ironCladding, ironPostFinish } from "./IronPost";
 import { iceChips } from "./FrostDetail";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import {
@@ -250,14 +250,14 @@ function chestLockCollarGeometry(): THREE.BufferGeometry {
 
 /**
  * Iron-bound treasure chest: one mesh for each material and moving section.
- * Light leaks from the seam and the lock while it is closed. The lip and the
- * collar stand in front of that light when the lid is up, so an open chest is dark.
+ * Light leaks from the seam and lock only while the lid is seated.
  */
 export function createChest(materials: DungeonMaterials): ChestKit {
   const root = new THREE.Group();
   root.name = "Image-sculpted iron-bound treasure chest v3";
   const seamLight = objectMaterialVariant(materials.brass, "chest-lock", (material) => {
     material.name = "Shared chest seam light";
+    material.userData.chestSeam = true;
     material.emissive.setHex(0xffa23a);
     material.emissiveMap = null;
     material.emissiveIntensity = 1.5;
@@ -415,7 +415,7 @@ export function createChest(materials: DungeonMaterials): ChestKit {
   const lock = addCarpentryMesh(
     lid,
     mergePlaced([
-      // One face, turned a little down: with the lid up it shows from no side.
+      // Turn the seam down towards the lip.
       {
         geometry: new THREE.PlaneGeometry(1.1, 0.04),
         position: [0, 0.058, front + 0.02],
@@ -1467,10 +1467,15 @@ function graveMarker(materials: DungeonMaterials, textureSink?: TextureCloneSink
 
 // Service columns in the industrial hall and the office use their own
 // cladding, with a recessed channel and collars at the slab joints.
-export function serviceColumn(materials: DungeonMaterials, office: boolean, height: number) {
+export function serviceColumn(
+  materials: DungeonMaterials,
+  office: boolean,
+  height: number,
+  wall: THREE.MeshStandardMaterial,
+) {
   const root = new THREE.Group();
-  const shell = office ? materials.ceramic : materials.paintedSteel;
-  const trim = office ? materials.wood : materials.iron;
+  const shell = office ? materials.ceramic : ironPostFinish(forgePlate(materials.iron, wall));
+  const trim = office ? materials.wood : materials.paintedSteel;
   const pieces: PlacedGeometry[] = [];
   if (!office) ironBands(pieces, height);
   else
@@ -1484,13 +1489,15 @@ export function serviceColumn(materials: DungeonMaterials, office: boolean, heig
           position: [0, end === 0 ? offset : height - offset, 0],
         });
       }
-  for (const side of [-1, 1]) {
-    pieces.push({
-      geometry: bevelBoxGeometry([0.075, height - 0.5, 0.12], 0.012),
-      position: [side * 0.32, height / 2, 0.26],
-    });
+  if (office) {
+    for (const side of [-1, 1]) {
+      pieces.push({
+        geometry: bevelBoxGeometry([0.075, height - 0.5, 0.12], 0.012),
+        position: [side * 0.32, height / 2, 0.26],
+      });
+    }
+    officeDuct(pieces, height);
   }
-  if (office) officeDuct(pieces, height);
   root.add(mesh(mergePlaced(pieces), trim, "Post fittings"));
   const core = mesh(
     office ? bevelBoxGeometry([0.64, height, 0.63], 0.035) : ironCladding(height),

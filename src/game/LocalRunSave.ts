@@ -29,6 +29,8 @@ export interface LocalRunResumeState {
     defeated: number;
     /** A reload from the results screen must not award this biome again. */
     biomeCleared?: boolean;
+    /** Re-crossing a restored gate must not insert a second score. */
+    hallRunId?: string;
   };
   /** Quest stopwatch when the save was written. */
   runSeconds: number;
@@ -328,7 +330,12 @@ function isLocalRunResumeState(value: unknown): value is LocalRunResumeState {
   if (distanceTravelled < 0 || distanceTravelled > MAX_RESUME_DISTANCE_M) return false;
   if (value.mapProgress !== undefined) {
     if (!isRecord(value.mapProgress)) return false;
-    const { startSeconds, startDistance, defeated, biomeCleared } = value.mapProgress;
+    const { startSeconds, startDistance, defeated, biomeCleared, hallRunId } = value.mapProgress;
+    if (
+      hallRunId !== undefined &&
+      (typeof hallRunId !== "string" || !/^[\w-]{8,80}$/.test(hallRunId))
+    )
+      return false;
     if (biomeCleared !== undefined && typeof biomeCleared !== "boolean") return false;
     if (!isFiniteNumber(startSeconds) || startSeconds < 0 || startSeconds > value.runSeconds)
       return false;

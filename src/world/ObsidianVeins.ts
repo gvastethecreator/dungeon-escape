@@ -1,0 +1,171 @@
+import * as THREE from "three";
+import { SceneGeometry } from "./SceneGeometry";
+import { mergePlaced, projectBoxUvs } from "./ObjectGeometryKit";
+import type { WallBays } from "./WallBays";
+
+// Broken basalt has broad cleavage faces, a narrow glancing edge and
+// an oblique cap. Keep the narrower internal splinters luminous.
+function blade(radius: number, length: number) {
+  const heel = [],
+    shoulder = [],
+    positions: number[] = [];
+  const tip = [radius * 0.36, length, radius * 0.18];
+  const facets = 7;
+  for (let i = 0; i < facets; i++) {
+    const angle = (2 * Math.PI * i) / facets;
+    const x = Math.cos(angle) * radius,
+      z = Math.sin(angle) * radius;
+    heel.push([x, 0, z]);
+    shoulder.push([x * 0.79, length - (1.14 + Math.sin(angle + 0.7) * 0.51) * radius, z * 0.77]);
+  }
+  for (let i = 0; i < facets; i++) {
+    const next = (i + 1) % facets;
+    const a = heel[i]!,
+      b = heel[next]!,
+      c = shoulder[i]!,
+      d = shoulder[next]!;
+    positions.push(...a, ...c, ...d, ...a, ...d, ...b, ...c, ...tip, ...d, ...a, ...b, 0, 0, 0);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  g.computeVertexNormals();
+  return projectBoxUvs(g, "y");
+}
+
+const basalt = blade(0.285, 1.36),
+  talus = blade(0.21, 0.63),
+  lance = blade(0.137, 1.09),
+  sliver = blade(0.064, 0.71);
+const black = 0x625672,
+  ash = 0xa199b8,
+  iris = 0x9d57f2;
+
+// A seam runs through the rock instead of sitting on top of the wall.
+// Most of the fan is opaque even looking straight into the light.
+const spine = blade(0.342, 2.39);
+export function geode(b: WallBays, flip: number, tall: boolean) {
+  if (tall) {
+    b.part(spine, black, -0.47 * flip, 0.82, -0.018, -0.042 * flip, 0.035, 1.4);
+    b.part(tooth, ash, 0.414 * flip, 0.82, -0.055, 0.118 * flip, 0.045, 0.54);
+    b.part(tooth, 0x6e3ca3, -0.264 * flip, 1.39, -0.035, -0.189 * flip, 0.049, 1.2, true);
+    b.part(lance, iris, -0.39 * flip, 1.76, 0.203, -0.22 * flip, 0.069, 1.3, true);
+    b.part(lance, 0xd298ff, 0.126 * flip, 1.29, 0.183, -0.29 * flip, 0.082, 1.84, true);
+  }
+  for (let i = -2; i <= 2; i++) {
+    b.part(basalt, i % 2 ? black : ash, i * 0.317, -0.14, 0.043, -i * 0.106, 0.061, i);
+    b.part(talus, black, i * 0.329, -0.062, 0.246, -i * 0.13, 0.054, 2 * i);
+  }
+  b.part(basalt, black, -0.16, 1.1, 0, 0.34, 0.022, 0.38);
+  b.part(basalt, black, 0.17, 1.11, 0, -0.39, 0.056, 1.37);
+  b.part(lance, iris, 0.04, 1.04, 0.194, flip * 0.09, 0.039, 1, true);
+  b.part(lance, 0x7237b1, -0.08, 1.03, 0.12, 0.48, 0.123, 2.19, true);
+  b.part(lance, 0x7b42ce, 0.071, 1.06, 0.115, -0.52, 0.086, 0.83, true);
+  for (let i = -3; i <= 3; i++) {
+    const light = i % 3 !== 0;
+    b.part(sliver, light ? 0xf7baff : ash, i * 0.111, 0.89, 0.31, -i * 0.189, 0.19, i, light);
+  }
+}
+
+// The crossing follows the break in the rock. Leave a high saddle over
+// the middle of the path, with a longer tooth at one end of the fault.
+const tooth = blade(0.32, 1.88);
+export function fault(b: WallBays, h: number, width: number, phase: number) {
+  const steps = Math.ceil(width / 0.36);
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps,
+      x = width * (u - 0.5),
+      edge = Math.abs(2 * u - 1);
+    const lean = 0.18 * Math.sin(i * 3.83 + phase) + 0.28 * (2 * u - 1);
+    const tilt = Math.sin(i * 9 + phase) * 0.135;
+    const inset = 0.49 * (1 - edge) + 0.19 * Math.cos(i * 7.1 + phase);
+    b.part(basalt, i % 2 ? black : ash, x, h + 0.19 + inset, 0, Math.PI - lean, tilt, i);
+    if (i % 2 === 0) b.part(talus, black, x, h + 0.03, -0.268, Math.PI + lean, 0.18, phase + i);
+    if (i % 3 === 1 || edge < 0.17) {
+      b.part(
+        lance,
+        i % 2 ? 0xc877ff : 0x8653e3,
+        x,
+        h + 0.25 * inset,
+        0.21,
+        Math.PI + lean,
+        -0.11,
+        i,
+        true,
+      );
+      b.part(sliver, 0xf5bbff, x - 0.065, h + 0.01, 0.316, Math.PI - 0.23, -0.16, i, true);
+    }
+  }
+  const side = phase % 2 ? 1 : -1;
+  b.part(
+    tooth,
+    black,
+    side * (width / 2 - 0.123),
+    h + 0.17,
+    -0.115,
+    Math.PI - side * 0.33,
+    0.063,
+    phase,
+  );
+}
+
+// Bake the luminous core, dark side faces and narrow glints into the
+// individual triangles. Each blade has separate vertices at every cut.
+function facetLight(g: THREE.BufferGeometry) {
+  const n = g.getAttribute("normal");
+  const colors = g.getAttribute("color");
+  for (let i = 0; i < n.count; i++) {
+    const nx = n.getX(i),
+      nz = n.getZ(i),
+      ny = n.getY(i);
+    const edge = Math.pow(Math.abs(0.84 * nx + 0.54 * nz), 12);
+    const face = 0.12 + 0.78 * Math.abs(0.44 * nx - 0.9 * nz) ** 3;
+    const cap = Math.min(1, Math.abs(ny) * 1.6);
+    // The facets fan out from an inclusion at the root to cold white edges.
+    const cut = i % 12;
+    const base = cut === 0 || cut === 3 || cut === 5 || cut >= 9;
+    const tip = cut === 7;
+    const gain = (base ? 0.13 : tip ? 2.2 : 1.07) * (face + edge * 2.8 + cap * 0.65);
+    const white = (base ? 0 : tip ? 0.39 : 0.069) * (edge + cap);
+    colors.setXYZ(
+      i,
+      colors.getX(i) * gain + white * 0.83,
+      colors.getY(i) * gain + white * 0.69,
+      colors.getZ(i) * gain + white,
+    );
+  }
+}
+export class CrystalFaces extends SceneGeometry {
+  override build(material: THREE.Material, name: string) {
+    const batch = super.build(material, name);
+    if (batch) facetLight(batch.mesh.geometry);
+    return batch;
+  }
+}
+
+// Grow through the broken capital, within its footprint. Bake with the
+// carved shaft so its height, yaw, shadow and collision all agree.
+export function mineralCrown(stone: THREE.MeshStandardMaterial) {
+  const material = new THREE.MeshBasicMaterial({ vertexColors: true, map: stone.roughnessMap });
+  material.name = "Amethyst capital";
+  const g = mergePlaced([
+    {
+      geometry: blade(0.189, 1.18),
+      position: [-0.077, 2.42, -0.093],
+      rotation: [-0.053, 0.73, 0.094],
+    },
+    { geometry: blade(0.148, 0.86), position: [0.117, 2.46, -0.053], rotation: [0.14, 1.8, -0.31] },
+    { geometry: blade(0.105, 0.72), position: [-0.094, 2.47, 0.129], rotation: [0.33, 0.71, 0.19] },
+    { geometry: blade(0.096, 0.55), position: [0.116, 2.51, 0.153], rotation: [0.36, 2.1, -0.29] },
+    { geometry: blade(0.085, 0.42), position: [-0.23, 2.51, 0.049], rotation: [0.089, 1, 0.31] },
+  ]);
+  const colors = new THREE.BufferAttribute(
+    new Float32Array(g.getAttribute("position").count * 4),
+    4,
+  );
+  for (let i = 0; i < colors.count; i++) colors.setXYZW(i, 0.24, 0.073, 0.56, 1);
+  g.setAttribute("color", colors);
+  facetLight(g);
+  const mesh = new THREE.Mesh(g, material);
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
+}

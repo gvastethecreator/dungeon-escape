@@ -5,6 +5,7 @@ import { campaignMapIndex } from "../systems/BiomeCampaign";
 import { ITEM_RULES, eyeSeats, type ItemProgress } from "../game/ItemRules";
 import { attachEye } from "./AncientScenery";
 import { response } from "./PowerReactions";
+import { FloorWear } from "./FloorWear";
 import { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
 import type { EnemySimBody } from "./EnemySim";
@@ -92,10 +93,9 @@ import {
   HAND_TORCH_SLOW_MULTIPLIER,
   HAND_TORCH_SLOW_RADIUS,
 } from "../game/HandTorch";
-import { LUMINOUS_WARD_REPEL_RADIUS } from "../game/LuminousWard";
 import { EnemyPathField } from "./EnemyPathField";
 import { PowerMatter } from "./PowerMatter";
-import { LuminousWardVfx } from "./LuminousWardVfx";
+import { SunBlessing } from "./SunBlessing";
 import { MobilityBoostVfx } from "./MobilityBoostVfx";
 import {
   FRENZY_CURSE_ATTACK_RATE_MULTIPLIER,
@@ -120,7 +120,6 @@ import {
   isFrenzyCurseOn,
   isGloomCurseOn,
   isHandTorchOn,
-  isLuminousWardOn,
   isMirrorCurseOn,
   isMobilityBoostOn,
   isShotgunOn,
@@ -176,7 +175,7 @@ export interface WorldUpdate {
   } | null;
   /** Remaining gameplay seconds in the active time-freeze field. */
   timeFreezeRemaining: number;
-  /** Remaining gameplay seconds in the active luminous ward field. */
+  /** Remaining gameplay seconds in the sun blessing window (saved under the original relic key). */
   luminousWardRemaining: number;
   /** Remaining gameplay seconds in the active annihilation pulse field. */
   annihilationPulseRemaining: number;
@@ -296,6 +295,7 @@ export class DungeonWorld {
   private readonly group = new THREE.Group();
   private readonly assets: AssetLibrary;
   private readonly materials: ReturnType<typeof createDungeonMaterials>;
+  private readonly floorWear = new FloorWear();
   private readonly localLight = new LocalLightGrid();
   get airLight(): Pick<LocalLightGrid, "map" | "transform" | "sampleAir" | "volume"> {
     return this.localLight;
@@ -315,7 +315,7 @@ export class DungeonWorld {
   private timeFreezeVfx: TimeFreezeVfx | null = null;
   private enemyMotionTrailVfx: EnemyMotionTrailVfx | null = null;
   private matter: PowerMatter | null = null;
-  private luminousWardVfx: LuminousWardVfx | null = null;
+  private sunBlessing: SunBlessing | null = null;
   private mobilityBoostVfx: MobilityBoostVfx | null = null;
   private annihilationPulseVfx: AnnihilationPulseVfx | null = null;
   private shotgunBlastVfx: ShotgunBlastVfx | null = null;
@@ -470,21 +470,37 @@ export class DungeonWorld {
     if (this.localLight.volume) this.localLight.volume.threshold.w = 0;
     return { ...tunnel.enter(gate), closeBehind: (t: number) => closeGate(gate, t) };
   }
+  prepareDestination(id: DungeonMood["id"]) {
+    // Let the two albedos finish their CPU colour pass during scene assembly.
+    this.assets.getPassageMaps(id);
+  }
   setDestination(final: boolean, id: DungeonMood["id"]) {
     if (!this.gateRoot) return;
-    const surfaces = this.assets.getBiomeSurfaces(id);
+    const surfaces = this.assets.getPassageMaps(id);
     const tunnel: ReturnType<typeof import("./GateTunnel").createPassage> =
       this.gateRoot.userData.tunnel;
-    tunnel.configure(final, surfaces.wall.albedo, surfaces.floor.albedo, roomLight[id].shaft);
+    tunnel.configure(final, surfaces.wall, surfaces.floor, roomLight[id].shaft);
     if (this.gateBeam)
       tintVolumetricBeamColor(this.gateBeam.material as THREE.Material, tunnel.light, 1);
   }
   // Keep the gate in the lit room for the rear view of a map exit.
-  closePassage(t: number, reduced: boolean) {
+  closePassage(t: number, reduced: boolean, camera: THREE.PerspectiveCamera) {
     const gate = this.gateRoot!;
     closeGate(gate, t - 0.54);
-    gate.userData.tunnel.advance(this.elapsed + t, reduced);
-    return (gate.userData.tunnel.root as THREE.Group).matrix;
+    this.updateSight(camera);
+    this.updateGateBeam(gate.userData.opening);
+    if (this.localLight.volume) this.localLight.volume.threshold.w = gate.userData.opening / 3.19;
+    const tunnel: ReturnType<typeof import("./GateTunnel").createPassage> = gate.userData.tunnel;
+    tunnel.advance(this.elapsed + t, reduced);
+    return tunnel.projection;
+  }
+
+  private updateGateBeam(opening: number) {
+    if (!this.gateBeam) return;
+    const height = Math.min(opening, 2.88);
+    this.gateBeam.visible = height > 0;
+    this.gateBeam.position.y = height;
+    this.gateBeam.scale.y = height;
   }
   private readonly audioFrame: DungeonAudioFrame = {
     fires: [],
@@ -533,7 +549,7 @@ export class DungeonWorld {
       compact: typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches,
       textureSink: textureRegistry,
     });
-    this.surfaceMaterials = createRoomSurfaceMaterials(this.localLight);
+    this.surfaceMaterials = createRoomSurfaceMaterials(this.localLight, this.floorWear);
     this.enemyShadowMaterial = createEnemyContactShadowMaterial(textureRegistry);
     this.group.name = "Dungeon Escape world";
     this.scene.add(this.group);
@@ -555,7 +571,13 @@ export class DungeonWorld {
   private borrowStaticHandles(handles: StaticDungeonSceneHandles): void {
     this.staticHandles = handles;
     this.activeFloorRuntime = handles.residentFloors[0] ?? null;
-    if (this.activeFloorRuntime) this.localLight.bind(this.activeFloorRuntime, this.activeMood.id);
+    if (this.activeFloorRuntime && this.dungeon)
+      this.localLight.bind(
+        this.activeFloorRuntime,
+        this.activeMood.id,
+        this.dungeon,
+        this.tileSize,
+      );
     this.bindActiveMinimapProjection(this.activeFloorRuntime);
   }
 
@@ -787,6 +809,10 @@ export class DungeonWorld {
   ): void {
     loadTrace?.begin("actors");
     try {
+      if (this.activeFloorRuntime) {
+        this.floorWear.threshold.copy(this.surfaceMaterials.corridor.floor.color);
+        this.floorWear.bake(dungeon, this.activeFloorRuntime, this.tileSize, this.activeMood.id);
+      }
       this.buildResidentEnemyRuntime(dungeon);
       this.itemMotion.clear();
       this.firstChest = undefined;
@@ -881,11 +907,8 @@ export class DungeonWorld {
       this.assets.enemyAnimation(enemyAnimationSetsForMood(this.activeMood.id).carrion.movement),
     );
     this.group.add(this.matter.mesh);
-    this.luminousWardVfx = new LuminousWardVfx(
-      this.textureLifecycle.textureSink,
-      this.surfaceMaterials.corridor,
-    );
-    this.group.add(this.luminousWardVfx.root);
+    this.sunBlessing = new SunBlessing();
+    this.group.add(this.sunBlessing.root);
     this.cullBrandVfx = new CullBrandVfx(this.textureLifecycle.textureSink);
     this.group.add(this.cullBrandVfx.root);
     this.controlCurseVfx = new ControlCurseVfx(this.textureLifecycle.textureSink);
@@ -988,10 +1011,8 @@ export class DungeonWorld {
       difficulty: this.difficulty,
       keysFound: this.collectedKeys.size,
       swarmCurseActive: this.powers.swarmCurseActive,
-      wardActive: isLuminousWardOn(this.powers),
       pulseActive: isAnnihilationPulseOn(this.powers),
       torchActive: isHandTorchOn(this.powers),
-      wardRadius: LUMINOUS_WARD_REPEL_RADIUS,
       pulseRadius: ANNIHILATION_PULSE_REPEL_RADIUS,
       torchRadius: HAND_TORCH_SLOW_RADIUS,
     };
@@ -1018,7 +1039,6 @@ export class DungeonWorld {
     this.lockedExitCooldown = Math.max(0, this.lockedExitCooldown - delta);
     const { pulseCount } = tickRunPowerRuntime(this.powers, delta);
     const enemiesFrozen = isTimeFreezeOn(this.powers);
-    const luminousWardActive = isLuminousWardOn(this.powers);
     const annihilationPulseActive = isAnnihilationPulseOn(this.powers);
     const handTorchActive = isHandTorchOn(this.powers);
     const frenzyActive = isFrenzyCurseOn(this.powers);
@@ -1051,6 +1071,21 @@ export class DungeonWorld {
     );
     if (biomeEvent.started) activeEnemyRuntime?.setBiomeEventCycle(biomeEvent.cycle);
 
+    if (this.shotRoom && activeEnemyRuntime && this.sunBlessing) {
+      const victim = this.sunBlessing.tick(
+        delta,
+        this.powers.luminousWardSeconds,
+        player,
+        this.shotRoom,
+        activeEnemyRuntime.actors,
+        aim,
+      );
+      if (victim) {
+        this.enemySound(victim, "sunlight");
+        activeEnemyRuntime.defeat(victim);
+      }
+    }
+
     // Combat + locomotion (sim) separate from instanced matrix writes (view).
     let sim: EnemySimResult;
     if (enemiesFrozen || !activeEnemyRuntime) {
@@ -1071,7 +1106,6 @@ export class DungeonWorld {
         lockedGate: this.getLockedGateCollider(),
         tileSize: this.tileSize,
         repelRadius: Math.max(
-          luminousWardActive ? LUMINOUS_WARD_REPEL_RADIUS : 0,
           annihilationPulseActive
             ? ANNIHILATION_PULSE_REPEL_RADIUS * Math.min(1, Math.max(0, this.phoenixAge))
             : 0,
@@ -1539,13 +1573,9 @@ export class DungeonWorld {
         this.reducedMotion,
         player,
         handTorchActive,
+        this.collectedKeys,
       );
-      if (this.gateBeam) {
-        const height = Math.min(this.gateRoot.userData.opening, 2.88);
-        this.gateBeam.visible = height > 0;
-        this.gateBeam.position.y = height;
-        this.gateBeam.scale.y = height;
-      }
+      this.updateGateBeam(this.gateRoot.userData.opening);
       this.staticScene.updateEyes(
         delta,
         player,
@@ -1780,13 +1810,7 @@ export class DungeonWorld {
       this.activeEnemyRuntime?.actors ?? [],
     );
     const dustTime = this.reducedMotion ? 0 : this.elapsed;
-    this.luminousWardVfx?.update(
-      this.powers.luminousWardSeconds,
-      this.enemies,
-      this.reducedMotion,
-      viewer,
-      viewYaw,
-    );
+    this.sunBlessing?.update(this.powers.luminousWardSeconds, this.reducedMotion, camera);
     this.mobilityBoostVfx?.update(
       this.reducedMotion ? 0 : this.powers.mobilityBoostSeconds,
       dustTime,
@@ -1877,20 +1901,10 @@ export class DungeonWorld {
       this.handLight,
       this.shotgunFlash,
       this.mirrorLight,
-      this.gateOpen ? null : this.exitPosition,
+      this.gateRoot,
       camera,
+      this.sunBlessing,
     );
-    const volume = this.localLight.volume;
-    const gate = this.gateRoot;
-    if (volume && gate && gate.userData.opening > 0) {
-      volume.threshold.set(
-        gate.position.x,
-        gate.position.z,
-        gate.rotation.y,
-        Math.min(1, gate.userData.opening / 3.19),
-      );
-      volume.gateTint.copy(gate.userData.tunnel.light);
-    }
   }
 
   /** Apply distance/billboard visibility before shader warmup sees the scene. */
@@ -1918,7 +1932,7 @@ export class DungeonWorld {
     this.pickupBurstPool?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
     this.matter?.warmup(visible);
     this.timeFreezeVfx?.setWarmupVisible(visible);
-    this.luminousWardVfx?.setWarmupVisible(visible);
+    this.sunBlessing?.setWarmupVisible(visible);
     this.annihilationPulseVfx?.setWarmupVisible(visible);
     this.shotgunBlastVfx?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
     this.controlCurseVfx?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
@@ -1954,11 +1968,11 @@ export class DungeonWorld {
       if (representative) warmupRepresentatives.add(key);
       setPickupDormant(pickup.object, !representative);
     }
-    // Gate-open materials are usually hidden until the fourth key.
+    // The stair appears behind the bars with the first key, the beam at lift.
     if (this.gateRoot) {
-      const show = visible || this.gateRoot.userData.opening > 0;
-      this.gateRoot.userData.tunnel.root.visible = show;
-      if (this.gateBeam) this.gateBeam.visible = show;
+      const data = this.gateRoot.userData;
+      data.tunnel.root.visible = visible || data.keyCharge > 0;
+      if (this.gateBeam) this.gateBeam.visible = visible || data.opening > 0;
     }
   }
 
@@ -2443,6 +2457,7 @@ export class DungeonWorld {
     this.staticResourceCatalog.dispose();
     this.localLight.map.dispose();
     this.localLight.reflection.dispose();
+    this.floorWear.dispose();
     disposeRoomSurfaceMaterials(this.surfaceMaterials);
     disposeDungeonMaterials(this.materials);
     // Geometry cache pins material refs from createStaticPropTemplateBatches.
@@ -2499,10 +2514,10 @@ export class DungeonWorld {
       this.matter.dispose();
       this.matter = null;
     }
-    if (this.luminousWardVfx) {
-      this.group.remove(this.luminousWardVfx.root);
-      this.luminousWardVfx.dispose();
-      this.luminousWardVfx = null;
+    if (this.sunBlessing) {
+      this.group.remove(this.sunBlessing.root);
+      this.sunBlessing.dispose();
+      this.sunBlessing = null;
     }
     if (this.mobilityBoostVfx) {
       this.group.remove(this.mobilityBoostVfx.root);

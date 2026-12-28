@@ -1,3 +1,4 @@
+import { warmInstancePass, warmWebGlMaterials } from "./WarmInstancePass";
 import { LightVolume } from "./LightVolume";
 import { surfaceResponse } from "./SurfaceResponse";
 import { HurtFilm } from "./HurtFilm";
@@ -872,6 +873,7 @@ export class PovPostFx {
     renderer: DungeonRenderer,
     scene: THREE.Scene,
     camera: THREE.Camera,
+    load?: { current(): boolean; nextFrame(): Promise<void> },
   ): Promise<void> {
     const previousTarget = renderer.getRenderTarget();
     const culled: THREE.Object3D[] = [];
@@ -910,12 +912,35 @@ export class PovPostFx {
         await this.tslPipeline!.compileAsync(renderer, scene, camera);
         return;
       }
-      await renderer.compileAsync?.(scene, camera);
+      if (load && renderer.compileAsync) {
+        await warmWebGlMaterials(scene, camera, renderer.compileAsync.bind(renderer), load);
+      } else await renderer.compileAsync?.(scene, camera);
     } finally {
       for (const object of hidden) object.visible = false;
       for (const object of culled) object.frustumCulled = true;
       renderer.setRenderTarget(previousTarget);
     }
+  }
+
+  private compositePrimed = false;
+
+  async primeInstances(
+    renderer: DungeonRenderer,
+    scene: THREE.Scene,
+    camera: THREE.Camera,
+    current: () => boolean,
+    nextFrame: () => Promise<void>,
+  ) {
+    const pipeline = this.tslPipeline;
+    if (!pipeline || !this.compositePrimed) return;
+    await warmInstancePass(
+      scene,
+      camera,
+      () => pipeline.render(renderer, scene, camera),
+      current,
+      nextFrame,
+    );
+    pipeline.resetHistory();
   }
 
   /**
@@ -928,6 +953,12 @@ export class PovPostFx {
     const wasCrtEnabled = this.crtEnabled;
     try {
       this.enabled = true;
+      // The composite, framebuffers and history belong to the renderer, not
+      // the map. Rebuilding both TSL graphs on each descent stalls the cover.
+      if (this.compositePrimed) {
+        this.render(renderer, scene, camera);
+        return;
+      }
       if (this.programMode === "tsl") {
         // Finish on the live graph. Switching back afterwards creates a cold composite.
         this.setCrtEnabled(!wasCrtEnabled);
@@ -949,6 +980,7 @@ export class PovPostFx {
         this.crtEnabled = true;
         this.render(renderer, scene, camera);
       }
+      this.compositePrimed = true;
     } finally {
       this.enabled = wasEnabled;
       this.setCrtEnabled(wasCrtEnabled);

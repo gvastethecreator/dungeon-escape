@@ -6,7 +6,7 @@ import {
   createAnnihilationPulseRelic,
   createCullBrandRelic,
   createCurseVessel,
-  createLuminousWardStone,
+  createSunMedallion,
   createPhoenixEggRelic,
   createResolveFlask,
   createTimeFreezeRelic,
@@ -310,8 +310,8 @@ export const MODEL_QA_CATALOG = [
   },
   {
     id: "luminous-ward",
-    label: "Luminous ward",
-    factory: (materials) => createLuminousWardStone(materials),
+    label: "Sun's Blessing",
+    factory: () => createSunMedallion(),
   },
   {
     id: "bone-key",

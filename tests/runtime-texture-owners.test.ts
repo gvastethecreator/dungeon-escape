@@ -8,7 +8,6 @@ import { getDungeonMood } from "../src/systems/DungeonMood";
 import { SceneTextureRegistry } from "../src/systems/SceneTextureRegistry";
 import { ControlCurseVfx } from "../src/world/ControlCurseVfx";
 import { CullBrandVfx } from "../src/world/CullBrandVfx";
-import { LuminousWardVfx } from "../src/world/LuminousWardVfx";
 import { createLuminousWardGoldMaterial } from "../src/world/LuminousWardMaterial";
 import { MobilityBoostVfx } from "../src/world/MobilityBoostVfx";
 import { TimeFreezeVfx } from "../src/world/TimeFreezeVfx";
@@ -133,14 +132,13 @@ describe("runtime texture owners", () => {
     const registry = new SceneTextureRegistry(false);
     const owners = [
       new TimeFreezeVfx(2, registry),
-      new LuminousWardVfx(registry),
       new CullBrandVfx(registry),
       new ControlCurseVfx(registry),
       new MobilityBoostVfx(undefined, registry),
     ];
     expect(registry.diagnostics()).toEqual({
       smoothingEnabled: false,
-      registered: 5, // One dust mask for both hands.
+      registered: 4,
       pending: 0,
     });
 
@@ -158,9 +156,9 @@ describe("runtime texture owners", () => {
         }
       });
     }
-    expect(textures.size).toBe(5);
+    expect(textures.size).toBe(4);
     const versions = new Map([...textures].map((texture) => [texture, texture.version]));
-    expect(registry.setSmoothing(true)).toBe(5);
+    expect(registry.setSmoothing(true)).toBe(4);
     for (const texture of textures) expect(texture.version).toBe(versions.get(texture)! + 1);
     expect(registry.setSmoothing(true)).toBe(0);
     for (const texture of textures) expect(texture.version).toBe(versions.get(texture)! + 1);

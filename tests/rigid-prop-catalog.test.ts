@@ -590,7 +590,7 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
   wallSprite: 67,
   colliders: 38,
   reservationsFingerprint: "fnv1a-124ed08a",
-  fingerprint: "fnv1a-11dd4e9f",
+  fingerprint: "fnv1a-7ab9961c",
 });
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
@@ -885,7 +885,7 @@ describe("RDL-05 rigid prop catalog", () => {
         // participate in the same exact-once disposal checks below.
         assetTextures: 28,
         // Carved leaf hardware and the batched stone courses share their finishes.
-        catalogGeometries: 101,
+        catalogGeometries: 91,
         doorGeometries: 4,
         materials: 42,
       });

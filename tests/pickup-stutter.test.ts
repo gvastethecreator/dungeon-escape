@@ -10,7 +10,7 @@ import {
 } from "../src/systems/ShaderProgramMode";
 import { loadTslMaterialModules } from "../src/systems/TslMaterialModules";
 import {
-  createLuminousWardStone,
+  createSunMedallion,
   createTimeFreezeRelic,
   preparePickupOpacity,
   setPickupDormant,
@@ -199,9 +199,9 @@ describe("pickup frame stability", () => {
   test("dormant power pickups hide meshes but keep PointLights in the graph", () => {
     const materials = createDungeonMaterials();
     const freeze = createTimeFreezeRelic(materials);
-    const ward = createLuminousWardStone(materials);
+    const ward = createSunMedallion();
     const freezeLight = freeze.getObjectByName("Time freeze pickup light") as THREE.PointLight;
-    const wardLight = ward.getObjectByName("Luminous ward pickup light") as THREE.PointLight;
+    const wardLight = ward.getObjectByName("Sun pickup light") as THREE.PointLight;
     const freezeMeshes: THREE.Mesh[] = [];
     const wardMeshes: THREE.Mesh[] = [];
     freeze.traverse((child) => {

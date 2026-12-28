@@ -50,7 +50,7 @@ export interface AudioAnchor extends AudioPosition {
 }
 
 export interface EnemySound extends AudioAnchor {
-  kind: "impact" | "warning" | "pain" | "death";
+  kind: "impact" | "warning" | "pain" | "death" | "sunlight";
   pursuing?: boolean;
   voice: CreatureVoice;
 }
@@ -358,7 +358,8 @@ export class GameAudio {
     if (!this.context) return;
     // Leave room for the material layer on keys and the first shotgun pump.
     let delay = 0.55;
-    if (kind === "key" || kind === "shotgun") delay = 1.17;
+    if (kind === "key") delay = 0.78;
+    else if (kind === "shotgun") delay = 1.17;
     else if (kind !== "shell" && kind !== "shell-box" && kind !== "oil") {
       const sound = this.buffers.get(audioAssetForPickup(kind));
       if (sound) delay = Math.max(delay, sound.duration / 0.955 + 0.05);
@@ -392,7 +393,13 @@ export class GameAudio {
       (this.playerLines.atGate ||
         (!atExit && (!this.frame.gate || this.distance(this.frame.gate) > 3.5)));
     for (const enemy of this.frame.enemies) {
-      const distance = pickup ? (enemy.pursuing || enemy.hunting ? 5 : 3) : enemy.pursuing ? 10 : 7;
+      const distance = pickup
+        ? enemy.pursuing || enemy.hunting
+          ? 3.4
+          : 2
+        : enemy.pursuing
+          ? 10
+          : 7;
       if (this.distance(enemy) < distance) {
         safe = false;
         break;
@@ -626,6 +633,7 @@ export class GameAudio {
       this.play("pickup");
       return;
     }
+    if (pickup.kind === "luminous-ward") void this.ensureAsset("sun-strike");
     this.playAsset(audioAssetForPickup(pickup.kind), pickup.position);
     this.preparePlayerLines(pickup.kind === "shotgun", pickup.kind === "phoenix-egg");
     if (pickup.kind === "key" && pickup.keyId)
@@ -1588,6 +1596,7 @@ export class GameAudio {
   }
 
   playEnemySound(sound: EnemySound): void {
+    if (sound.kind === "sunlight") this.playAsset("sun-strike", sound);
     if (sound.kind === "warning") {
       this.playAsset("pursuer", sound);
       return;
@@ -1598,7 +1607,7 @@ export class GameAudio {
     }
     this.playTake(
       sound.voice,
-      sound.kind === "death" ? "death" : "hurt",
+      sound.kind === "death" || sound.kind === "sunlight" ? "death" : "hurt",
       sound,
       sound.pursuing,
       0.52,
@@ -1867,7 +1876,15 @@ export class GameAudio {
       id,
       source,
       gain,
-      warning: call || take?.action === "attack" || id === "pursuer" || id.startsWith("enemy-"),
+      // A close call can hold a new line. Let a pickup already in progress
+      // finish over the growl. Attacks and the pursuer always take priority.
+      warning:
+        (call &&
+          !(this.speaking && this.playerLines.speakingPickup) &&
+          (!position || this.distance(position) < 5)) ||
+        take?.action === "attack" ||
+        id === "pursuer" ||
+        id === "enemy-attack",
     };
     if (voice.warning) this.interruptLine();
     const room = this.worldActive && this.frame.space ? this.room : undefined;

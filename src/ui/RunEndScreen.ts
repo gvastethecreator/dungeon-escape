@@ -7,23 +7,14 @@ import type { DungeonData } from "../dungeon/types";
 import {
   completeCampaignBiome,
   isBiomeUnlocked,
-  updatePlayerIdentity,
   writePlayerProfile,
   type PlayerProfile,
 } from "../game/PlayerProfile";
 import type { PlayRuntimeSnapshot, PlayRuntimeState } from "../game/PlayRuntime";
 import { isLeaderboardEligible, type RunSource } from "../game/RunSource";
-import { loadLeaderboard, submitLeaderboardEntry } from "../leaderboard/client";
-import {
-  computeLeaderboardScore,
-  normalizePlayerName,
-  type LeaderboardSubmissionInput,
-} from "../leaderboard/contract";
-import {
-  LEADERBOARD_PORTRAIT_COUNT,
-  portraitForIndex,
-  portraitIndexForName,
-} from "../leaderboard/portraits";
+import { loadLeaderboard } from "../leaderboard/client";
+import { computeLeaderboardScore } from "../leaderboard/contract";
+import { createEscapeScore } from "./EscapeScore";
 import type { FirstPersonController } from "../player/FirstPersonController";
 import { nextBiomeId } from "../systems/BiomeCampaign";
 import type { BiomeId } from "../systems/BiomeIdentity";
@@ -39,8 +30,6 @@ export interface RunEndScreenPorts {
   controller: Pick<FirstPersonController, "setEnabled" | "releasePointerLock" | "getState">;
   playRuntime: { state(): Readonly<PlayRuntimeState>; snapshot(): PlayRuntimeSnapshot };
   visualQa: boolean;
-  /** Local storage key of the last player name. */
-  nameStorageKey: string;
   /** Live view of the run. */
   run: {
     readonly dungeon: DungeonData | null;
@@ -51,17 +40,15 @@ export interface RunEndScreenPorts {
     readonly welcomeOpen: boolean;
     /** Enemy density 0..1, which the score uses. */
     readonly difficulty: number;
+    readonly hallRunId: string;
   };
-  profile: { current: PlayerProfile | null };
-  storedName: () => string | null;
+  profile: { current: PlayerProfile };
   setMusicBed: (track: MusicTrack | null) => void;
   setActiveBiomeMusic: () => void;
   canEnablePlayController: () => boolean;
   recordPlayerRunCompleted: () => void;
   syncPlayerProfileUi: () => void;
   renderBiomePicker: () => void;
-  refreshLeaderboard: () => Promise<void>;
-  setStatus: (text: string) => void;
   playCue: (cue: "mode") => void;
 }
 
@@ -73,42 +60,29 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
   });
   const roundResults = new RoundResultsController((limit) => loadLeaderboard(limit));
   let campaignClearRecordedForRun = false;
-  let pendingLeaderboardSubmission: Omit<LeaderboardSubmissionInput, "playerName"> | null = null;
-  let leaderboardSubmissionPending = false;
+  const scoreForm = createEscapeScore(profile, () => {
+    ports.syncPlayerProfileUi();
+    ports.renderBiomePicker();
+  });
 
-  let currentSelectedPortraitIndex: number | null = null;
-  let hasCustomPortraitSelection = false;
-
-  function updateLeaderboardPortraitPreview(rawName: string, forceReset = false): void {
-    const name = normalizePlayerName(rawName) ?? (rawName.trim() || "Wanderer");
-    if (!hasCustomPortraitSelection || forceReset) {
-      currentSelectedPortraitIndex = portraitIndexForName(name);
-    }
-    if (currentSelectedPortraitIndex === null) {
-      currentSelectedPortraitIndex = portraitIndexForName(name);
-    }
-    const portrait = portraitForIndex(currentSelectedPortraitIndex);
-    if (elements.leaderboardPortraitPreview.getAttribute("src") !== portrait.src) {
-      elements.leaderboardPortraitPreview.src = portrait.src;
-    }
+  function escape(seconds: number, distance: number) {
+    return {
+      runId: run.hallRunId,
+      durationMs: Math.max(1_000, Math.round(seconds * 1000)),
+      distanceM: Math.max(0, Math.round(distance)),
+      stonesFound: playRuntime.state().quest.keysFound,
+      biome: run.mood?.label ?? "Unknown",
+      seed: run.dungeon?.seed ?? "Unknown",
+      difficultyValue: run.difficulty,
+      roomCount: run.dungeon?.stats.roomCount ?? 28,
+      runSource: "campaign" as const,
+    };
   }
 
-  function cycleLeaderboardPortrait(): void {
-    if (elements.leaderboardPortraitPreviewFace.getAttribute("aria-disabled") === "true") return;
-    const rawName = elements.leaderboardName.value || "Wanderer";
-    const name = normalizePlayerName(rawName) ?? (rawName.trim() || "Wanderer");
-    if (currentSelectedPortraitIndex === null) {
-      currentSelectedPortraitIndex = portraitIndexForName(name);
-    }
-    currentSelectedPortraitIndex = (currentSelectedPortraitIndex + 1) % LEADERBOARD_PORTRAIT_COUNT;
-    hasCustomPortraitSelection = true;
-    const portrait = portraitForIndex(currentSelectedPortraitIndex);
-    elements.leaderboardPortraitPreview.src = portrait.src;
-  }
-
-  function createLeaderboardRunId(): string {
-    const unique = crypto.randomUUID?.() ?? `${Date.now()}_${Math.floor(Math.random() * 1e9)}`;
-    return `run_${unique}`;
+  function showMapScore(seconds: number, distance: number, next: HTMLButtonElement) {
+    if (!isLeaderboardEligible(run.source)) return () => true;
+    scoreForm.show(escape(seconds, distance), next);
+    return scoreForm.leave;
   }
 
   function renderEndLeaderboardComparison(state: RoundResultsState): void {
@@ -117,68 +91,36 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     elements.endLeaderboardDelta.textContent = state.detail;
   }
 
-  function prepareLeaderboardSubmission(
-    runSeconds: number,
-    distanceM: number,
-    biome: string,
-    seed: string,
-    roomCount: number,
-  ): void {
-    const durationMs = Math.max(1_000, Math.round(runSeconds * 1000));
-    const difficultyValue = run.difficulty;
-    const score = computeLeaderboardScore({
-      durationMs,
-      difficultyValue,
-      roomCount,
-    });
+  function prepareLeaderboardSubmission(seconds: number, distance: number): void {
+    const result = escape(seconds, distance);
+    const score = computeLeaderboardScore(result);
     elements.endScore.textContent = score.toLocaleString("en-US");
-    // Custom Run / Undercroft / Map Tools: show the local score, never open Hall submit.
     if (!isLeaderboardEligible(run.source)) {
       roundResults.showCustom(renderEndLeaderboardComparison);
-      pendingLeaderboardSubmission = null;
-      elements.endLeaderboardForm.hidden = true;
-      elements.endLeaderboardNote.hidden = true;
-      elements.endLeaderboardNote.textContent = "";
+      scoreForm.close();
       return;
     }
-
     void roundResults.begin(score, renderEndLeaderboardComparison);
-
-    pendingLeaderboardSubmission = {
-      runId: createLeaderboardRunId(),
-      durationMs,
-      distanceM: Math.max(0, Math.round(distanceM)),
-      stonesFound: playRuntime.state().quest.keysFound,
-      biome,
-      seed,
-      difficultyValue,
-      roomCount,
-      runSource: "campaign",
-    };
-    elements.endLeaderboardNote.hidden = true;
-    elements.endLeaderboardNote.textContent = "";
-    elements.endLeaderboardForm.hidden = false;
-    elements.leaderboardName.disabled = false;
-    elements.leaderboardSubmit.disabled = false;
-    elements.leaderboardSubmit.textContent = COPY.leaderboard.submit;
-    elements.leaderboardSubmitStatus.textContent = "";
-    elements.leaderboardName.value = profile.current?.name ?? ports.storedName() ?? "";
-    hasCustomPortraitSelection = false;
-    currentSelectedPortraitIndex =
-      profile.current?.avatarIndex ??
-      portraitIndexForName(elements.leaderboardName.value || "Wanderer");
-    updateLeaderboardPortraitPreview(elements.leaderboardName.value || "Wanderer", true);
-    const hasSavedIdentity = profile.current !== null;
-    elements.leaderboardName.disabled = hasSavedIdentity;
-    elements.leaderboardPortraitPreviewFace.setAttribute("aria-disabled", String(hasSavedIdentity));
-    elements.leaderboardPortraitPreviewFace.tabIndex = hasSavedIdentity ? -1 : 0;
-    if (hasSavedIdentity) {
-      elements.leaderboardSubmit.disabled = true;
-      elements.leaderboardSubmit.textContent = COPY.leaderboard.saving;
-      elements.leaderboardSubmitStatus.textContent = COPY.leaderboard.saving;
-      queueMicrotask(() => void submitPreparedLeaderboardEntry());
-    }
+    elements.endLeaderboardNote.after(elements.endLeaderboardForm);
+    scoreForm.show(result, elements.newDungeon, (entry) => {
+      roundResults.save(entry.rank, entry.score, renderEndLeaderboardComparison);
+    });
   }
+
+  // A player may reach the final map from an older unsigned checkpoint.
+  elements.endOverlay.addEventListener(
+    "click",
+    (event) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest(".end-actions button") &&
+        !scoreForm.leave()
+      ) {
+        event.stopPropagation();
+      }
+    },
+    true,
+  );
 
   /** Next run stays in the layout: enabled only when a campaign biome remains. */
   function setEndNextBiomeDisabled(label = COPY.end.nextRun): void {
@@ -215,18 +157,11 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     const nextId = nextBiomeId(moodId);
     if (!nextId) {
       setEndNextBiomeDisabled();
-      // Final campaign step: keep the save status and note the end of the ramp.
-      if (!elements.leaderboardSubmitStatus.textContent.includes("Final biome")) {
-        elements.leaderboardSubmitStatus.textContent = [
-          elements.leaderboardSubmitStatus.textContent,
-          COPY.end.finalBiomeSaved,
-        ]
-          .filter(Boolean)
-          .join(" ");
-      }
+      elements.endLeaderboardNote.hidden = false;
+      elements.endLeaderboardNote.textContent = COPY.end.finalBiomeSaved;
       return;
     }
-    if (!profile.current || !isBiomeUnlocked(profile.current, nextId)) {
+    if (!isBiomeUnlocked(profile.current, nextId)) {
       setEndNextBiomeDisabled();
       return;
     }
@@ -235,17 +170,14 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
   }
 
   function recordCampaignClear(biomeId: BiomeId): void {
-    if (campaignClearRecordedForRun || run.source !== "campaign" || !profile.current) {
+    if (campaignClearRecordedForRun || run.source !== "campaign") {
       return;
     }
     const nextProfile = completeCampaignBiome(profile.current, biomeId);
     if (nextProfile === profile.current) return;
     profile.current = nextProfile;
     campaignClearRecordedForRun = true;
-    if (!writePlayerProfile(nextProfile)) {
-      elements.leaderboardSubmitStatus.textContent =
-        "Level cleared, but browser progress could not be saved.";
-    }
+    if (!nextProfile.name) writePlayerProfile(nextProfile);
     ports.syncPlayerProfileUi();
     ports.renderBiomePicker();
   }
@@ -260,19 +192,16 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     elements.endDetails.textContent = open ? "Run details −" : "Run details +";
   }
   elements.endDetails.addEventListener("click", () => {
-    ports.playCue("mode");
     revealDetails(elements.endResults.hasAttribute("hidden"));
   });
 
   function closeEndOverlay(): void {
     endScreenParticles.setActive(false);
     elements.endOverlay.hidden = true;
-    elements.endLeaderboardForm.hidden = true;
+    scoreForm.close();
     elements.endLeaderboardNote.hidden = true;
     elements.endLeaderboardNote.textContent = "";
     hideEndNextBiome();
-    pendingLeaderboardSubmission = null;
-    leaderboardSubmissionPending = false;
     roundResults.reset();
     elements.shell.dataset.mode = run.engineMode === "play" ? "playing" : run.engineMode;
     controller.setEnabled(ports.canEnablePlayController());
@@ -316,13 +245,6 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
       const seed = run.dungeon?.seed ?? "Unknown";
       elements.endBiome.textContent = biome;
       elements.endSeed.textContent = seed;
-      prepareLeaderboardSubmission(
-        result.runSeconds,
-        player.distanceTravelled,
-        biome,
-        seed,
-        run.dungeon?.stats.roomCount ?? 28,
-      );
       if (run.source === "custom") {
         hideEndNextBiome();
         elements.retry.hidden = false;
@@ -334,6 +256,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
         elements.retry.hidden = true;
         elements.newDungeon.textContent = COPY.end.next;
       }
+      prepareLeaderboardSubmission(result.runSeconds, player.distanceTravelled);
     } else {
       audio.play("lose");
       elements.endKicker.textContent = COPY.end.loseKicker;
@@ -344,11 +267,10 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
         deathQuest.keysTotal,
         playRuntime.snapshot().runSeconds,
       );
-      elements.endLeaderboardForm.hidden = true;
+      scoreForm.close();
       elements.endLeaderboardNote.hidden = true;
       elements.endLeaderboardNote.textContent = "";
       hideEndNextBiome();
-      pendingLeaderboardSubmission = null;
       elements.retry.textContent = COPY.end.retry;
       elements.retry.hidden = false;
       elements.newDungeon.textContent = COPY.end.newDungeon;
@@ -368,84 +290,5 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     else elements.newDungeon.focus();
   }
 
-  async function submitPreparedLeaderboardEntry(): Promise<void> {
-    if (!isLeaderboardEligible(run.source)) {
-      ports.setStatus(COPY.leaderboard.customExcluded);
-      return;
-    }
-    if (!pendingLeaderboardSubmission || leaderboardSubmissionPending) return;
-    const playerName = normalizePlayerName(elements.leaderboardName.value);
-    if (!playerName) {
-      elements.leaderboardSubmitStatus.textContent = `Use 1-20 letters, numbers, spaces or . _ ' -`;
-      elements.leaderboardName.focus();
-      return;
-    }
-    leaderboardSubmissionPending = true;
-    elements.leaderboardSubmit.disabled = true;
-    elements.leaderboardSubmit.textContent = COPY.leaderboard.saving;
-    elements.leaderboardSubmitStatus.textContent = COPY.leaderboard.saving;
-    const portraitIndex =
-      currentSelectedPortraitIndex !== null
-        ? currentSelectedPortraitIndex
-        : portraitIndexForName(playerName);
-    try {
-      const { entry } = await submitLeaderboardEntry({
-        ...pendingLeaderboardSubmission,
-        playerName,
-        portraitIndex,
-      });
-      try {
-        localStorage.setItem(ports.nameStorageKey, entry.playerName);
-      } catch {
-        // Score is already stored. Remembering the local name is optional.
-      }
-      elements.leaderboardName.value = entry.playerName;
-      if (profile.current) {
-        const nextProfile = updatePlayerIdentity(profile.current, entry.playerName, portraitIndex);
-        if (nextProfile && writePlayerProfile(nextProfile)) {
-          profile.current = nextProfile;
-          ports.syncPlayerProfileUi();
-        }
-      }
-      elements.leaderboardName.disabled = true;
-      elements.leaderboardSubmit.textContent = "Saved";
-      updateLeaderboardPortraitPreview(entry.playerName);
-      elements.leaderboardSubmitStatus.textContent = COPY.leaderboard.saved;
-      roundResults.save(entry.rank, entry.score, renderEndLeaderboardComparison);
-      // Keep progression UI in sync when an older restored win is submitted.
-      revealEndNextBiomeAfterSave();
-      void ports.refreshLeaderboard();
-    } catch (error) {
-      elements.leaderboardSubmit.disabled = false;
-      elements.leaderboardSubmit.textContent = "Retry save";
-      if (
-        document.activeElement === elements.newDungeon ||
-        document.activeElement === elements.endNextBiome
-      )
-        elements.leaderboardSubmit.focus();
-      elements.leaderboardSubmitStatus.textContent =
-        error instanceof Error ? error.message : COPY.leaderboard.unavailable;
-    } finally {
-      leaderboardSubmissionPending = false;
-      // A disabled save button or name field drops keyboard focus to the body.
-      if (!elements.endOverlay.hidden && document.activeElement === document.body) {
-        if (elements.leaderboardSubmit.disabled) focusEndAction();
-        else elements.leaderboardSubmit.focus();
-      }
-    }
-  }
-
-  elements.leaderboardName.addEventListener("input", () => {
-    updateLeaderboardPortraitPreview(elements.leaderboardName.value || "Wanderer");
-  });
-  elements.leaderboardPortraitPreviewFace.addEventListener("click", () => {
-    cycleLeaderboardPortrait();
-    ports.playCue("mode");
-  });
-  elements.endLeaderboardForm.addEventListener("submit", (event) => {
-    event.preventDefault();
-    void submitPreparedLeaderboardEntry();
-  });
-
-  return { closeEndOverlay, showEndOverlay, focusEndAction, resetCampaignClear };
+  return { closeEndOverlay, showEndOverlay, focusEndAction, resetCampaignClear, showMapScore };
 }

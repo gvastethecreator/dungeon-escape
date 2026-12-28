@@ -203,7 +203,7 @@ export class Undercroft {
       if (!this.#grab) this.#setHover(null);
     });
     void Promise.all([
-      document.fonts.load("23px Hierro Display"),
+      document.fonts.load("24px Hierro Display"),
       document.fonts.load("12px 'Hierro Text'"),
     ]).then(() => this.#request());
   }

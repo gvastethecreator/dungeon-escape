@@ -1,6 +1,11 @@
 import { roomLight } from "../systems/LivingLight";
+import { fallingLeaves, shedSpores } from "./CanopyLife";
 import { RoomMotes } from "./RoomMotes";
+import { furnaceSparks } from "./IronFurnace";
+import { chestLight } from "./ChestPresentation";
+import type { StaticChestActor } from "./StaticDungeonActorTypes";
 import { grateSparks } from "./PassageLights";
+import { flurry, spillway } from "./ColdDrafts";
 import { moltenSeam, type FireTraces } from "./FireTraces";
 import type { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
@@ -76,6 +81,7 @@ function coalBed() {
 // One batch per resident floor for transient sparks, insects and drips.
 // Ambient effects only: no occupancy, target, minimap or shadow caster.
 export class RoomLife {
+  fungalCaps?: readonly THREE.Matrix4[];
   fire?: FireTraces;
   readonly mesh = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(1, 0),
@@ -95,6 +101,7 @@ export class RoomLife {
     site: Pick<ScenePlace, "x" | "z" | "yaw">;
     rim?: boolean;
     passage?: number;
+    wall?: boolean;
     position: THREE.Vector3;
     gain: number;
     overhead: boolean;
@@ -104,6 +111,7 @@ export class RoomLife {
   private readonly color = new THREE.Color();
   private coals?: ReturnType<typeof coalBed>;
   private last = -1;
+  private ambientCount = 0;
   private impulse = 0;
   private readonly beamReactions = new Map<THREE.Object3D, { near: boolean; startled: number }>();
   private lastDrop = -1;
@@ -323,6 +331,9 @@ export class RoomLife {
                 ? 4
                 : 0;
       if (this.mood === "backrooms") s.glow = 0;
+      // A raised lantern throws its pool much farther down than a floor votive.
+      if ((this.mood === "grim" || this.mood === "ancient") && kind === "vigil" && s.y > 2)
+        s.glow = (s.wicks.length > 6 ? 18 : 10) * heat;
     }
   }
   update(
@@ -334,13 +345,19 @@ export class RoomLife {
     camera?: THREE.PerspectiveCamera,
     floorY = 0,
     grid?: LocalLightGrid,
+    chests?: readonly StaticChestActor[],
   ) {
     const tick = reduced ? -2 : Math.floor(time * 12);
     if (reduced || frozen) {
       this.impulse = 0;
       this.impact = undefined;
     }
-    if ((frozen && this.last >= 0 && !reduced) || tick === this.last) return;
+    if (frozen && this.last >= 0 && !reduced) {
+      // A time-freeze reward can be collected while the other flecks are paused.
+      this.mesh.count = this.ambientCount;
+      return;
+    }
+    if (tick === this.last) return;
     const stride = Math.hypot(viewer.x - this.lastX, viewer.z - this.lastZ);
     const step = this.last >= 0 && stride > 0.085 && stride < 1.5;
     this.lastX = viewer.x;
@@ -367,6 +384,33 @@ export class RoomLife {
         site: { yaw },
         overhead,
       } = source;
+      if (source.passage && (this.mood === "frost" || this.mood === "sunken")) {
+        if (!reduced && (x - viewer.x) ** 2 + (z - viewer.z) ** 2 < 81) {
+          if (this.mood === "frost") flurry(this.motes, x, z, yaw, t);
+          else spillway(this.motes, x, source.position.y, z, yaw, t, viewer.x, viewer.z);
+        }
+        continue;
+      }
+      if (source.wall) {
+        if (reduced || source.gain <= 0) continue;
+        if (this.mood === "iron")
+          furnaceSparks(
+            this.motes,
+            source.site.x,
+            source.position.y,
+            source.site.z,
+            yaw,
+            overhead,
+            t,
+            source.gain,
+          );
+        else {
+          this.moving = true;
+          this.glints(x, z, t + x - z, 0, 7, source.position.y, source.gain);
+          this.moving = false;
+        }
+        continue;
+      }
       // The opening stays cut into the stone even in torchlight.
       if (source.fracture) {
         const deep = source.rim && this.mood === "obsidian";
@@ -415,6 +459,8 @@ export class RoomLife {
         gain,
       );
       if (source.passage && !reduced && this.mood === "iron") grateSparks(this.motes, x, z, t);
+      if (source.passage && !reduced && this.mood === "verdant")
+        fallingLeaves(this.motes, x, z, t, gain);
       if (growth)
         for (let i = 0; i < 5; i++) {
           const a = i * 2.4;
@@ -552,7 +598,8 @@ export class RoomLife {
         kind === "altar" ||
         kind === "nest"
       ) {
-        if (this.mood === "obsidian" || this.mood === "grim") this.moths(x, z, u, alarm);
+        if (this.mood === "obsidian" || this.mood === "grim")
+          this.moths(x, z, u, alarm, this.mood === "grim" && s.y > 2 ? s.y - 0.42 : 0.79);
         if (this.mood === "backrooms" || this.mood === "verdant") this.litter(px, pz, u, age, yaw);
         if (hot || this.mood === "frost") this.drift(px, pz, u, age);
         if (this.mood === "frost") this.rime(px, pz, u);
@@ -587,10 +634,44 @@ export class RoomLife {
         else if (this.mood === "ash" || this.mood === "molten" || this.mood === "frost")
           this.drift(x, z, u, t - state.startled);
       }
+    if (!reduced && this.fungalCaps) shedSpores(this.motes, this.fungalCaps, viewer, t);
     this.motes.end();
+    this.ambientCount = mesh.count;
+    this.moving = false;
+    if (!reduced && !frozen && chests) this.chestSparks(chests, t);
     if (mesh.count) {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor!.needsUpdate = true;
+    }
+  }
+
+  private chestSparks(chests: readonly StaticChestActor[], time: number) {
+    for (const chest of chests) {
+      if (chest.opened) continue;
+      const { x, z } = chest.root.position;
+      const distance = Math.hypot(this.eye.x - x, this.eye.z - z);
+      if (distance >= 14) continue;
+      const tint = chestLight(chest);
+      const scale = (1 + 0.8 * smooth(distance, 3, 10)) * (1 - smooth(distance, 11, 14));
+      for (let i = 0; i < 7; i++) {
+        const phase = i * 2.4 + x + z;
+        const age = (time * (0.32 + 0.055 * (i % 3)) + i * 0.618 + Math.abs(x * 0.17)) % 1;
+        const glint = Math.max(0, sin(phase + age * 10)) ** 6;
+        const r = scale * (0.009 + 0.009 * glint) * sin(age * Math.PI);
+        this.fleck(
+          x + 0.37 * cos(phase + age * 0.65),
+          0.46 + age * (0.55 + 0.16 * cos(phase)),
+          z + 0.29 * sin(phase + age),
+          r,
+          r * (1.2 + glint),
+          r,
+          tint,
+          phase,
+          0.22,
+          1.9 + 4 * glint,
+          true,
+        );
+      }
     }
   }
 
@@ -657,7 +738,7 @@ export class RoomLife {
     }
   }
 
-  private moths(x: number, z: number, t: number, alarm: number) {
+  private moths(x: number, z: number, t: number, alarm: number, flight = 0.79) {
     const iron = this.mood === "iron";
     const nocturnal = this.mood === "grim" || this.mood === "obsidian";
     const wing =
@@ -673,7 +754,7 @@ export class RoomLife {
       const px = x + (0.38 + i * 0.14 + 0.33 * alarm) * sin(a),
         pz = z + (0.51 + alarm * 0.53) * cos(a * 1.2);
       const py =
-        (nocturnal ? 0.79 + alarm : iron ? 0.85 + alarm * 0.82 : 2.23 + alarm * 0.48) +
+        (nocturnal ? flight + alarm : iron ? 0.85 + alarm * 0.82 : 2.23 + alarm * 0.48) +
         0.46 * sin(a * 0.71) +
         0.12 * cos(a * 3);
       const flap = 0.47 + sin(t * 24 + i) * 0.91;
@@ -813,23 +894,31 @@ export class RoomLife {
   }
 
   private dust(x: number, z: number, t: number, alarm: number) {
-    for (let i = 0; i < 13; i++) {
+    const yaw = Math.atan2(this.gaze.x, this.gaze.z);
+    for (let i = 0; i < 22; i++) {
       const seed = i * 7.37 + x * 0.31 - z * 0.53;
-      const clock = t * (0.55 + 0.31 * cos(seed));
-      const f = (clock * 0.064 + i * 0.381) % 1;
-      const size = (0.007 + 0.004 * sin(seed)) * sin(Math.PI * f);
-      const sway = 0.44 + 0.15 * sin(clock * 0.31 + i) + alarm * 0.23;
-      this.fleck(
-        x + 0.29 + sway * sin(seed + clock * 0.49),
-        3.87 - 3.7 * f + 0.06 * sin(clock + i),
-        z + 0.49 * cos(i * 11 + clock * 0.72),
+      const clock = t * (0.65 + 0.31 * cos(seed));
+      const f = (clock * 0.048 + i * 0.381) % 1;
+      const sway = 0.52 + 0.21 * sin(clock * 0.45 + i) + alarm * 0.23;
+      const dx = sway * sin(seed + clock * 0.81);
+      const dz = 0.58 * cos(i * 11 + clock * 0.72);
+      const y = 3.87 - 3.7 * f + 0.14 * sin(clock + i) + alarm * 0.16;
+      // Light falls off across the shaft. An eddy can lift a grain back
+      // through the same beam before it settles. Fade at both ends.
+      const beam = 1 - smooth(dx * dx + dz * dz, 0.09, 0.65);
+      const gain = beam * sin(Math.PI * f) * (0.44 + 0.4 * cos(i + clock) ** 2);
+      const size = 0.013 + 0.007 * sin(seed);
+      this.motes.add(
+        "ember",
+        x + 0.29 + dx,
+        y,
+        z + dz,
         size,
-        size * 0.55,
-        size * 0.56,
-        0xd2c5aa,
-        i,
-        clock + i,
-        0.34 + 0.42 * cos(i + clock) ** 2,
+        size * (0.82 + 0.24 * sin(clock + i)),
+        yaw,
+        Math.PI / 2,
+        i % 3 ? 0xe2d7ba : 0xa8bdd3,
+        gain,
       );
     }
   }
@@ -902,7 +991,7 @@ export class RoomLife {
     }
   }
 
-  private glints(x: number, z: number, t: number, alarm: number, count = 17) {
+  private glints(x: number, z: number, t: number, alarm: number, count = 17, height = 0, gain = 1) {
     // Spinning dust catches the purple reflection only at grazing angles.
     for (let i = 0; i < count; i++) {
       const a = i * 2.4 + t * 0.47;
@@ -910,7 +999,9 @@ export class RoomLife {
       const shine = Math.pow(Math.abs(cos(i * 7 + t * 1.62)), 8);
       this.fleck(
         x + sin(a) * r,
-        0.19 + 0.13 * cos(i + t * 2) + alarm * 0.35,
+        height
+          ? height + 0.49 * sin(a * 1.8) - 0.24 * cos(i + t)
+          : 0.19 + 0.13 * cos(i + t * 2) + alarm * 0.35,
         z + cos(a) * r,
         0.027,
         0.005,
@@ -918,7 +1009,8 @@ export class RoomLife {
         0xbfa0eb,
         a,
         t * 1.6 + i,
-        0.06 + 0.83 * shine,
+        gain * (0.06 + 0.83 * shine),
+        height > 0,
       );
     }
   }

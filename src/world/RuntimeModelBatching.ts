@@ -365,6 +365,10 @@ export function batchChestsForRuntime(
 
   const bodyBatches = createInstances(bodyTemplates, (kit) => kit.root, false);
   const lidBatches = createInstances(lidTemplates, (kit) => kit.lid, true);
+  const seam = lidBatches.find(
+    ({ material }) => !Array.isArray(material) && material.userData.chestSeam,
+  );
+  const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
   const sourceMeshes = kits.flatMap((kit) => collectChestMeshes(kit));
   disposeSourceMeshes(sourceMeshes, options?.geometryStrategy);
 
@@ -373,7 +377,9 @@ export function batchChestsForRuntime(
     updateLidMatrix(): void {
       relativeMatrix(kit.lid, root, matrix);
       for (const batch of lidBatches) {
-        batch.setMatrixAt(instance, matrix);
+        // The luminous keyhole faces upward as the lid swings. Extinguish
+        // only this insert, leaving the iron collar and other chests intact.
+        batch.setMatrixAt(instance, batch === seam && kit.lid.rotation.x < -0.1 ? hidden : matrix);
         batch.instanceMatrix.needsUpdate = true;
       }
     },

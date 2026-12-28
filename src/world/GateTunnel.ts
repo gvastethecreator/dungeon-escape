@@ -3,14 +3,19 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { stairElevation } from "../player/GateWalk";
 import { getShaderProgramModeRegistry } from "../systems/ShaderProgramMode";
 import { requireTslBuilder } from "../systems/TslMaterialModules";
-import { DUNGEON_SURFACE_WORLD_UV_SCALE } from "./TextureTreatment";
+import { DUNGEON_SURFACE_WORLD_UV_SCALE, FLOOR_UV_SCALE } from "./TextureTreatment";
 import { WORLD_TILE_SIZE } from "./WorldMetrics";
 
-function passageMaterial(params: THREE.MeshBasicMaterialParameters, aperture: THREE.Vector4) {
+function passageMaterial(
+  params: THREE.MeshBasicMaterialParameters,
+  aperture: THREE.Vector4,
+  projection: THREE.Matrix4,
+) {
   if (getShaderProgramModeRegistry().mode === "tsl") {
     return requireTslBuilder<typeof import("./GateTunnel.tsl").passageMaterialTsl>("gate-passage")(
       params,
       aperture,
+      projection,
     );
   }
   const material = new THREE.MeshBasicMaterial(params);
@@ -19,12 +24,14 @@ function passageMaterial(params: THREE.MeshBasicMaterialParameters, aperture: TH
   material.onBeforeCompile = (shader) => {
     shader.uniforms.aperture = { value: aperture };
     const header = "uniform vec4 aperture; varying vec3 vGate;\n";
+    shader.uniforms.stairProjection = { value: projection };
     shader.vertexShader =
+      "uniform mat4 stairProjection;\n" +
       header +
       shader.vertexShader.replace(
         "#include <project_vertex>",
         `vGate = vec3(position.xy * aperture.z - aperture.xy * position.z, aperture.z - position.z);
-      #include <project_vertex>`,
+      gl_Position = projectionMatrix * modelViewMatrix * stairProjection * vec4(position, 1.0);`,
       );
     shader.fragmentShader =
       header +
@@ -44,7 +51,10 @@ function passageMaterial(params: THREE.MeshBasicMaterialParameters, aperture: TH
 export function createPassage() {
   const root = new THREE.Group();
   root.name = "Gate stair";
-  root.matrixAutoUpdate = false;
+  // Object matrices must stay affine. When a translated gate contains a
+  // projective matrix, the renderer can reverse winding and cull the entire
+  // landing. Apply the compression only in the vertex shader and to the hero.
+  const projection = new THREE.Matrix4();
   const light = new THREE.Color();
   const aperture = new THREE.Vector4(0, 0, 0, 0);
   // The composite uses alpha to correct nearby walls for torch falloff.
@@ -59,8 +69,8 @@ export function createPassage() {
     blendSrcAlpha: THREE.ZeroFactor,
     blendDstAlpha: THREE.ZeroFactor,
   };
-  const stone = passageMaterial(surfaceParams, aperture);
-  const paving = passageMaterial(surfaceParams, aperture);
+  const stone = passageMaterial(surfaceParams, aperture, projection);
+  const paving = passageMaterial(surfaceParams, aperture, projection);
   const walls: THREE.BufferGeometry[] = [];
   const box = (w: number, h: number, d: number, x: number, y: number, z: number) =>
     new THREE.BoxGeometry(w, h, d).translate(x, y, z);
@@ -135,18 +145,25 @@ export function createPassage() {
   }
   // Unwrap the paving along the entire stair, including each vertical drop.
   // Shared edges and continuous V replace split boxes and open back faces.
-  const profile: [number, number, number][] = [[0, 0, 1]];
+  const profile: [number, number, number][] = [
+    [0, 0, 0.94],
+    [0.065, 0.024, 1.43],
+    [0.19, 0.023, 1.24],
+    [0.23, 0, 0.7],
+    [0.43, 0, 1],
+  ];
   for (let i = 2; i < 16; i++) {
     const depth = i * 0.5;
     const top = stairElevation(depth - 0.25);
     profile.push(
-      [depth - 0.035, top, 1],
-      [depth, top, 1.22],
+      [depth - 0.09, top, 0.84],
+      [depth - 0.027, top, 1.8],
+      [depth, top, 1.42],
       [depth, stairElevation(depth + 0.25), 0.54],
     );
   }
   profile.push([8, stairElevation(8), 1], [12, stairElevation(12), 1]);
-  const columns = 7;
+  const columns = 13;
   const stair = new THREE.PlaneGeometry(2.4, 1, columns - 1, profile.length - 1);
   const coords = stair.getAttribute("position");
   for (let i = 0; i < coords.count; i++) {
@@ -156,6 +173,7 @@ export function createPassage() {
   stair.computeVertexNormals();
   // Match the room shader and the narrower horizontal courses in ResidentShell.
   const repeats = DUNGEON_SURFACE_WORLD_UV_SCALE / WORLD_TILE_SIZE;
+  const pavingRepeats = FLOOR_UV_SCALE / WORLD_TILE_SIZE;
   function surface(geometry: THREE.BufferGeometry, mat: THREE.MeshBasicMaterial) {
     const pos = geometry.getAttribute("position"),
       uv = geometry.getAttribute("uv"),
@@ -167,7 +185,7 @@ export function createPassage() {
         y = pos.getY(i),
         z = pos.getZ(i);
       if (mat === paving) {
-        uv.setXY(i, x * repeats + 0.5, (-z - y) * repeats);
+        uv.setXY(i, x * pavingRepeats + 0.5, (-z - y) * pavingRepeats);
       } else {
         const side = Math.abs(normal.getX(i)) > Math.abs(normal.getY(i));
         const cap = !side && Math.abs(normal.getY(i)) > 0.5;
@@ -183,20 +201,31 @@ export function createPassage() {
     for (let i = 0; i < pos.count; i++) {
       const depth = -pos.getZ(i);
       const edge = mat === paving ? profile[Math.floor(i / columns)]![2] : 1;
-      const direct = mat === paving ? 0.85 : 0.52 + 0.16 * Math.max(0, normal.getZ(i));
+      const direct = mat === paving ? 0.92 : 0.88 + 0.25 * Math.max(0, normal.getZ(i));
       const glow =
-        0.27 +
-        0.42 * Math.exp(-((depth - 2.7) ** 2) * 0.65) +
-        0.78 * THREE.MathUtils.smoothstep(depth, 3.8, 8.4);
-      const value = edge * direct * glow * (1 - 0.23 * Math.abs(pos.getX(i)));
-      colors.setXYZ(i, value, value, value);
+        0.38 +
+        0.36 * Math.exp(-depth * depth) +
+        0.69 * Math.exp(-((depth - 2.7) ** 2) * 0.65) +
+        1.42 * THREE.MathUtils.smoothstep(depth, 3.8, 8.4);
+      // Boots polish the centre of each tread. Leave debris against the jambs.
+      const x = pos.getX(i);
+      const wear =
+        mat === paving
+          ? 1.26 -
+            0.84 *
+              THREE.MathUtils.smoothstep(Math.abs(x + 0.095 * Math.sin(depth * 3.1)), 0.29, 1.17)
+          : 1;
+      const value = edge * direct * glow * wear * (1 - 0.23 * Math.abs(x));
+      // Carry a little of the warm spill across the bevel into the cooler stair.
+      const spill = mat === paving ? (1 - THREE.MathUtils.smoothstep(depth, 0, 1.9)) * wear : 0;
+      colors.setXYZ(i, value * (1 + 1.83 * spill), value * (1 + 0.59 * spill), value);
     }
   }
   surface(mergeGeometries(walls), stone);
   for (const part of walls) part.dispose();
   surface(stair, paving);
   // Keep the glow behind the landing, off the textured surfaces.
-  const mist = passageMaterial(surfaceParams, aperture);
+  const mist = passageMaterial(surfaceParams, aperture, projection);
   const end = new THREE.PlaneGeometry(4.2, 4.8, 20, 16);
   const endPos = end.getAttribute("position");
   const radiance = new THREE.BufferAttribute(new Float32Array(endPos.count * 3), 3);
@@ -215,12 +244,14 @@ export function createPassage() {
       side: THREE.DoubleSide,
     },
     aperture,
+    projection,
   );
   veil.forceSinglePass = true;
   const dust = new THREE.Mesh(air, veil);
   dust.frustumCulled = false;
   root.add(dust);
   const eye = new THREE.Vector3();
+  const centers = new Float32Array(108);
   function atmosphere(light: THREE.Color, final: boolean) {
     const points: number[] = [],
       colors: number[] = [];
@@ -232,7 +263,8 @@ export function createPassage() {
       const x = 1.06 * Math.sin(34 * i),
         z = -0.48 - 7.4 * ((i * 0.618) % 1),
         y = stairElevation(-z) + 1.7 + 1.41 * Math.cos(21 * i);
-      const r = (final ? 1 : 1.48) * (0.0016 + 0.0019 * (i % 4));
+      const r = (final ? 1 : 1.87) * (0.0016 + 0.0019 * (i % 4));
+      centers[i] = x;
       vertex(x - r, y, z, 0.27, 3);
       vertex(x + r, y, z, 0.52, 3);
       vertex(x, y + r * 1.65, z, 0.85, 5);
@@ -241,31 +273,46 @@ export function createPassage() {
     air.setAttribute("color", new THREE.Float32BufferAttribute(colors, 4));
   }
   atmosphere(light, false);
+  const finish = new THREE.Color();
+  let strength = 1;
+  function illuminate(value: number) {
+    if (strength === value) return;
+    strength = value;
+    stone.color.copy(finish).multiplyScalar(value);
+    paving.color.copy(stone.color);
+    veil.color.setScalar(value);
+    mist.color.setScalar(value);
+  }
   function advance(clock: number, reduced: boolean) {
     if (reduced) return;
     const pulse = Math.sin(clock * 2.3) + 0.4 * Math.sin(clock * 6.7);
-    mist.color.setScalar(1 + 0.085 * pulse);
+    mist.color.setScalar(strength * (1 + 0.085 * pulse));
     const pos = air.getAttribute("position");
+    const color = air.getAttribute("color");
     for (let j = 0; j < pos.count; j += 3) {
-      const y =
-        stairElevation(-pos.getZ(j)) +
-        0.32 +
-        ((j * 0.33 + clock * (0.23 + (j % 7) * 0.034)) % 2.86);
-      const height = pos.getY(j + 2) - pos.getY(j);
-      pos.setY(j, y);
-      pos.setY(j + 1, y);
-      pos.setY(j + 2, y + height);
+      const phase = j * 2.399 + clock * (0.43 + (j % 7) * 0.095);
+      const drift = (j * 0.381966 + clock * (0.025 + (j % 11) * 0.005)) % 1;
+      const x = centers[j / 3]! + 0.08 * Math.sin(phase) + 0.03 * Math.cos(phase * 1.7);
+      const y = stairElevation(-pos.getZ(j)) + 0.18 + drift * 2.87 + 0.08 * Math.cos(phase);
+      const fade = Math.sin(drift * Math.PI) * (0.64 + 0.29 * Math.sin(phase * 1.31));
+      const r = (pos.getX(j + 1) - pos.getX(j)) * 0.5;
+      pos.setXY(j, x - r, y);
+      pos.setXY(j + 1, x + r, y);
+      pos.setXY(j + 2, x, y + r * 1.65);
+      color.setW(j, fade * 0.27);
+      color.setW(j + 1, fade * 0.52);
+      color.setW(j + 2, fade * 0.85);
     }
-    pos.needsUpdate = true;
+    pos.needsUpdate = color.needsUpdate = true;
   }
   // The stair travels with the player while the old floor releases its resources.
   function enter(gate: THREE.Group) {
+    illuminate(1);
     const scene = new THREE.Scene();
     scene.position.copy(gate.position);
     scene.rotation.copy(gate.rotation);
     scene.add(root);
-    root.matrix.identity();
-    root.matrixWorldNeedsUpdate = true;
+    projection.identity();
     root.visible = true;
     aperture.set(0, 0, 0, 3.19);
     return {
@@ -282,6 +329,7 @@ export function createPassage() {
   }
   return {
     root,
+    projection,
     light,
     enter,
     advance,
@@ -291,15 +339,16 @@ export function createPassage() {
       wall.wrapS = wall.wrapT = floor.wrapS = floor.wrapT = THREE.RepeatWrapping;
       light.setHex(final ? 0xc3e2ff : tint);
       atmosphere(light, final);
-      stone.color.copy(light).multiplyScalar(0.68).addScalar(0.32);
-      paving.color.copy(stone.color);
+      finish.copy(light).multiplyScalar(0.82).addScalar(0.28);
+      strength = -1;
+      illuminate(1);
       for (let i = 0; i < endPos.count; i++) {
         const x = (skyGrid.getX(i) - 0.5) * 4.2,
           y = (skyGrid.getY(i) - 0.5) * 4.8;
         endPos.setXYZ(i, x, stairElevation(8) + 1.77 + y, final ? -8.14 : -11.86);
         const d = (x + 0.13 * Math.sin(5 * y)) ** 2 * 1.24 + (y - 0.12) ** 2 * 0.46;
-        const glow = final ? 3.8 : 0.12 + 1.46 * Math.exp(-1.25 * d);
-        const core = final ? 0 : 0.38 * Math.exp(-7 * d);
+        const glow = final ? 3.8 : 0.36 + 2.55 * Math.exp(-0.83 * d);
+        const core = final ? 0 : 0.62 * Math.exp(-4 * d);
         radiance.setXYZ(
           i,
           light.r * glow + core,
@@ -312,31 +361,19 @@ export function createPassage() {
     project(position: THREE.Vector3, gate: THREE.Group) {
       if (root.parent !== gate) return;
       gate.worldToLocal(eye.copy(position));
-      aperture.set(eye.x, eye.y, eye.z, gate.userData.opening);
-      root.visible = aperture.w > 0 && eye.z > -0.14;
+      // The bars occlude the dim stair between pickups. Only the rising
+      // grille exposes the full destination light and its beam on the floor.
+      const charge = gate.userData.keyCharge;
+      const gap = gate.userData.opening;
+      aperture.set(eye.x, eye.y, eye.z, charge > 0 ? 3.19 : gap);
+      root.visible = aperture.w > 0 && eye.z > 0;
       if (!root.visible) return;
+      const dim = charge * (0.018 + 0.013 * charge);
+      illuminate(THREE.MathUtils.lerp(dim, 1, THREE.MathUtils.smoothstep(gap, 0, 2.7)));
       // Keep the stair inside the recess in depth only. Each vertex remains on
       // its original sightline from this eye, including on oblique approaches.
       const k = 1 / (eye.z + 0.94);
-      root.matrix.set(
-        1,
-        0,
-        -eye.x * k,
-        0,
-        0,
-        1,
-        -eye.y * k,
-        0,
-        0,
-        0,
-        1 - eye.z * k,
-        0,
-        0,
-        0,
-        -k,
-        1,
-      );
-      root.matrixWorldNeedsUpdate = true;
+      projection.set(1, 0, -eye.x * k, 0, 0, 1, -eye.y * k, 0, 0, 0, 1 - eye.z * k, 0, 0, 0, -k, 1);
     },
   };
 }
