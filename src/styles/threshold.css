@@ -99,20 +99,24 @@ body.is-booting #menu-corridor {
 }
 /* Keep the first HUD paint out of the input handoff. Chromium can cull
    layers under a fully opaque cover. The shell is inert during boot. */
-.boot-screen[data-loading-maps]:not(.is-done) {
+.boot-screen:not(.is-done) {
   opacity: 0.995;
 }
 /* Only the iron backdrop dissolves over the corridor's own title. */
 .boot-screen[data-loading-maps].is-done .boot-screen__inner {
   opacity: 0;
 }
-body.is-booting:has(#boot-screen[data-loading-maps])
+body.is-booting:has(#boot-screen:not([hidden], .is-done)):not(:has(.threshold))
   .app-shell
   > :is(.play-hud, .reticle, #interaction-prompt, #pickup-feedback) {
   display: block;
   visibility: visible;
   opacity: 0.01;
   will-change: opacity;
+  /* Paint the sight at its in-game opacity under the 99.5% boot cover. */
+  &:is(.play-hud, .reticle) {
+    opacity: 0.28;
+  }
   /* Keep the real prompt and reward typography in the first paint. */
   &#interaction-prompt {
     display: flex !important;
@@ -125,8 +129,13 @@ body.is-booting:has(#boot-screen[data-loading-maps])
     opacity: 1;
   }
 }
-/* Rasterize the key images and count separately from their fading rail.
+.reticle {
+  will-change: opacity;
+}
+/* Keep the filtered instruments on their own layers through the first fade.
+   Rasterize the key images and count separately from their fading rail.
    Combining them stalls Chromium's first raster flush on control handoff. */
+.play-hud :is(.inventory, .run-timer, .play-progress),
 .play-hud .key-slot:before,
 .inventory #key-count {
   will-change: transform;
