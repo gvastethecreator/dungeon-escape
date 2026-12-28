@@ -2609,9 +2609,6 @@ kbd {
   /* One clear lane above the vitals, ammunition and key row. */
   bottom: 136px;
 }
-.app-shell:has(.interaction-prompt:not([hidden])) .play-objective {
-  visibility: hidden;
-}
 /* Project in viewport pixels. Percentage translations include the current key and action. */
 #interaction-prompt {
   --limit: calc(50vw - var(--hud-inset));
@@ -2676,8 +2673,7 @@ kbd {
   align-items: center;
   image-rendering: pixelated;
 }
-.pickup-feedback,
-.play-objective {
+.pickup-feedback {
   background: linear-gradient(90deg, transparent, #0b0808ea 14% 86%, transparent);
   text-shadow: 0 2px 3px black;
 }
@@ -2718,7 +2714,6 @@ kbd {
 .pickup-feedback[data-kind="shotgun"] {
   --token: url("/assets/ui/relicario/shell.webp");
 }
-.app-shell:has(.pickup-feedback.is-active) .play-objective,
 .app-shell:has(.map-panel.is-expanded)
   :is(.reticle, .interaction-prompt, .play-objective, .pickup-feedback) {
   visibility: hidden;
@@ -3386,8 +3381,7 @@ kbd {
   }
 }
 
-body:has(.item-break:not([hidden]) .break-line:not(:empty))
-  :is(.play-objective, .pickup-feedback) {
+body:has(.item-break:not([hidden]) .break-line:not(:empty)) .pickup-feedback {
   visibility: hidden;
 }
 .item-break {

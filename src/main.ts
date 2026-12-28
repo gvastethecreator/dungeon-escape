@@ -218,7 +218,6 @@ import { createRendererInspector, type RendererDiagnostics } from "./debug/Rende
 import { elements } from "./ui/AppElements";
 import { createDisplayPostFxLab } from "./ui/DisplayPostFxLab";
 import { PauseSession } from "./ui/PauseSession";
-import { movementHint } from "./input/actionNames";
 import { input as mapper, controls } from "./ui/Controls";
 import { bindSettingsPages } from "./ui/SettingsPages";
 import { startMenuInput, startWelcomeInput } from "./ui/MenuInput";
@@ -1725,10 +1724,8 @@ function showRunHint() {
       [{ opacity: 1 }, { opacity: 1, offset: 0.92 }, { opacity: 0 }],
       5400,
     );
-  const text = first
-    ? `${COPY.objective.intro} · ${movementHint(controls.actionLabel)}`
-    : COPY.objective.intro;
-  showObjectiveBanner(text, "hunt", first ? 5400 : 3400, 1500);
+  const { keysFound, keysTotal } = playRuntime.state().quest;
+  showObjectiveBanner(COPY.objective.findKeys(keysFound, keysTotal));
 }
 
 // Dirty-tracking for the quest HUD. syncQuestHud() runs every simulation frame;
@@ -1739,12 +1736,8 @@ function syncQuestHud(): void {
   if (!runHud.syncQuest(playRuntime.state().quest) || deathBlood.running) return;
   // The fourth key opened the gate: one banner, and a stronger music bed.
   setActiveBiomeMusic();
-  showObjectiveBanner(
-    openGateLeadsToEscape() ? COPY.objective.openGate : COPY.objective.nextGate,
-    "gate",
-    3600,
-    1500,
-  );
+  const gate = openGateLeadsToEscape() ? COPY.objective.openGate : COPY.objective.nextGate;
+  showObjectiveBanner(gate, "gate");
 }
 
 function applyPersistedRunSession(plan: RunResumeActivationPlan): void {
@@ -3915,6 +3908,13 @@ function stepRun(
     if (effects.questKeysFound !== undefined) {
       elements.shell.dataset.gateOpen = effects.questGateOpen ? "true" : "false";
       elements.shell.dataset.keys = String(effects.questKeysFound);
+      if (!effects.questGateOpen) {
+        showObjectiveBanner(
+          COPY.objective.findKeys(effects.questKeysFound, state.quest.keysTotal),
+          "hunt",
+          2100,
+        );
+      }
       updateObjective();
     }
     runHud.shotgunPumpRemaining = worldUpdate.shotgunPumpRemaining;

@@ -477,7 +477,6 @@ body[data-biome-id] .scene-loader {
   }
   .welcome-content:has(.welcome-leaderboard.is-expanded:not([hidden])) .welcome-home,
   :is(.welcome-profile, .status-chip, .biome-event-status, .uc-slip, .uc-help)[hidden],
-  .play-objective.is-fading,
   [data-engine-mode="play"] .options-menu.is-closing[hidden] .options-card,
   .end-overlay[hidden] .end-card,
   .folding-plan {
@@ -487,11 +486,6 @@ body[data-biome-id] .scene-loader {
     & * {
       pointer-events: none !important;
     }
-  }
-  .play-objective.is-fading {
-    opacity: 1;
-    transform: translateX(-50%);
-    transition: none;
   }
   .folding-plan {
     --ash-time: 230ms;

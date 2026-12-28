@@ -20,11 +20,13 @@ import { TIME_FREEZE_DURATION_SECONDS } from "../game/TimeFreeze";
 export const COPY = {
   objective: {
     label: "OBJECTIVE",
-    /** Run intro banner (fades after a few seconds). */
-    intro: "Find the four keys",
-    findKeys: (found: number, total: number) => `Find the four keys (${found}/${total})`,
-    openGate: "All keys bound. Reach the open gate",
-    nextGate: "All keys bound. Walk through the gate",
+    findKeys: (found: number, total: number) => {
+      const left = total - found;
+      if (!found) return total === 1 ? "Find the key" : `Find the ${total} keys`;
+      return left === 1 ? "1 key left" : `${left} keys left`;
+    },
+    openGate: "Escape through the open gate",
+    nextGate: "Walk through the open gate",
     escape: "Escape through the iron gate",
   },
   threat: {
@@ -123,7 +125,7 @@ export const COPY = {
     generation: (profile: string, mood: string) =>
       `Profile ${profile} · mood ${mood}. Collect four keys. Avoid the presence.`,
     /** Player-facing line after a map loads (no tech profile / renderer timing). */
-    generationPlayer: (mood: string) => `${mood}. Find the four keys. Avoid the presence.`,
+    generationPlayer: (mood: string) => `${mood}. Find the 4 keys. Avoid the presence.`,
     pushOk: "Map params sent to the server (best effort).",
     pushOffline: "Server offline · local only.",
     serverOnline: (active: string, count: number) =>

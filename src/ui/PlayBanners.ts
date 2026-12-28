@@ -5,11 +5,13 @@ import { projectPickupFeedback } from "./PickupFeedback";
 
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)");
 
+let arrival: Animation | undefined;
 let objectiveBannerTimer: ReturnType<typeof setTimeout> | null = null;
 let objectiveFadeTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** Cancel the running hold and fade. */
 export function clearObjectiveBannerTimers(): void {
+  arrival?.cancel();
   if (objectiveBannerTimer !== null) {
     clearTimeout(objectiveBannerTimer);
     objectiveBannerTimer = null;
@@ -28,7 +30,7 @@ export function showObjectiveBanner(
   text: string,
   state: "hunt" | "gate" | "escaped" = "hunt",
   holdMs = 3200,
-  fadeMs = 1400,
+  fadeMs = 220,
 ): void {
   clearObjectiveBannerTimers();
   const el = elements.playObjective;
@@ -37,6 +39,13 @@ export function showObjectiveBanner(
   el.dataset.state = state;
   el.classList.remove("is-fading");
   el.classList.add("is-visible");
+  arrival = el.animate(
+    [
+      { opacity: 0, translate: REDUCED_MOTION.matches ? "none" : "0 -6px" },
+      { opacity: 1, translate: "none" },
+    ],
+    { duration: 180, easing: "ease-out" },
+  );
   objectiveBannerTimer = setTimeout(() => {
     el.classList.add("is-fading");
     el.classList.remove("is-visible");

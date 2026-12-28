@@ -187,26 +187,6 @@ body {
   --rail: linear-gradient(90deg, #080808e6, #080808a8 76%, transparent);
   --readout: 0 2px 2px #000, 0 0 4px #000, 0 0 8px #000;
 }
-.play-hud .play-vitals {
-  bottom: 12px;
-  width: 76px;
-  height: 108px;
-  transform-origin: bottom center;
-}
-.health-value {
-  position: absolute;
-  z-index: 10;
-  bottom: 0;
-  left: 0;
-  width: 76px;
-  color: var(--ink);
-  font-size: var(--instrument);
-  text-shadow: var(--readout);
-  text-align: center;
-}
-.is-low + .health-value {
-  color: var(--warning);
-}
 .play-hud .run-timer {
   top: 8px;
   right: 200px;
@@ -343,7 +323,7 @@ body {
   }
 }
 .hazard-status[data-hazard] {
-  left: calc(var(--hud-inset) + 86px * var(--relic-scale));
+  left: calc(var(--hud-inset) + 96px * var(--relic-scale));
   bottom: calc(6dvh + 12px * var(--relic-scale));
   transform: none;
   min-width: 0;
@@ -362,17 +342,28 @@ body {
     visibility: hidden;
   }
 }
-.play-hud .play-objective,
 .pickup-feedback {
   padding: 8px 32px;
   text-align: center;
   max-width: 52%;
   background: linear-gradient(90deg, transparent, #080808da 15% 85%, transparent);
 }
-.play-hud .play-objective {
-  bottom: 46px;
-  color: var(--ink);
-  font-size: 26px;
+#play-objective {
+  transition: opacity 220ms ease-out;
+  transform: translateX(-50%);
+  top: 10%;
+  bottom: auto;
+  padding: 0;
+  background: none;
+  text-align: center;
+  font: 32px/1.2 var(--font-gothic);
+  color: white;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 2.5px #080808;
+  text-shadow: 0 2px 2px black;
+  &[data-state="gate"] {
+    color: var(--accent);
+  }
 }
 .pickup-feedback {
   transform: translateX(-50%);
@@ -396,7 +387,7 @@ body {
     bottom: 88px;
   }
   .app-shell:has(.interaction-prompt:not([hidden])) .pickup-feedback {
-    top: 16%;
+    top: 26%;
     bottom: auto;
   }
 }
