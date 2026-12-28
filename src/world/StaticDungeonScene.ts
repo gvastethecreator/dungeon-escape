@@ -2326,7 +2326,8 @@ export class StaticDungeonScene {
     const material = new THREE.MeshBasicMaterial({
       name: "Static prop contact shadow material",
       map: this.getStaticContactShadowTexture(),
-      color: deposit[this.activeMood.id],
+      // The lit paving now carries the pigment. Keep this unlit grain in shadow.
+      color: new THREE.Color(deposit[this.activeMood.id]).multiplyScalar(0.19),
       transparent: true,
       opacity: this.activeMood.id === "backrooms" ? 0.26 : 0.61,
       depthWrite: false,

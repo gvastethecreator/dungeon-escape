@@ -41,7 +41,7 @@ import {
   uv,
   vec2,
 } from "three/tsl";
-import type { MeshStandardNodeMaterial } from "three/webgpu";
+import type { MeshStandardNodeMaterial, Node } from "three/webgpu";
 
 import { registerTslBuilder } from "../systems/TslMaterialModules";
 import {
@@ -196,7 +196,11 @@ function dungeonSurfaceMacroVariation(material: MeshStandardNodeMaterial) {
 }
 
 /** Keep the slope, the pigment and the puddle reflection on the same grains. */
-function floorResponse(material: MeshStandardNodeMaterial, wear: FloorWear) {
+function floorResponse(
+  material: MeshStandardNodeMaterial,
+  wear: FloorWear,
+  address: Node<"vec2">,
+) {
   const p = positionWorld.xz;
   const field = texture(wear.mask, p.mul(uniform(wear.scale)).add(0.5));
   const rock = texture(wear.grain, vec2(dot(p, vec2(0.11, -0.074)), dot(p, vec2(0.074, 0.11)))).a;
@@ -206,7 +210,6 @@ function floorResponse(material: MeshStandardNodeMaterial, wear: FloorWear) {
     vec2(p.x, p.y.negate().div(finish.w)).mul(0.51).add(rock.mul(0.15)),
   );
   const closeUp = smoothstep(2.6, 9.5, positionView.z.negate()).oneMinus();
-  const address = uv().add(attribute("aTileUvOffset", "vec2")).mul(FLOOR_UV_SCALE);
   const relief = Fn(() => (material.aoMap ? texture(material.aoMap, address).r : float(0.52)))();
   const grit = grain.b.sub(grain.a.mul(0.83)).sub(0.085);
   const mottling = rock.sub(0.5).mul(0.86).add(grain.a.sub(0.5).mul(0.55)).add(grit.mul(0.67));
@@ -286,13 +289,17 @@ export function enableDungeonSurfaceShaderTsl(
   // Match GLSL: (mapUv + aTileUvOffset) * world scale on map/normal/rough/metal/ao.
   // Missing `aTileUvOffset` generates a vec2(0) constant in r185 AttributeNode.
   // Room surface maps keep identity repeat/offset, so pre-transform UV replacement matches.
-  material.contextNode = replaceDefaultUV(() => uv().add(tileUvOffset).mul(uvScale));
+  const origin = floorWear
+    ? tileUvOffset.add(attribute("aFloorShear", "vec2").mul(uv().yx))
+    : tileUvOffset;
+  const address = uv().add(origin).mul(uvScale);
+  material.contextNode = replaceDefaultUV(() => address);
   // colorNode replaces NodeMaterial's default diffuse path. `materialColor`
   // already samples `material.map` × `material.color` (MaterialNode.COLOR).
-  const floor = floorWear && floorResponse(material, floorWear);
-  const base = Fn(() =>
-    materialColor.mul(floor ? vec4(floor.tone, 1) : dungeonSurfaceMacroVariation(material)),
-  )();
+  const floor = floorWear && floorResponse(material, floorWear, address);
+  const base = floor
+    ? materialColor.mul(vec4(floor.tone, 1))
+    : Fn(() => materialColor.mul(dungeonSurfaceMacroVariation(material)))();
   if (grid) {
     const window = uniform(grid.transform);
     const uvLight = positionWorld.xz.add(normalWorld.xz.mul(0.18)).sub(window.xy).mul(window.z);

@@ -96,6 +96,13 @@ const finishes: Record<
   },
 };
 
+// Interpolate a small displacement across each course of natural stone.
+// Adjacent cells use the very same endpoints. Keep machined seams straight.
+export function floorDrift(mood: DungeonMoodId, row: number): number {
+  if (mood === "iron" || mood === "grim" || mood === "obsidian" || mood === "ash") return 0;
+  return 0.185 * Math.sin(row * 1.31) + 0.109 * Math.sin(row * 1.97);
+}
+
 export class FloorWear {
   private readonly pixels = new Uint8Array(SIZE * SIZE * 4);
   readonly mask = filtered(this.pixels, SIZE);
@@ -190,7 +197,7 @@ export class FloorWear {
       stamp(0, p.x, p.z, 0.38, 0.32, 0.68);
     }
     for (const { cell } of runtime.hazardTileSystem?.placements ?? [])
-      stamp(0, X(cell), Z(cell), half * 0.66, half * 0.66, 0.63);
+      stamp(0, X(cell), Z(cell), half * 0.79, half * 0.79, 0.72);
     for (const cell of d.decoration ?? [])
       if (cell.kind === "pool" || cell.kind === "lake")
         stamp(2, X(cell), Z(cell), half, half, 1.16);

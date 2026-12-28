@@ -63,7 +63,7 @@ const plane = new THREE.PlaneGeometry(1, 1, 6, 6);
 export class FloorLitter extends SceneGeometry {
   private readonly patches = Array.from({ length: 54 }, () => [] as { x: number; z: number }[]);
   finish(width: number, height: number, tile: number) {
-    this.floorUVs(width, height, tile, FLOOR_UV_SCALE);
+    this.floorUVs(width, height, tile, FLOOR_UV_SCALE, this.mood);
   }
   private readonly pose = new THREE.Object3D();
   constructor(

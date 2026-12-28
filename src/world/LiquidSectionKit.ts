@@ -1,7 +1,7 @@
 import { torchTint } from "../systems/LivingLight";
 import { reflectionFunctions, waterReflection } from "./WaterReflection";
 import { WALL } from "../dungeon/generateDungeon";
-import { dungeonFloorUvOffset } from "./ResidentShell";
+import { floorProjection } from "./ResidentShell";
 import * as THREE from "three";
 import { createSeededRandom } from "../core/random";
 import type { BiomeId } from "../systems/BiomeIdentity";
@@ -164,7 +164,7 @@ function applyLiquidMaterialGlsl(
       });
     shader.vertexShader =
       `attribute vec4 liquidShared;
-${lava ? "" : "attribute vec2 liquidTile;attribute vec4 liquidRoom;"}
+${lava ? "" : "attribute vec4 liquidTile;attribute vec4 liquidRoom;"}
 varying vec4 vShared;
 ${lava ? "" : "varying vec2 vTile;varying vec4 vRoom;"}
 varying vec2 vLiquidUv, vWater;
@@ -174,7 +174,7 @@ uniform float uLiquidTime;
         "#include <begin_vertex>",
         `
 #include <begin_vertex>
-vShared=liquidShared; ${lava ? "" : "vTile=liquidTile;vRoom=liquidRoom;"}
+vShared=liquidShared; ${lava ? "" : "vTile=liquidTile.xy+liquidTile.zw*uv.yx;vRoom=liquidRoom;"}
 vLiquidUv=uv;
 vWater=(instanceMatrix * vec4(position,1.)).xz;
 ${
@@ -490,7 +490,7 @@ export function createLiquidSectionKit(
     {
       // An offset of one hides a shared edge from the shader's distance test.
       const shared = new THREE.InstancedBufferAttribute(new Float32Array(cells.length * 4), 4);
-      const tiles = new THREE.InstancedBufferAttribute(new Float32Array(cells.length * 2), 2);
+      const tiles = new THREE.InstancedBufferAttribute(new Float32Array(cells.length * 4), 4);
       const rooms = new THREE.InstancedBufferAttribute(new Float32Array(cells.length * 4), 4);
       let index = 0;
       for (const section of sections) {
@@ -509,7 +509,7 @@ export function createLiquidSectionKit(
           }
         for (const cell of section.cells) {
           if (!cooling) {
-            tiles.setXY(index, ...dungeonFloorUvOffset(cell));
+            tiles.setXYZW(index, ...floorProjection(cell, mood));
             rooms.setXYZW(index, bounds.min.x, bounds.min.y, bounds.max.x, bounds.max.y);
           }
           for (const [edge, [dx, dy]] of NEIGHBORS.entries()) {

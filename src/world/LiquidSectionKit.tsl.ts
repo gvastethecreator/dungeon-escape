@@ -68,7 +68,8 @@ export function createLiquidMaterialTsl(
     const hand = uniform(motion.hand),
       lamp = uniform(motion.lamp);
     const room = attribute("liquidRoom", "vec4");
-    const address = attribute("liquidTile", "vec2").add(cell).mul(FLOOR_UV_SCALE);
+    const tile = attribute("liquidTile", "vec4");
+    const address = tile.xy.add(cell).add(tile.zw.mul(cell.yx)).mul(FLOOR_UV_SCALE);
     const gaze = p.sub(cameraPosition.xz),
       range = gaze.length(),
       dir = gaze.div(range.max(0.001));

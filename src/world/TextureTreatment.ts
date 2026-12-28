@@ -476,7 +476,7 @@ export function enableDungeonSurfaceShaderGlsl(
         "#include <common>",
         /* glsl */ `#include <common>
 attribute vec2 aTileUvOffset;
-attribute vec2 aWallWear;
+${floorWear ? "attribute vec2 aFloorShear;" : "attribute vec2 aWallWear;"}
 varying vec3 vBfWorldPos;
 varying vec4 vWallWear;
 varying vec3 vBfWorldNormal;
@@ -504,27 +504,28 @@ varying vec3 vBfWorldNormal;
 	#endif
 	bfWp = modelMatrix * bfWp;
 	vBfWorldPos = bfWp.xyz;
-    vWallWear = vec4(aWallWear, position.xz);
+    ${floorWear ? "" : "vWallWear = vec4(aWallWear, position.xz);"}
 }
 `,
       )
       .replace(
         "#include <uv_vertex>",
         /* glsl */ `#include <uv_vertex>
+vec2 tileOrigin = aTileUvOffset ${floorWear ? "+ aFloorShear * uv.yx" : ""};
 #ifdef USE_MAP
-	vMapUv = ( vMapUv + aTileUvOffset ) * ${uvScale};
+	vMapUv = ( vMapUv + tileOrigin ) * ${uvScale};
 #endif
 #ifdef USE_NORMALMAP
-	vNormalMapUv = ( vNormalMapUv + aTileUvOffset ) * ${uvScale};
+	vNormalMapUv = ( vNormalMapUv + tileOrigin ) * ${uvScale};
 #endif
 #ifdef USE_ROUGHNESSMAP
-	vRoughnessMapUv = ( vRoughnessMapUv + aTileUvOffset ) * ${uvScale};
+	vRoughnessMapUv = ( vRoughnessMapUv + tileOrigin ) * ${uvScale};
 #endif
 #ifdef USE_METALNESSMAP
-	vMetalnessMapUv = ( vMetalnessMapUv + aTileUvOffset ) * ${uvScale};
+	vMetalnessMapUv = ( vMetalnessMapUv + tileOrigin ) * ${uvScale};
 #endif
 #ifdef USE_AOMAP
-	vAoMapUv = ( vAoMapUv + aTileUvOffset ) * ${uvScale};
+	vAoMapUv = ( vAoMapUv + tileOrigin ) * ${uvScale};
 #endif
 `,
       );
