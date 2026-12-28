@@ -18,7 +18,7 @@ const FLOOR_NORMAL_SCALE: Record<DungeonMoodId, number> = {
   ancient: 1.16,
   ash: 0.93,
   backrooms: 0.46,
-  frost: 0.43,
+  frost: 0.56,
   fungal: 0.95,
   grim: 0.91,
   iron: 1.09,
