@@ -3992,7 +3992,6 @@ function stepRun(
       endings.showDeath();
     } else if (worldUpdate.gateDescent) {
       audio.playerMoment(world.isShotgunEquipped ? "jam" : "exit");
-      itemBreaks.cross(world);
       walk.begin(
         camera,
         world.gatePosition,
@@ -4159,6 +4158,7 @@ function frame(now: number): void {
     const skip = !!(inputFrame?.actions.jump.pressed || inputFrame?.actions.interact.pressed);
     const dt = running ? Math.min(Math.max(0, seconds), 0.22) : 0;
     heart.mount.mesh.visible = false;
+    if (walk.t === 0 && dt > 0) itemBreaks.cross(world);
     walk.step(dt, reducedMotion, running && skip);
     const { t, cover, stepSound, shut } = walk;
     if (t - dt < 0.45) world.finishGateSparks(dt, walk.camera.position);
@@ -4425,12 +4425,12 @@ function frame(now: number): void {
     playView.feedback.advance(frameDelta, reducedMotion, mapper, audio, world);
   else playView.feedback.reset();
   const lanternMul = lightView(delta);
-  const jam = crossing && itemBreaks.breakAge > 0;
+  const holdingGun = crossing && world.isShotgunEquipped;
   playView.update({
     delta,
     seconds: now * 0.001,
     active: simulationActive || crossing,
-    handsActive: handsActive || jam || arrival.entering,
+    handsActive: handsActive || holdingGun || arrival.entering,
     equipmentDrop: arrival.entering ? 1 - arrival.equipment : 0,
     reducedMotion,
     player,
@@ -4441,8 +4441,8 @@ function frame(now: number): void {
     torchBurn: world.handTorchBurn,
     torchWall,
     lantern: lanternMul,
-    shotgunEquipped: world.isShotgunEquipped || jam,
-    shotgunLoadRemaining: jam ? 0 : world.shotgunLoadRemaining,
+    shotgunEquipped: world.isShotgunEquipped,
+    shotgunLoadRemaining: holdingGun ? 0 : world.shotgunLoadRemaining,
     shotgunWarmth: world.isShotgunEquipped ? world.shotgunWarmth(playerPosition) : 0,
     shotgunWall: world.isShotgunEquipped ? world.shotgunWall(playerPosition, lanternForward) : 0,
     shotgunPumpRemaining: world.shotgunPumpRemaining,
@@ -4638,7 +4638,6 @@ function consumeShellIntent(): void {
               playRuntime.loadFixture("won");
               return showEndOverlay("won");
             case "transition":
-              itemBreaks.cross(world);
               const player = controller.getState();
               walk.begin(
                 camera,
