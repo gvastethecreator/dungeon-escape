@@ -30,9 +30,17 @@ export class Film {
       for (let dx = -w; dx <= w; dx++) this.pixel(x + dx, y + dy, c, a);
     }
   }
-  drop(x: number, y: number, r: number, trail: number, slime = false, variation = 0.5) {
-    const rim = slime ? 0x182009 : 0x240309,
-      mid = slime ? 0x89932b : 0x990712;
+  drop(
+    x: number,
+    y: number,
+    r: number,
+    trail: number,
+    slime = false,
+    variation = 0.5,
+    pigment?: HurtState["spray"],
+  ) {
+    const rim = pigment?.dark ?? (slime ? 0x182009 : 0x240309),
+      mid = pigment?.bright ?? (slime ? 0x89932b : 0x990712);
     // A narrow track widens at the hanging bead. Paint one continuous
     // highlight, with transmitted light collecting along its lower lip.
     const bend = (variation - 0.5) * 3.5;
@@ -61,13 +69,9 @@ export class Film {
             : d > 0.9
               ? rim
               : v > 0.54 + variation * 0.15 && d > 0.52 && u < 0.13
-                ? slime
-                  ? 0xb8d839
-                  : 0xe72414
+                ? (pigment?.mist ?? (slime ? 0xb8d839 : 0xe72414))
                 : d < 0.61
-                  ? slime
-                    ? 0x344115
-                    : 0x500511
+                  ? (pigment?.dark ?? (slime ? 0x344115 : 0x500511))
                   : mid;
         this.pixel(x + i, y + j, color, 0.97 * (1 - smooth(d, 0.91, 1.33)));
       }
@@ -116,6 +120,24 @@ export class HurtFilm extends Film {
     else {
       this.traceSeed = -1;
       this.data.fill(0);
+    }
+    // The recoil spray hits the outer glass independently of damage.
+    // Keep the reticle and the enemy in the centre completely clear.
+    if (s.spray && !s.reduced && s.sprayAge < 0.91) {
+      const t = s.sprayAge;
+      for (let i = 0; i < 31; i++) {
+        const j = s.spraySeed + i * 7;
+        const age = t - 0.043 - 0.079 * noise(j);
+        if (age <= 0) continue;
+        const side = noise(j + 1) > 0.5 ? 1 : -1;
+        const x = W / 2 + side * W * (0.286 + 0.21 * noise(j + 2));
+        const fall = age ** 1.57 * (15 + 80 * noise(j + 4));
+        const y = H * (0.14 + 0.68 * noise(j + 3)) + fall;
+        const r = (0.7 + 4.25 * noise(j + 5) ** 4) * smooth(age, 0, 0.042);
+        this.opacity = (0.49 + 0.41 * noise(j + 3)) * (1 - smooth(age, 0.37, 0.77));
+        if (r > 0.45) this.drop(x, y, r, r > 2 ? fall : 0, false, noise(j + 6), s.spray);
+      }
+      this.opacity = 1;
     }
     if (s.vital > 0) this.critical(s);
     if (s.ice > 0) this.crystals(s.ice);

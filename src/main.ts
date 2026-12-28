@@ -3900,7 +3900,10 @@ function stepRun(
       for (const mark of [0.32, 0.63, 0.94, 1.25, 1.49])
         if (gateTime < mark && world.gateTime >= mark) audio.play("metal", world.gatePosition);
     }
+    const contact = world.takeFluidContact();
+    if (contact) audio.fluidContact(contact);
     const shot = worldUpdate.shotgunFire;
+    if (shot?.hits && world.shotSpray) hurt.splash(world.shotSpray);
     if (shot?.hits)
       audio.shotgunKill(shot.hits, shot.bigKill, shot.shells === 0 && world.spareShells === 0);
     audio.hushForSun(world.sunCharging);
