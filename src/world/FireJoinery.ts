@@ -280,8 +280,10 @@ export class FireJoinery extends SceneGeometry {
     const link = new TorusGeometry(0.086, 0.024, 7, 14);
     const offset = footOffset(link);
     const count = Math.ceil((ceiling - rim) / 0.193);
-    for (let k = 0; k < 3; k++) {
-      const mount = at.clone().multiply(new Matrix4().makeRotationY(0.42 + (k * Math.PI * 2) / 3));
+    // Hang the bowl from opposite eyes along the aisle. This leaves
+    // the player-facing rim clear even when turning to look into it.
+    for (const angle of [0, Math.PI]) {
+      const mount = at.clone().multiply(new Matrix4().makeRotationY(angle));
       const eye = new TorusGeometry(0.1, 0.042, 8, 16).rotateY(Math.PI / 2);
       this.fit(mount, eye, new Matrix4().makeTranslation(0, -0.037, 0.674), 0xbd7d51);
       for (let i = 0; i < count; i++) {
