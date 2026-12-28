@@ -2554,8 +2554,7 @@ kbd {
   :is(.mode-switcher, .record-panel, .options-status, .display-post-fx-launch),
 [data-local-dev-tools="false"] .record-panel,
 [data-local-dev-tools="false"] .mode-switcher,
-.app-shell:not([data-engine-mode="play"])
-  :is(.pause-only, .relic-crest):is(.options-menu *) {
+.app-shell:not([data-engine-mode="play"]) :is(.pause-only, .relic-crest):is(.options-menu *) {
   display: none;
 }
 [data-engine-mode="play"] .options-menu {

@@ -1,3 +1,4 @@
+import { leavePrompt } from "./LeaveRun";
 import { mapLanguage } from "../systems/BiomeIdentity";
 import { actionNames } from "../input/actionNames";
 import { bindDomInput, type InputFrame, type Shortcut, type TouchAction } from "../input";
@@ -25,7 +26,6 @@ export interface PlayInputPorts {
   devTools: boolean;
   closeEditorToolDrawers: () => boolean;
   toggleMap: (expanded?: boolean) => void;
-  restartCurrentMap: () => void;
   rebuild: () => void;
   setEngineMode: (mode: Mode) => void;
 }
@@ -44,9 +44,8 @@ export function bindPlayInput(ports: PlayInputPorts) {
         pause.setDisplayLabOpen(!elements.displayPostFxLab.open);
         break;
       case "restart":
-        if (!playing) ports.rebuild();
-        else if (pause.open) ports.restartCurrentMap();
-        else return false;
+        if (playing) return false;
+        ports.rebuild();
         break;
       default:
         if (!ports.devTools) return false;
@@ -56,6 +55,7 @@ export function bindPlayInput(ports: PlayInputPorts) {
   }
 
   function back(): void {
+    if (leavePrompt.open) return leavePrompt.close();
     if (closeNamePad() || mapResults.open) return;
     if (elements.displayPostFxLab.open) {
       pause.setDisplayLabOpen(false);
@@ -65,13 +65,7 @@ export function bindPlayInput(ports: PlayInputPorts) {
       if (ports.closeEditorToolDrawers()) return;
       if (pause.openedByPointerUnlock) return;
       if (elements.shell.dataset.pausePane === "settings") {
-        const advanced = elements.optionsCard.querySelector<HTMLButtonElement>(
-          '#control-settings:not([hidden]) #control-advanced[aria-expanded="true"]',
-        );
-        if (advanced) {
-          advanced.click();
-          advanced.focus();
-        } else pause.setPane("menu");
+        pause.setPane("menu");
       } else pause.resume();
     } else if (session.mapExpanded) {
       ports.toggleMap(false);
@@ -81,6 +75,7 @@ export function bindPlayInput(ports: PlayInputPorts) {
   }
 
   function activeMenu() {
+    if (leavePrompt.open) return leavePrompt;
     if (mapResults.open) return mapResults;
     return elements.displayPostFxLab.open
       ? elements.displayPostFxLab
@@ -215,6 +210,4 @@ export function syncControlLabels(mapExpanded: boolean): void {
     const hint = button.querySelector("kbd");
     if (hint) hint.textContent = controls.menuLabel("back");
   }
-  const restart = elements.optionsRestart.querySelector("kbd");
-  if (restart) restart.hidden = input.usingPad;
 }

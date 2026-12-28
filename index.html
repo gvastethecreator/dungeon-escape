@@ -158,6 +158,15 @@
                   </button>
                   <button id="score-retry" type="button" class="welcome-menu__item" hidden></button>
                 </nav>
+                <button
+                  id="welcome-music-toggle"
+                  type="button"
+                  class="welcome-music-toggle"
+                  aria-pressed="true"
+                >
+                  Music on
+                </button>
+                <button id="menu-language" type="button">Español</button>
                 <p id="welcome-status" class="welcome-status" role="status" aria-live="polite">
                   Checking saved run…
                 </p>
@@ -180,15 +189,6 @@
                     <h2 id="welcome-profile-title">Settings</h2>
                   </div>
                 </header>
-                <button
-                  id="welcome-music-toggle"
-                  type="button"
-                  class="welcome-music-toggle"
-                  aria-pressed="true"
-                >
-                  Music on
-                </button>
-                <button id="menu-language" type="button">Español</button>
                 <form id="welcome-profile-form" class="welcome-profile__form" novalidate>
                   <label class="welcome-profile__name">
                     <span>Name</span>
@@ -773,6 +773,15 @@
                 data-settings-page="controls"
                 aria-pressed="false"
                 aria-controls="control-settings"
+                data-es="Juego"
+              >
+                Gameplay
+              </button>
+              <button
+                type="button"
+                data-settings-page="bindings"
+                aria-pressed="false"
+                aria-controls="binding-settings"
                 data-es="Controles"
               >
                 Controls
@@ -782,9 +791,9 @@
                 data-settings-page="guide"
                 aria-pressed="false"
                 aria-controls="guide-settings"
-                data-es="Cómo jugar"
+                data-es="Ayuda"
               >
-                How to play
+                Help
               </button>
             </div>
             <div id="audio-settings" class="settings-page">
@@ -793,7 +802,6 @@
                 class="options-toggle is-active"
                 type="button"
                 aria-pressed="false"
-                title="Mute all audio"
               >
                 <span class="options-toggle__label">Audio</span>
                 <span class="options-toggle__value" data-toggle-value>ON</span>
@@ -803,42 +811,74 @@
                 class="options-toggle is-active"
                 type="button"
                 aria-pressed="false"
-                title="Mute music beds"
               >
                 <span class="options-toggle__label" data-es="Música">Music</span>
                 <span class="options-toggle__value" data-toggle-value>ON</span>
               </button>
-              <div class="options-volume-grid">
-                <button
-                  id="player-lines-toggle"
-                  class="options-toggle is-active"
-                  type="button"
-                  aria-pressed="true"
-                >
-                  <span class="options-toggle__label" data-es="Voz del personaje"
-                    >Player lines</span
-                  >
-                  <span class="options-toggle__value" data-toggle-value>ON</span>
-                </button>
-                <label class="options-volume" for="music-volume">
-                  <span data-es="Volumen de la música">Music volume</span>
-                  <output id="music-volume-value" for="music-volume">100%</output>
-                  <input id="music-volume" type="range" min="0" max="100" step="5" value="100" />
-                </label>
-                <label class="options-volume" for="effects-volume">
-                  <span data-es="Volumen de efectos">Effects volume</span>
-                  <output id="effects-volume-value" for="effects-volume">100%</output>
-                  <input id="effects-volume" type="range" min="0" max="100" step="5" value="100" />
-                </label>
-              </div>
+              <label class="options-volume" for="master-volume"
+                ><span data-es="General">Master</span
+                ><output id="master-volume-value" for="master-volume"></output
+                ><input id="master-volume" type="range" min="0" max="100" step="5"
+              /></label>
+              <label class="options-volume" for="music-volume"
+                ><span data-es="Música">Music</span
+                ><output id="music-volume-value" for="music-volume"></output
+                ><input id="music-volume" type="range" min="0" max="100" step="5"
+              /></label>
+              <label class="options-volume" for="effects-volume"
+                ><span data-es="Efectos">Effects</span
+                ><output id="effects-volume-value" for="effects-volume"></output
+                ><input id="effects-volume" type="range" min="0" max="100" step="5"
+              /></label>
+              <label class="options-volume" for="voice-volume"
+                ><span data-es="Voces">Voice</span
+                ><output id="voice-volume-value" for="voice-volume"></output
+                ><input id="voice-volume" type="range" min="0" max="100" step="5"
+              /></label>
+              <label class="options-volume" for="ambience-volume"
+                ><span data-es="Ambiente">Ambience</span
+                ><output id="ambience-volume-value" for="ambience-volume"></output
+                ><input id="ambience-volume" type="range" min="0" max="100" step="5"
+              /></label>
+              <label class="options-volume" for="interface-volume"
+                ><span data-es="Interfaz">Interface</span
+                ><output id="interface-volume-value" for="interface-volume"></output
+                ><input id="interface-volume" type="range" min="0" max="100" step="5"
+              /></label>
+              <button id="mute-away" type="button" class="options-toggle">
+                <span data-es="Silenciar al salir de la ventana">Mute on focus loss</span
+                ><span data-toggle-value></span>
+              </button>
+              <button type="button" id="test-audio" data-es="Probar sonido">Test sound</button>
             </div>
             <div id="display-settings" class="settings-page" hidden>
+              <div class="light-reference" aria-hidden="true"><i></i><i></i><i></i></div>
+              <label class="options-volume" for="brightness"
+                ><span data-es="Brillo">Brightness</span
+                ><output id="brightness-value" for="brightness"></output
+                ><input id="brightness" type="range" min="60" max="150" step="5"
+              /></label>
+              <label class="options-volume" for="scale"
+                ><span data-es="Escala de renderizado">Render scale</span
+                ><output id="scale-value" for="scale"></output
+                ><input id="scale" type="range" min="50" max="100" step="5"
+              /></label>
+              <label class="options-volume" for="fov"
+                ><span data-es="Campo de visión">Field of view</span
+                ><output id="fov-value" for="fov"></output
+                ><input id="fov" type="range" min="55" max="95" step="1"
+              /></label>
+              <button id="fps" type="button" class="options-toggle">
+                <span data-es="Límite de FPS">Frame limit</span><span data-toggle-value></span>
+              </button>
+              <button id="fullscreen" type="button" class="options-toggle">
+                <span data-es="Pantalla completa">Full screen</span><span data-toggle-value></span>
+              </button>
               <button
                 id="texture-smoothing-toggle"
                 class="options-toggle"
                 type="button"
                 aria-pressed="false"
-                title="Use smooth texture filtering"
               >
                 <span class="options-toggle__label" data-es="Suavizar texturas"
                   >Smooth textures</span
@@ -851,7 +891,9 @@
                 type="button"
                 aria-pressed="true"
               >
-                <span class="options-toggle__label" data-es="Detalle de luz">Light detail</span>
+                <span class="options-toggle__label" data-es="Calidad de iluminación"
+                  >Lighting quality</span
+                >
                 <span class="options-toggle__value" data-toggle-value>HIGH</span>
               </button>
               <button
@@ -861,7 +903,9 @@
                 aria-pressed="true"
                 title="Toggle CRT"
               >
-                <span class="options-toggle__label">CRT</span>
+                <span class="options-toggle__label" data-es="Efecto de pantalla CRT"
+                  >CRT screen effect</span
+                >
                 <span class="options-toggle__value" data-toggle-value>ON</span>
               </button>
               <button
@@ -870,60 +914,93 @@
                 type="button"
                 data-local-dev-only="true"
               >
-                OPEN CRT LAB <kbd>L</kbd>
+                <span data-es="Abrir laboratorio CRT">Open CRT lab</span> <kbd>L</kbd>
               </button>
             </div>
             <div id="control-settings" class="settings-page" hidden>
               <div class="control-profiles" role="group" aria-label="Control profile"></div>
-              <div class="control-options">
-                <label class="options-volume" for="look-sensitivity">
-                  <span data-es="Sensibilidad de la cámara">Look sensitivity</span>
-                  <output id="look-sensitivity-value" for="look-sensitivity">100%</output>
-                  <input
-                    id="look-sensitivity"
-                    type="range"
-                    min="50"
-                    max="150"
-                    step="5"
-                    value="100"
-                  />
-                </label>
-                <button
-                  id="control-advanced"
-                  type="button"
-                  aria-expanded="false"
-                  aria-controls="control-tuning"
-                  data-es="Avanzado"
-                >
-                  Advanced
+              <label class="options-volume" for="look-sensitivity"
+                ><span data-es="Sensibilidad del mouse">Mouse sensitivity</span
+                ><output id="look-sensitivity-value" for="look-sensitivity"></output
+                ><input id="look-sensitivity" type="range" min="50" max="150" step="5"
+              /></label>
+              <label class="options-volume" for="pad-look"
+                ><span data-es="Sensibilidad de palanca">Stick sensitivity</span
+                ><output id="pad-look-value" for="pad-look"></output
+                ><input id="pad-look" type="range" min="50" max="150" step="5"
+              /></label>
+              <label class="options-volume" for="camera-bob"
+                ><span data-es="Movimiento de cámara">Camera movement</span
+                ><output id="camera-bob-value" for="camera-bob"></output
+                ><input id="camera-bob" type="range" min="0" max="100" step="1"
+              /></label>
+              <label class="options-volume" for="shake"
+                ><span data-es="Sacudidas de cámara">Camera shake</span
+                ><output id="shake-value" for="shake"></output
+                ><input id="shake" type="range" min="0" max="100" step="5"
+              /></label>
+              <label class="options-volume" for="stick-dead-zone"
+                ><span data-es="Zona muerta">Stick dead zone</span
+                ><output id="stick-dead-zone-value" for="stick-dead-zone"></output
+                ><input id="stick-dead-zone" type="range" min="0" max="50" step="1"
+              /></label>
+              <button id="invert-y" type="button" class="options-toggle">
+                <span data-es="Invertir eje Y">Invert Y</span><span data-toggle-value></span>
+              </button>
+              <button id="toggle-run" type="button" class="options-toggle">
+                <span data-es="Correr">Run</span><span data-toggle-value></span>
+              </button>
+              <button id="toggle-crouch" type="button" class="options-toggle">
+                <span data-es="Agacharse">Crouch</span><span data-toggle-value></span>
+              </button>
+              <button id="reduce" type="button" class="options-toggle">
+                <span data-es="Reducir movimiento">Reduce motion</span
+                ><span data-toggle-value></span>
+              </button>
+              <button id="rumble" type="button" class="options-toggle">
+                <span data-es="Vibración">Vibration</span><span data-toggle-value></span>
+              </button>
+              <button id="large" type="button" class="options-toggle">
+                <span data-es="Texto grande">Large text</span><span data-toggle-value></span>
+              </button>
+              <button id="contrast" type="button" class="options-toggle">
+                <span data-es="Alto contraste">High contrast</span><span data-toggle-value></span>
+              </button>
+              <button id="language" type="button" class="options-toggle">
+                <span data-es="Idioma">Language</span><span data-toggle-value></span>
+              </button>
+            </div>
+            <div id="binding-settings" class="settings-page" hidden>
+              <div class="devices">
+                <button type="button" id="show-keys" data-es="Teclado y mouse">
+                  Keyboard &amp; mouse
                 </button>
-                <div id="control-tuning" hidden>
-                  <button id="invert-y" type="button" class="options-toggle" aria-pressed="false">
-                    <span class="options-toggle__label" data-es="Invertir eje Y">Invert Y</span
-                    ><span class="options-toggle__value" data-toggle-value>OFF</span>
-                  </button>
-                  <label class="options-volume" for="stick-dead-zone">
-                    <span data-es="Zona muerta">Stick dead zone</span
-                    ><output id="dead-zone-value" for="stick-dead-zone"></output>
-                    <input id="stick-dead-zone" type="range" min="0" max="50" step="1" />
-                  </label>
-                  <button id="rumble" type="button" class="options-toggle" aria-pressed="false">
-                    <span class="options-toggle__label" data-es="Vibración">Rumble</span
-                    ><span class="options-toggle__value" data-toggle-value>OFF</span>
-                  </button>
-                </div>
+                <button type="button" id="show-pad" data-es="Mando">Gamepad</button>
               </div>
+              <div id="play-bindings"></div>
+              <p id="binding-status" role="status"></p>
             </div>
             <div id="guide-settings" class="settings-page" hidden>
-              <p data-es="Encontrá las cuatro llaves y seguí la brújula hasta el portón.">
-                Find four keys. Follow the compass to the gate.
+              <h3 data-es="Cómo escapar">How to escape</h3>
+              <p
+                data-es="Buscá las cuatro llaves. Seguí la brújula y atravesá el portón para desbloquear el próximo mapa."
+              >
+                Find all four keys. Follow the compass and walk through the gate to unlock the next
+                map.
               </p>
-              <div class="control-bindings">
-                <h3 id="guide-profile">In game</h3>
-                <dl id="play-bindings"></dl>
-                <h3 data-es="Menús">Menus</h3>
-                <dl id="menu-bindings"></dl>
-              </div>
+              <p
+                data-es="Abrí los cofres para encontrar poderes. Corré y agachate para deslizarte. Mirá los botones en Controles."
+              >
+                Open chests for powers. Run and crouch to slide. See Controls for your bindings.
+              </p>
+              <h3 data-es="Créditos">Credits</h3>
+              <p>Dungeon Escape · gvastethecreator<br />Three.js · Hierro</p>
+            </div>
+            <div class="settings-foot">
+              <span role="status" id="preference-status"></span
+              ><button type="button" id="reset-settings" data-es="Restablecer ajustes">
+                Reset settings
+              </button>
             </div>
           </fieldset>
 

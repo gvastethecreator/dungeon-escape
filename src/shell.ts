@@ -1,4 +1,5 @@
 import "./ui/TypeScale";
+import { bindSettingsPages, mountSettings } from "./ui/SettingsPages";
 import { menuCorridor } from "./world/MenuCorridor";
 import { audio } from "./audio/sessionAudio";
 import { bindScoreRetry } from "./leaderboard/pending";
@@ -21,7 +22,6 @@ import { input } from "./ui/Controls";
 import { startWelcomeInput } from "./ui/MenuInput";
 import { renderBiomePicker } from "./ui/BiomePicker";
 
-import { readUserSettings } from "./game/UserSettings";
 import { closeThreshold, lightThreshold } from "./ui/Threshold";
 
 if (import.meta.env.PROD) {
@@ -90,7 +90,9 @@ bindMenuLanguage(welcome);
 let runtimeStarted = false;
 let musicMuted = readMusicMuted();
 const shellEvents = new AbortController();
+bindSettingsPages();
 function showHome(): void {
+  mountSettings(false);
   welcomeHome.hidden = false;
   welcomeProfile.hidden = true;
   welcomeLeaderboard.hidden = false;
@@ -105,7 +107,7 @@ function showProfile(): void {
   welcomeProfile.hidden = false;
   welcomeLeaderboard.hidden = false;
   welcomeContent.classList.add("is-ranked");
-  window.requestAnimationFrame(() => element("welcome-music-toggle").focus());
+  mountSettings(true);
 }
 
 async function refreshLeaderboard(): Promise<void> {
@@ -239,10 +241,8 @@ async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise
 const picker = element("welcome-biome-picker");
 const back = element("biome-picker-back");
 function shellSound(cue: "metal" | "toggle" | "select" | "back") {
-  const sound = new Audio("/assets/audio/dungeon/ui-" + cue + ".opus");
-  const mix = readUserSettings();
-  sound.volume = mix.audioMuted ? 0 : 0.38 * mix.effectsVolume;
-  void sound.play().catch(() => undefined);
+  const cues = { metal: "metal", toggle: "uiToggle", select: "uiSelect", back: "uiBack" } as const;
+  audio.play(cues[cue]);
 }
 back.addEventListener(
   "click",

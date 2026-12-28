@@ -47,7 +47,7 @@ export function bindMenuLanguage(welcome: HTMLElement) {
     (node) => ({ node, en: node.textContent, es: node.dataset.es! }),
   );
   const label = (selector: string, text: string) => {
-    welcome.querySelector(selector)!.textContent = text;
+    document.querySelector(selector)!.textContent = text;
   };
   function sync() {
     welcome.lang = mapLanguage;
@@ -77,6 +77,12 @@ export function bindMenuLanguage(welcome: HTMLElement) {
     label("#leaderboard-title", es ? "Clasificación" : "Leaderboard");
     label("#welcome-hall-toggle span", es ? "Clasificación" : "Leaderboard");
     label("#leaderboard-retry", es ? "Reintentar" : "Retry");
+    for (const [selector, en, spanish] of [
+      [".settings-pages", "Settings pages", "Secciones de ajustes"],
+      [".control-profiles", "Control profile", "Perfil de control"],
+      [".options-session", "Run actions", "Opciones de partida"],
+    ])
+      document.querySelector(selector)?.setAttribute("aria-label", es ? spanish : en);
     const columns = es
       ? ["#", "Nombre", "Mapa", "Tiempo", "Semilla", "Puntos"]
       : ["#", "Name", "Map", "Time", "Play seed", "Score"];

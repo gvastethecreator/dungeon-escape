@@ -1,5 +1,5 @@
 /**
- * Campaign runs (New Game / Hall seed replay) may enter the leaderboard.
+ * Campaign runs (Start game / leaderboard replay) may enter the leaderboard.
  * Maps started from Undercroft or Map Tools never rank.
  */
 

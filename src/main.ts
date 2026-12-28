@@ -1,3 +1,5 @@
+import { confirmLeave } from "./ui/LeaveRun";
+import { motionPreference } from "./game/MotionPreference";
 import { pickupSessionEffects } from "./game/PickupSessionEffects";
 import { RELICS } from "./game/ItemRules";
 import { ItemBreaks } from "./ui/ItemBreaks";
@@ -160,7 +162,7 @@ import { PlayRuntime } from "./game/PlayRuntime";
 import { shouldAdoptHydratedSeed } from "./game/hydratePolicy";
 import { mintCampaignSeed, nextCampaignSeed } from "./game/CampaignSeed";
 import { FloorExploration } from "./game/FloorExploration";
-import { readUserSettings, writeUserSettings, type UserSettings } from "./game/UserSettings";
+import { readUserSettings, type UserSettings } from "./game/UserSettings";
 import { LocalRunSaveCoordinator } from "./game/LocalRunSaveCoordinator";
 import {
   RunIntroDirector,
@@ -214,7 +216,7 @@ import { elements } from "./ui/AppElements";
 import { createDisplayPostFxLab } from "./ui/DisplayPostFxLab";
 import { PauseSession } from "./ui/PauseSession";
 import { input as mapper, controls } from "./ui/Controls";
-import { bindSettingsPages } from "./ui/SettingsPages";
+import { connectSettings, mountSettings, updateUserSettings } from "./ui/SettingsPages";
 import { startMenuInput, startWelcomeInput } from "./ui/MenuInput";
 import { bindPlayInput, syncControlLabels } from "./ui/PlayInput";
 import { syncWelcomeSaveSummary, type ContinuePresentation } from "./ui/WelcomeSave";
@@ -283,7 +285,13 @@ applyLocalDevToolsChrome();
 
 const scene = new THREE.Scene();
 
-const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.08, 120);
+let userSettings: UserSettings = readUserSettings();
+const camera = new THREE.PerspectiveCamera(
+  userSettings.fov,
+  window.innerWidth / window.innerHeight,
+  0.08,
+  120,
+);
 const renderPathCaps = detectRenderCapabilities({
   overrides: launchConfig.render,
 });
@@ -371,7 +379,8 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 const renderSize = new THREE.Vector2();
 function sizeRenderer(width: number, height: number, play: boolean) {
   const cap = play ? (width <= 760 ? 0.85 : 1) : width <= 760 ? 0.92 : 1.25;
-  const ratio = resolveRenderPixelRatio(window.devicePixelRatio, cap);
+  const ratio =
+    resolveRenderPixelRatio(window.devicePixelRatio, cap) * (play ? userSettings.scale / 100 : 1);
   renderer.getSize(renderSize);
   if (renderSize.x !== width || renderSize.y !== height || renderer.getPixelRatio() !== ratio)
     renderer.setDrawingBufferSize(width, height, ratio);
@@ -386,7 +395,6 @@ const initialDpr = sizeRenderer(
 // reset once per animation frame so diagnostics describe the real scene cost.
 renderer.info.autoReset = false;
 
-let userSettings: UserSettings = readUserSettings();
 const textureRegistry = new SceneTextureRegistry(userSettings.textureSmoothing);
 const lighting = new LightingRig(scene, camera);
 const world = new DungeonWorld(scene, {
@@ -433,6 +441,7 @@ const displayLab = createDisplayPostFxLab({
   devTools: localDevTools,
   crtEnabled: userSettings.crtEnabled ?? renderCaps.enableCrtByDefault,
   crtDefault: renderCaps.enableCrtByDefault,
+  manualOverride: userSettings.crtEnabled !== null,
   crtDisableMs: renderCaps.adaptiveCrtDisableMs,
   setOpen: (open) => pause.setDisplayLabOpen(open),
   saveCrtEnabled: (crtEnabled) => updateUserSettings({ crtEnabled }),
@@ -453,7 +462,7 @@ let warmth = 0,
   displayedWarmth = -1;
 // Cached once — reading matchMedia every frame is wasteful and some browsers do
 // non-trivial work on each call. The live MediaQueryList keeps .matches current.
-const REDUCED_MOTION_QUERY = window.matchMedia("(prefers-reduced-motion: reduce)");
+const REDUCED_MOTION_QUERY = motionPreference;
 const { isSceneFadeCovering, setSceneLoaderVisible, setSceneFadeOpaque } = createSceneFade({
   moodId: resolveSceneLoaderMoodId,
   reducedMotion: REDUCED_MOTION_QUERY,
@@ -538,7 +547,7 @@ function heartbeat(strength: number) {
   if (mapper.usingPad && strength < 1) mapper.rumble(strength * 0.15, strength * 0.09, 62);
 }
 type EditorSurface = "runtime" | "undercroft";
-/** The Undercroft map of the current custom run. Try again and Continue rebuild from it. */
+/** The Undercroft map of the current custom run. Try again rebuilds from it. */
 let undercroftMap: MapDocument | null = null;
 type EditorSurfaceState = "idle" | "updating" | "ready" | "error";
 
@@ -645,6 +654,9 @@ const playView = new PlayView({
   maxSpeed: PLAYER_MOVE_SPEED * PLAYER_SPRINT_MULT,
   povPost,
 });
+// The shell starts accepting preferences before it releases the prepared renderer.
+connectSettings(applyPreferences);
+applyPreferences(userSettings);
 // Hold just one unplayed campaign floor. Saves and leaderboard replays
 // always go through their own generation and restore path.
 let prepared: { id: BiomeId; seed: string; map: DungeonData } | undefined;
@@ -944,7 +956,7 @@ function showPlayerProfileEditor(): void {
   elements.welcomeProfileName.removeAttribute("aria-invalid");
   elements.welcomeProfileStatus.textContent = "";
   syncWelcomeLeaderboardVisibility();
-  window.requestAnimationFrame(() => elements.welcomeMusicToggle.focus());
+  mountSettings(true);
 }
 
 function focusWelcomeEntry(): void {
@@ -993,6 +1005,7 @@ function setWelcomeOpen(open: boolean): void {
 }
 
 function showWelcomeHome(): void {
+  mountSettings(false);
   syncPlayerProfileUi();
   elements.welcomeHome.hidden = false;
   elements.welcomeProfile.hidden = true;
@@ -3137,9 +3150,11 @@ elements.presetButtons.forEach((button) => {
 elements.cameraSensitivity.addEventListener("input", () => {
   if (!controls.write({ mouseSensitivity: Number(elements.cameraSensitivity.value) / 100 }))
     setStatus("Could not save settings.");
-  syncLookSensitivityUi();
+  elements.cameraSensitivityLabel.value = elements.cameraSensitivity.value + "%";
 });
-elements.cameraMotion.addEventListener("input", applyCameraSettings);
+elements.cameraMotion.addEventListener("input", () =>
+  updateUserSettings({ cameraMotion: Number(elements.cameraMotion.value) / 100 }),
+);
 elements.reroll.addEventListener("click", () => {
   if (!localDevTools) return;
   elements.seed.value = makeSeed();
@@ -3311,10 +3326,10 @@ elements.optionsSettingsBack.addEventListener("click", () => {
   pause.setPane("menu");
 });
 elements.optionsRestart.addEventListener("click", () => {
-  restartCurrentMap();
+  confirmLeave(true, restartCurrentMap);
 });
 elements.optionsHome.addEventListener("click", () => {
-  returnToMainScreen();
+  confirmLeave(false, returnToMainScreen);
 });
 elements.optionsMenu.querySelectorAll("[data-options-dismiss]").forEach((node) => {
   node.addEventListener("click", () => {
@@ -3328,139 +3343,42 @@ elements.modeButtons.forEach((button) =>
     if (isEngineMode(nextMode)) setEngineMode(nextMode);
   }),
 );
-function updateUserSettings(patch: Partial<UserSettings>): void {
-  userSettings = { ...userSettings, ...patch };
-  if (!writeUserSettings(userSettings)) {
-    setStatus("Could not save settings.");
-  }
-}
-
-function syncVolumeControl(
-  input: HTMLInputElement,
-  output: HTMLOutputElement,
-  value: number,
-): void {
-  const percent = Math.round(value * 100);
-  input.value = String(percent);
-  output.value = `${percent}%`;
-}
-
-function syncGraphicsOptions(): void {
-  povPost.power.volume.fine = userSettings.detailedLight;
-  setToggleValue(elements.detailedLightToggle, userSettings.detailedLight, "HIGH", "LOW");
-  setToggleValue(elements.textureSmoothingToggle, userSettings.textureSmoothing, "ON", "OFF");
-  elements.textureSmoothingToggle.title =
-    mapLanguage === "es"
-      ? userSettings.textureSmoothing
-        ? "Usar texturas nítidas"
-        : "Suavizar texturas"
-      : userSettings.textureSmoothing
-        ? "Use crisp texture filtering"
-        : "Use smooth texture filtering";
-}
-
-function sensitivityKey() {
-  switch (controls.read().profile) {
-    case "trackpad":
-      return "trackpadSensitivity";
-    case "keyboard-only":
-      return "keyboardSensitivity";
-    case "gamepad":
-      return "gamepadSensitivity";
-    default:
-      return "mouseSensitivity";
-  }
-}
-
-function syncLookSensitivityUi(): void {
-  const settings = controls.read();
-  const percent = Math.round(settings[sensitivityKey()] * 100);
-  elements.lookSensitivity.value = String(percent);
-  elements.lookSensitivityValue.value = String(percent) + "%";
-  elements.cameraSensitivity.value = String(Math.round(settings.mouseSensitivity * 100));
-  elements.cameraSensitivityLabel.value = elements.cameraSensitivity.value + "%";
-}
-
-function applyLookSensitivityInput(): void {
-  if (!controls.write({ [sensitivityKey()]: Number(elements.lookSensitivity.value) / 100 }))
-    setStatus("Could not save settings.");
-  syncLookSensitivityUi();
-}
-
-function applyVolumeInputs(): void {
-  const musicVolume = Number(elements.musicVolume.value) / 100;
-  const effectsVolume = Number(elements.effectsVolume.value) / 100;
-  audio.setMusicVolume(musicVolume);
-  audio.setEffectsVolume(effectsVolume);
-  updateUserSettings({ musicVolume, effectsVolume });
-  syncVolumeControl(elements.musicVolume, elements.musicVolumeValue, musicVolume);
-  syncVolumeControl(elements.effectsVolume, elements.effectsVolumeValue, effectsVolume);
-}
-
-function syncAudioToggleUi(): void {
-  const muted = audio.isMuted;
-  setToggleValue(elements.audioToggle, !muted, COPY.hud.audioOn, COPY.hud.mute);
-  elements.audioToggle.title =
-    mapLanguage === "es"
-      ? muted
-        ? "Activar sonido"
-        : "Silenciar todo"
-      : muted
-        ? "Unmute all audio"
-        : "Mute all audio";
-}
-
-elements.audioToggle.addEventListener("click", () => {
-  void audio.unlock().then(() => {
-    const muted = audio.toggleMuted();
-    updateUserSettings({ audioMuted: muted });
-    syncAudioToggleUi();
-    setStatus(muted ? "Audio off." : "Audio on.");
-  });
-});
 function onMusicToggleClick(): void {
-  void audio.unlock().then(() => {
-    // Skip the extra click — pointerdown handler already fired uiToggle.
-    setMusicMutedPreference(!audio.isMusicMuted, { playClick: false });
-  });
+  void audio.unlock();
+  setMusicMutedPreference(!audio.isMusicMuted, { playClick: false });
 }
-elements.musicToggle.addEventListener("click", onMusicToggleClick);
 elements.welcomeMusicToggle.addEventListener("click", onMusicToggleClick);
-function syncPlayerLinesToggle() {
-  setToggleValue(elements.playerLinesToggle, userSettings.playerLines, "ON", "OFF");
+function applyPreferences(next: UserSettings, old?: UserSettings) {
+  userSettings = next;
+  if (next.detailedLight !== old?.detailedLight) povPost.power.volume.fine = next.detailedLight;
+  if (next.textureSmoothing !== old?.textureSmoothing && old) {
+    const { textureSmoothing } = next;
+    textureRegistry.setSmoothing(textureSmoothing);
+    setStatus("Textures · " + textureRegistry.diagnostics().registered);
+  }
+  if (old && next.scale !== old.scale) {
+    const { innerWidth: width, innerHeight: height } = window;
+    povPost.setSize(width, height, sizeRenderer(width, height, true));
+  }
+  if (old && next.fov !== old.fov) controller.setFieldOfView(next.fov);
+  if (next.cameraMotion !== old?.cameraMotion) {
+    elements.cameraMotion.value = String(Math.round(next.cameraMotion * 100));
+    applyCameraSettings();
+  }
+  if (next.crtEnabled === null && old?.crtEnabled != null) displayLab.restoreCrt();
+  playView.shakeAmount = next.shake;
 }
-elements.playerLinesToggle.addEventListener("click", () => {
-  updateUserSettings({ playerLines: !userSettings.playerLines });
-  syncPlayerLinesToggle();
-});
-syncPlayerLinesToggle();
-elements.musicVolume.addEventListener("input", applyVolumeInputs);
-elements.effectsVolume.addEventListener("input", applyVolumeInputs);
-elements.lookSensitivity.addEventListener("input", applyLookSensitivityInput);
-elements.detailedLightToggle.addEventListener("click", () => {
-  updateUserSettings({ detailedLight: !userSettings.detailedLight });
-  syncGraphicsOptions();
-});
-elements.textureSmoothingToggle.addEventListener("click", () => {
-  const textureSmoothing = !userSettings.textureSmoothing;
-  updateUserSettings({ textureSmoothing });
-  textureRegistry.setSmoothing(textureSmoothing);
-  const textureCount = textureRegistry.diagnostics().registered;
-  syncGraphicsOptions();
-  setStatus(`Texture smoothing ${textureSmoothing ? "on" : "off"} · ${textureCount} textures.`);
-});
-syncAudioToggleUi();
-syncVolumeControl(elements.musicVolume, elements.musicVolumeValue, userSettings.musicVolume);
-syncVolumeControl(elements.effectsVolume, elements.effectsVolumeValue, userSettings.effectsVolume);
-bindSettingsPages(syncLookSensitivityUi, setStatus);
-elements.welcomeScreen.addEventListener("menulanguage", () => {
-  syncAudioToggleUi();
-  syncMusicToggleUi();
-  syncPlayerLinesToggle();
-  syncGraphicsOptions();
+function syncPreferences() {
+  const sensitivity = Math.round(controls.read().mouseSensitivity * 100);
+  elements.cameraSensitivity.value = String(sensitivity);
+  elements.cameraSensitivityLabel.value = sensitivity + "%";
   syncControlLabels(mapExpanded);
-});
-syncGraphicsOptions();
+  syncMusicToggleUi();
+  if (pause.open && elements.shell.dataset.pausePane === "settings")
+    elements.optionsTitle.textContent = COPY.pause.settings;
+}
+elements.welcomeScreen.addEventListener("menulanguage", syncPreferences);
+elements.welcomeScreen.addEventListener("inputsettings", syncPreferences);
 
 elements.retry.addEventListener("click", () => {
   void rebuildDungeonCovered(rebuildCurrentMap);
@@ -3513,7 +3431,6 @@ const playInput = bindPlayInput({
   devTools: localDevTools,
   closeEditorToolDrawers,
   toggleMap,
-  restartCurrentMap,
   rebuild: () => void rebuildDungeonCovered(rebuildCurrentMap),
   setEngineMode: (mode) => setEngineMode(mode),
 });
@@ -4061,12 +3978,18 @@ function lightView(delta: number): number {
   return lanternMul;
 }
 
+let nextFrame = 0;
 function frame(now: number): void {
   if (!shouldRunThreeRenderLoop()) {
     renderer.setAnimationLoop(null);
     animationFrameId = 0;
     return;
   }
+  if (userSettings.fps && engineMode === "play" && !pause.open && !isRunIntroActive()) {
+    if (now + 0.4 < nextFrame) return;
+    const interval = 1000 / userSettings.fps;
+    nextFrame = Math.max(now - interval + 1, nextFrame || now) + interval;
+  } else nextFrame = 0;
   threeFrameCount += 1;
   if (launchConfig.performanceAudit || engineMode === "debug") renderer.info.reset();
   const rawFrameGapMs = now - lastFrameMs;
@@ -4382,7 +4305,7 @@ function frame(now: number): void {
     result.landed,
     world.heroAura,
   );
-  if (engineMode === "play") displayLab.stepAdaptive(smoothedFrameMs);
+  if (engineMode === "play" && !userSettings.fps) displayLab.stepAdaptive(smoothedFrameMs);
   const criticalHealthState = String(criticalHealth.active);
   if (elements.shell.dataset.criticalHealth !== criticalHealthState) {
     elements.shell.dataset.criticalHealth = criticalHealthState;
@@ -4521,7 +4444,6 @@ function consumeShellIntent(): void {
 }
 
 resize();
-applyCameraSettings();
 setBootProgress(0.12, "Waking the hall");
 // Restore music preference before the welcome bed is requested.
 audio.setMusicMuted(readStoredMusicMuted());
