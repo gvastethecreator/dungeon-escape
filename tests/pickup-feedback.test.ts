@@ -66,6 +66,11 @@ describe("PickupFeedback", () => {
       kickerKey: "curseFound",
       restoreResolve: false,
     });
+    expect(projectPickupFeedback({ restoreResolve: true, heartFound: true })).toEqual({
+      kind: "abandoned-heart",
+      kickerKey: "permanentHeart",
+      restoreResolve: true,
+    });
     expect(projectPickupFeedback({ restoreResolve: true })).toEqual({
       kind: "flask",
       kickerKey: "itemFound",
