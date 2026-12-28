@@ -2,9 +2,7 @@ import * as THREE from "three";
 import { floodPaving, waterGrain } from "./SunkenDetail";
 import { obsidianPaving } from "./ObsidianPaving";
 import { ironPaving } from "./IronPaving";
-import { ashPaving } from "./AshPaving";
 import { blackIce } from "./BlackIce";
-import { verdantPaving } from "./VerdantPaving";
 import { grimBoards } from "./GrimBoards";
 import { kilnPaving } from "./KilnPaving";
 import { FLOOR } from "../dungeon/generateDungeon";
@@ -178,6 +176,8 @@ function carpet(grit: Uint8Array, n: number) {
   return new Uint8Array(data.buffer);
 }
 
+// Verdant and Ash have the courses baked into all four floor maps.
+// Keep the independent pore sample free of a second set of joints.
 const grainFor: Partial<Record<DungeonMoodId, typeof kilnPaving>> = {
   backrooms: carpet,
   molten: brokenCourses(kilnPaving, 0.46),
@@ -185,9 +185,7 @@ const grainFor: Partial<Record<DungeonMoodId, typeof kilnPaving>> = {
   sunken: waterGrain,
   obsidian: obsidianPaving,
   iron: ironPaving,
-  ash: brokenCourses(ashPaving, 0.85),
   frost: blackIce,
-  verdant: verdantPaving,
 };
 
 export class FloorWear {
@@ -285,6 +283,7 @@ export class FloorWear {
       const room = d.rooms.find((r) => r.id === doorway.roomId);
       if (room) track(room.center, doorway.outside);
     }
+    runtime.life?.groundContact?.bake(stamp);
     for (const box of runtime.colliders) {
       if ((box.minY ?? 0) > 0.24) continue;
       stamp(

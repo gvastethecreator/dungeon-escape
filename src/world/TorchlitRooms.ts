@@ -1,4 +1,6 @@
 import { Box3, Matrix4, Vector3 } from "three";
+import { charredBeam } from "./AshTimber";
+import { GroundContact } from "./GroundContact";
 import { findRoomEntrance } from "./RoomEntrance";
 import { gridToWorld, worldToGrid } from "../dungeon/gridCollision";
 import { HallBay, crossing } from "./HallBay";
@@ -32,6 +34,12 @@ export function* torchlitRooms(
   };
   if (!(mood in heights)) return;
   const heat = halls?.fittings;
+  const contact =
+    floor.life && (mood === "verdant" || mood === "ash")
+      ? (floor.life.groundContact = new GroundContact())
+      : undefined;
+  const bayAt = (x: number, z: number, yaw: number) =>
+    new HallBay(groups, props, x, z, yaw, contact);
   // Reuse the room's bounded pool and its shaft colour. The point is at
   // the open side of the source so its own masonry doesn't occlude it.
   function pool(x: number, z: number, yaw: number, power: number, offset: number) {
@@ -72,7 +80,7 @@ export function* torchlitRooms(
     const side = variant % 2 ? -1 : 1;
     const h = 0.68 + 0.25 * (variant % 3);
     frame.makeRotationY(yaw).setPosition(x, 0, z);
-    mark(x, z, 2.2, 1.41, yaw, 0x100a06);
+    if (!contact) mark(x, z, 2.2, 1.41, yaw, 0x100a06);
     switch (mood) {
       case "ancient": {
         // A guard kept watch at one end. The other has been stripped to a stump.
@@ -254,9 +262,9 @@ export function* torchlitRooms(
       new Box3(new Vector3(x - 0.51, 0, z - 0.51), new Vector3(x + 0.51, top, z + 0.51)),
       cell,
     );
-    const b = new HallBay(groups, props, x, z, yaw);
+    const b = bayAt(x, z, yaw);
     frame.makeRotationY(yaw).setPosition(x, 0, z);
-    mark(x, z, 3.31, 2.34, yaw, 0x080607);
+    if (!contact) mark(x, z, 3.31, 2.34, yaw, 0x080607);
     if (mood === "ancient") {
       // The last sentry, slumped against a fallen section of the lintel.
       b.carved("lintel", 0x80695a, -0.37, -0.08, -0.49, 2.13, 0.68, 0.84, -0.46);
@@ -300,11 +308,9 @@ export function* torchlitRooms(
       b.carved("rocks", 0xb15d39, 0.76, -0.064, 0.32, 0.89, 0.36, 0.72, -0.23);
       b.carved("shards", 0xffb264, 1.13, -0.023, 0.66, 0.72, 0.17, 0.63, 0.65);
     } else if (mood === "ash") {
-      heat?.beam(frame, -0.54 * side, 0.05, 0.19 * side, 1.57, 0.36, 0.39, 0xffbd82, true);
-      heat?.beam(frame, -0.91 * side, 1.15, 0.77 * side, 0.29, 0.62, 0.24, 0xffc28b, true);
+      if (heat) charredBeam(heat, frame, -0.54 * side, 0.05, 0.19 * side, 1.57, 0.36, 0.39, true);
+      if (heat) charredBeam(heat, frame, -0.91 * side, 1.15, 0.77 * side, 0.29, 0.62, 0.24, true);
       ember(0.19 * side, 1.5, 0.51, yaw, 9);
-      // Charcoal at the impact, then pale slivers along the direction of travel.
-      mark(x + 0.53 * forwardX, z + 0.53 * forwardZ, 3.7, 3.1, yaw, 0x060403);
       for (let i = 0; i < 7; i++) {
         const a = i * 2.39;
         b.carved(
@@ -321,7 +327,7 @@ export function* torchlitRooms(
       }
       b.carved("planks", 0xffe1a5, 0.44 * side, -0.02, 0.72, 0.65, 0.24, 1.61, -0.51 * side);
       b.carved("planks", 0xf0ab75, -0.47 * side, 0.39, 0, 0.76, 1.29, 0.59, 0.41, 0.37 * side);
-      heat?.beam(frame, -0.91, height + 0.16, 1.06, 2.58, 0, 0.36, 0x9d6243, true);
+      if (heat) charredBeam(heat, frame, -0.91, height + 0.16, 1.06, 2.58, 0, 0.36, true);
       b.carved("planks", 0xffcd94, -0.1, 0.46, -0.1, 2.24, 0.44, 0.92, 0.08, -0.49);
       b.carved("planks", 0x977359, -0.52, 0.18, 0.16, 1.49, 0.51, 1.16, -0.38, -0.26);
       b.carved("rocks", 0x9b8d82, -0.57, -0.05, -0.14, 1.42, 0.65, 1.13);
@@ -334,7 +340,7 @@ export function* torchlitRooms(
       effects.growth?.roots.endCell(x, z);
       effects.growth?.fern(x + 0.64 * dz * side, z - 0.64 * dx * side, yaw, 24, false);
       b.carved("roots", 0xceae78, -0.14, -0.056, 0, 1.73, 0.94, 1.74, 0.21);
-      b.carved("roots", 0xbed58a, 0.88, -0.042, 0.29, 1.59, 0.41, 0.88, -0.73);
+      b.carved("roots", 0xbed58a, 0.88, -0.079, 0.29, 1.59, 0.41, 0.88, -0.73);
       b.carved("bones", 0xffda90, 0.87, 0.026, 0.79, 0.73, 0.31, 0.74, -0.56);
     } else {
       b.carved("rocks", 0x598bbc, -0.16, -0.13, 0, 1.95, 0.68, 1.65, 0.36);
@@ -362,7 +368,7 @@ export function* torchlitRooms(
       z = hall.bay.z - dx * offset;
     if (floor.fires.some(({ root }) => Math.hypot(root.position.x - x, root.position.z - z) < 1.04))
       continue;
-    const b = new HallBay(groups, props, x, z, Math.atan2(-side * dz, side * dx));
+    const b = bayAt(x, z, Math.atan2(-side * dz, side * dx));
     dress(b, step, step < 4);
     if (step === 3 && mood !== "frost") pool(x, z, b.yaw, 7, 1.19);
   }
@@ -374,7 +380,7 @@ export function* torchlitRooms(
     if (!pickup.available || !("kind" in pickup) || pickup.kind !== "key") continue;
     yield;
     const { x, z } = pickup.object.position;
-    const b = new HallBay(groups, props, x, z, variant * 1.83);
+    const b = bayAt(x, z, variant * 1.83);
     const tint =
       mood === "frost"
         ? 0xbbecff
@@ -399,14 +405,14 @@ export function* torchlitRooms(
       b.carved("shards", tint, sign * 0.81, -0.01, -sign * 0.61, 0.69, 0.09, 0.59, -sign);
     }
     b.finish(floor.site);
-    mark(x, z, 2.72, 2.13, b.yaw, 0x0c0705);
+    if (!contact) mark(x, z, 2.72, 2.13, b.yaw, 0x0c0705);
     variant++;
   }
   // Keep the lid, hinges and pickup clear. Only low pieces touch the chest.
   for (const { root } of floor.chests) {
     yield;
     const { x, z } = root.position;
-    const c = new HallBay(groups, props, x, z, root.rotation.y);
+    const c = bayAt(x, z, root.rotation.y);
     const side = Math.sin(x + z) > 0 ? 1 : -1;
     const tint = mood === "frost" ? 0xa7dbff : mood === "ash" ? 0xb5744c : 0xe7caa3;
     if (mood === "verdant")
@@ -429,7 +435,7 @@ export function* torchlitRooms(
       c.carved("shards", tint, -side * 0.8, -0.01, 0.26, 0.79, 0.17, 0.64, -0.4);
     }
     if (mood === "ash" || mood === "verdant" || mood === "ancient") pool(x, z, c.yaw, 6, 0.59);
-    mark(x, z, 2.81, 1.84, c.yaw, 0x090503);
+    if (!contact) mark(x, z, 2.81, 1.84, c.yaw, 0x090503);
     c.finish(floor.site);
   }
   // Pick the inward-facing shoulder of each arm of the large rooms.
@@ -441,48 +447,16 @@ export function* torchlitRooms(
     const seats = new Map<number, { score: number; bay: HallBay }>();
     for (let y = room.y; y < room.y + room.height; y++)
       for (let x = room.x; x < room.x + room.width; x++) {
-        if (faces) {
-          // At a bend both inner faces of a solid block are exposed.
-          // Rest the brace on the longer return, just back from its edge.
-          const ax = x - room.center.x,
-            az = y - room.center.y;
-          const sx = Math.sign(ax),
-            sz = Math.sign(az);
-          if (!sx || !sz || d.grid[y]?.[x] || !d.grid[y - sz]?.[x] || !d.grid[y]?.[x - sx])
-            continue;
-          const u = Math.abs(ax) >= Math.abs(az) ? -sx : 0,
-            v = u ? 0 : -sz;
-          const p = gridToWorld(d, { x, y }, tile),
-            px = p.x + u * tile * 0.5,
-            pz = p.z + v * tile * 0.5;
-          if (
-            floor.fires.some(
-              ({ root }) => Math.hypot(root.position.x - px, root.position.z - pz) < 1.38,
-            ) ||
-            floor.chests.some(
-              ({ root }) => Math.hypot(root.position.x - px, root.position.z - pz) < 1.4,
-            ) ||
-            floor.occupancy.hasAny(
-              x + u,
-              y + v,
-              Bit.Hazard | Bit.Solid | Bit.Object | Bit.Objective,
-            )
-          )
-            continue;
-          const score = Math.hypot(ax, az) + (mood === "ash" ? Math.abs(v) : Math.abs(u));
-          if (score < (seats.get(sx)?.score ?? Infinity))
-            seats.set(sx, { score, bay: new HallBay(groups, props, px, pz, Math.atan2(u, v)) });
-          continue;
-        }
         if (
           !d.grid[y]?.[x] ||
-          reserved.has(y * d.width + x) ||
-          floor.occupancy.hasAny(
-            x,
-            y,
-            Bit.Object | Bit.Hazard | Bit.Solid | Bit.WallDecoration | Bit.Objective,
-          ) ||
-          isProtectedTraversalCell(d, { x, y })
+          (!faces &&
+            (reserved.has(y * d.width + x) ||
+              floor.occupancy.hasAny(
+                x,
+                y,
+                Bit.Object | Bit.Hazard | Bit.Solid | Bit.WallDecoration | Bit.Objective,
+              ) ||
+              isProtectedTraversalCell(d, { x, y })))
         )
           continue;
         for (const [u, v] of [
@@ -493,10 +467,11 @@ export function* torchlitRooms(
         ] as const) {
           if (d.grid[y - v]?.[x - u]) continue;
           const across = (x - room.center.x) * v - (y - room.center.y) * u;
-          const score =
-            Math.abs(across - (room.id % 2 ? 1 : -1)) +
-            0.21 * Math.hypot(x - room.center.x, y - room.center.y);
-          const face = 0;
+          const distance = Math.hypot(x - room.center.x, y - room.center.y);
+          const score = faces
+            ? distance + 0.64 * Math.abs(Math.abs(across) - 1)
+            : Math.abs(across - (room.id % 2 ? 1 : -1)) + 0.21 * distance;
+          const face = faces ? u + 2 * v : 0;
           if (score >= (seats.get(face)?.score ?? Infinity)) continue;
           const p = gridToWorld(d, { x, y }, tile),
             px = p.x - u * (tile * 0.5 - 0.09),
@@ -507,7 +482,24 @@ export function* torchlitRooms(
             )
           )
             continue;
-          seats.set(face, { score, bay: new HallBay(groups, props, px, pz, Math.atan2(u, v)) });
+          if (
+            faces &&
+            (floor.chests.some(
+              ({ root }) => Math.hypot(root.position.x - px, root.position.z - pz) < 1.35,
+            ) ||
+              floor.pickups.some(
+                ({ object }) => Math.hypot(object.position.x - px, object.position.z - pz) < 1.24,
+              ) ||
+              floor.colliders.some(
+                (box) =>
+                  box.minX < px + 0.54 &&
+                  box.maxX > px - 0.54 &&
+                  box.minZ < pz + 0.54 &&
+                  box.maxZ > pz - 0.54,
+              ))
+          )
+            continue;
+          seats.set(face, { score, bay: bayAt(px, pz, Math.atan2(u, v)) });
         }
       }
     for (const [face, { bay }] of seats) {
@@ -518,14 +510,14 @@ export function* torchlitRooms(
       if (!faces) dress(bay, room.id, false);
       else if (mood === "ash") {
         frame.makeRotationY(yaw).setPosition(x, 0, z);
-        heat?.beam(frame, -0.63 * s, -0.09, 0.22 * s, height + 0.18, 0, 0.33, 0xcc8962);
-        heat?.beam(frame, -1.03 * s, 2.61, 0.97 * s, 1.05, 0.04, 0.27, 0xffbe7a, true);
+        if (heat) charredBeam(heat, frame, -0.63 * s, -0.09, 0.22 * s, height + 0.18, 0, 0.33);
+        if (heat) charredBeam(heat, frame, -1.03 * s, 2.61, 0.97 * s, 1.05, 0.04, 0.27, true);
         ember(0.91 * s, 1.11, 0.2, yaw, 6);
         heat?.endCell(x, z);
         bay.carved("planks", 0xf0b480, 0.13, -0.07, 0.14, 1.99, 0.55, 0.87, 0.14, 0.17 * s);
         bay.carved("rocks", 0x908176, -0.49 * s, -0.09, 0.11, 1.15, 0.81, 0.81, 0.16);
         bay.carved("shards", 0xcd9c75, 0.67 * s, -0.03, 0.45, 1.17, 0.13, 0.69, 0.16);
-        mark(x, z, 3.2, 2.14, yaw, 0x040302);
+        if (!contact) mark(x, z, 3.2, 2.14, yaw, 0x040302);
       } else if (mood === "verdant") {
         frame.makeRotationY(yaw).setPosition(x, 0, z);
         effects.growth?.buttress(frame, s, height);
@@ -534,7 +526,7 @@ export function* torchlitRooms(
         bay.carved("roots", 0xc8b58a, 0, -0.12, 0.19, 1.84, 0.97, 0.81);
         bay.carved("lintel", 0xb7c993, 0, 0.54, 0.12, 1.57, 0.41, 0.56, 0.08, 0.39 * s);
         bay.carved("roots", 0xbebb7e, s * 0.37, 0.57, 0.15, 0.89, 1.26, 0.43);
-        mark(x, z, 2.9, 1.73, yaw, 0x141207);
+        if (!contact) mark(x, z, 2.9, 1.73, yaw, 0x141207);
       }
       if (faces) bay.finish(floor.site);
       pool(x, z, yaw, faces ? 15 : 7, 1.24);

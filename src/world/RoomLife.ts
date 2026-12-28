@@ -1,3 +1,4 @@
+import type { GroundContact } from "./GroundContact";
 import { roomLight } from "../systems/LivingLight";
 import { fallingLeaves, shedSpores } from "./CanopyLife";
 import { RoomMotes } from "./RoomMotes";
@@ -83,6 +84,7 @@ function coalBed() {
 // One batch per resident floor for transient sparks, insects and drips.
 // Ambient effects only: no occupancy, target, minimap or shadow caster.
 export class RoomLife {
+  groundContact?: GroundContact;
   fungalCaps?: readonly THREE.Matrix4[];
   fire?: FireTraces;
   readonly mesh = new THREE.InstancedMesh(

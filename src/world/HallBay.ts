@@ -1,3 +1,4 @@
+import type { GroundContact } from "./GroundContact";
 import * as THREE from "three";
 import { gridToWorld } from "../dungeon/gridCollision";
 import { salvagePart, wickTips, type Piece } from "./AbandonedPlaces";
@@ -36,6 +37,7 @@ export class HallBay {
     readonly x: number,
     readonly z: number,
     readonly yaw: number,
+    private readonly contact?: GroundContact,
   ) {
     this.frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
   }
@@ -102,7 +104,9 @@ export class HallBay {
       .scale(size.set(w / size.x, h / size.y, d / size.z))
       .setPosition(x, y, z);
     if (name === "candles") for (const tip of wickTips) this.tips.push(tip.clone().applyMatrix4(m));
-    this.stone.append(g, m.premultiply(this.frame), color);
+    m.premultiply(this.frame);
+    this.contact?.project(g, m);
+    this.stone.append(g, m, color);
   }
   finish(site: Floor["site"]) {
     this.fittings.endCell(this.x, this.z);
