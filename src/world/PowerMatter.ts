@@ -863,34 +863,45 @@ export class PowerMatter {
         }
       }
       if (fx.event === "blast" && t > -0.46 && t < 0.43) {
-        const r = Math.max(0, fx.distance + Math.min(0, t) * 18);
-        for (let j = 0; j < 19; j++) {
-          const u = j / 18,
-            off = 0.039 * Math.sin(j * 1.58 + a.phase);
+        // Join the bends of the fissure from the original blast to the footprint.
+        const reach = Math.max(0, fx.distance + Math.min(0, t) * 18);
+        const fade = 1 - smoothstep(0.04, 0.43, t);
+        let px = fx.contact.x - fx.dx * fx.distance;
+        let pz = fx.contact.z - fx.dz * fx.distance;
+        const step = fx.distance / 18;
+        for (let j = 1; j <= 18 && (j - 1) * step < reach; j++) {
+          const left = (18 - j) * step;
+          const off = (noise(j + a.phase) - 0.5) * Math.min(0.16, left);
+          const fraction = Math.min(1, (reach - (j - 1) * step) / step);
+          const x = px + (fx.contact.x - fx.dx * left + fx.dz * off - px) * fraction;
+          const z = pz + (fx.contact.z - fx.dz * left - fx.dx * off - pz) * fraction;
           this.piece(
-            viewer.x + fx.dx * r * u + fx.dz * off,
+            (x + px) * 0.5,
             0.012,
-            viewer.z + fx.dz * r * u - fx.dx * off,
-            0.015 + 0.026 * noise(j),
+            (z + pz) * 0.5,
+            (0.008 + 0.022 * noise(j)) * fade,
             0.008,
-            r / 16,
-            Math.atan2(fx.dx, fx.dz),
+            Math.sqrt((x - px) ** 2 + (z - pz) ** 2) + 0.012,
+            Math.atan2(x - px, z - pz),
             0xff631b,
             0,
-            2.6 * (1 - smoothstep(0.04, 0.43, t)),
+            2.6 * fade,
           );
+          px = x;
+          pz = z;
         }
         if (t >= 0) {
           const h = Math.max(0, 3.85 * t - 10 * t * t) * motion;
+          const lift = smoothstep(0, 0.21, h);
           for (let j = -1; j <= 1; j++)
             this.piece(
               p.x + j * 0.34 * c,
               h * 0.6,
               p.z - j * 0.34 * sn,
-              0.36,
-              0.13,
-              0.67,
-              yaw,
+              0.27 * lift,
+              0.13 * lift,
+              0.46 * lift,
+              yaw + 0.37 * j,
               0x67412f,
               h * j,
             );
@@ -937,16 +948,20 @@ export class PowerMatter {
           if (y <= 0) continue;
           const angle = i * 2.4 + a.phase;
           const r = (0.14 + 0.29 * q) * scale + age * motion * 0.85;
+          const shardX = fx.contact.x + r * Math.cos(angle);
+          const shardZ = fx.contact.z + r * Math.sin(angle);
+          const distanceSq = (shardX - viewer.x) ** 2 + (shardZ - viewer.z) ** 2;
           const size =
             (0.013 + 0.024 * q) *
             scale *
+            smoothstep(0.08, 1.48, distanceSq) *
             smoothstep(0, 0.039, age) *
             (1 - smoothstep(0.24, 0.48, age)) *
             smoothstep(0, 0.14, y);
           this.piece(
-            fx.contact.x + r * Math.cos(angle),
+            shardX,
             y,
-            fx.contact.z + r * Math.sin(angle),
+            shardZ,
             size,
             size * 2.1,
             size,
