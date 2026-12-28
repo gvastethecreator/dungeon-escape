@@ -72,6 +72,17 @@ select {
   width: 100%;
   background: #191919;
 }
+textarea {
+  width: 100%;
+  min-height: 6em;
+  resize: vertical;
+  font: 13px/1.4 monospace;
+  color: inherit;
+  background: #191919;
+  border: 1px solid #454545;
+  border-radius: 5px;
+  padding: 6px;
+}
 input[type="number"] {
   max-width: 68px;
 }

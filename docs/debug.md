@@ -2,6 +2,8 @@
 
 Press F1 on the title screen or during a run. Type to filter without accents, press Enter for the closest match (exact names first, including Pause and Resume), use Tab or Shift+Tab to move, and press F1 or Escape to close. During play both gamepad triggers together toggle the tools. Use the D-pad, A and B. Opening releases the pointer. Closing by keyboard or mouse requests it back only if it was captured before opening. Click the scene to resume if the browser declines.
 
+Open Measure and choose Copy load log to share slow loads from the current tab. After eight seconds in the foreground, the game shows the pending stage or file. A stalled load can reload the page once automatically. The log survives a reload if session storage is available. If clipboard access is denied, copy the selected text manually.
+
 The simulation continues unless you choose Pause. Step advances one 1/60 s tick. Free camera leaves the body in place. Fly moves the body. Use movement and look controls, jump to climb, slide to descend and run to accelerate. Switch off to walk again.
 
 Development and code-verification builds include tools. Production excludes them by default. Set `DUNGEON_DEBUG=1` for a local playable production build or `DUNGEON_DEBUG=0` to exclude them. A session using tools remains unranked until reload and stops writing local run saves.
