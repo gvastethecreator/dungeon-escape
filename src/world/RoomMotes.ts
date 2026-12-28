@@ -292,7 +292,11 @@ export class RoomMotes {
       dz = z - this.eye.z;
     const along = dx * this.gaze.x + dy * this.gaze.y + dz * this.gaze.z,
       r2 = dx * dx + dy * dy + dz * dz;
-    return smooth(r2, 0.19, 0.76) * smooth(r2 - along * along, 0.0016 * r2, 0.009 * r2);
+    return (
+      smooth(r2, 1.1, 4) *
+      (1 - smooth(r2, 64, 121)) *
+      smooth(r2 - along * along, 0.0025 * r2, 0.012 * r2)
+    );
   }
   illuminate(x: number, z: number, color: THREE.Color) {
     this.grid?.sampleAir(x, z, this.light);

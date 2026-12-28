@@ -137,17 +137,17 @@ const BIOME_PARTICLE_VERTEX = /* glsl */ `
     vec4 mvPosition = viewMatrix * worldPosition;
     float depth = max(0.35, -mvPosition.z);
     vBlur = 1.0 - smoothstep(0.32, 1.46, depth);
-    gl_PointSize = (clamp(aSize * uAtten / depth, 0.85, 3.15) + 2.8 * vBlur) * uPixelRatio;
+    gl_PointSize = (clamp(aSize * uAtten / depth, 0.85, 2.45) + 2.8 * vBlur) * uPixelRatio;
     gl_Position = projectionMatrix * mvPosition;
     // The same occluded, bilinear field as the masonry, including the hand torch.
     vLight = texture2D(uSpill, (worldPosition.xz - uGrid.xy) * uGrid.z).rgb;
     float lit = max(vLight.r, max(vLight.g, vLight.b));
     float glint = 0.76 + 0.24 * sin(clock * 0.81 + phase * 1.7);
-    vAlpha = uOpacity * life * glint * (0.36 + 0.64 * aTint) * smoothstep(0.012, 0.34, lit);
+    vAlpha = uOpacity * life * glint * (0.36 + 0.64 * aTint) * smoothstep(0.025, 0.4, lit);
     vAlpha *= smoothstep(0.02,0.28,pos.y) * smoothstep(0.02,0.28,uWallHeight-pos.y);
     vTint = aTint;
     vPhase = phase;
-    vDepthFade = smoothstep(0.52, 1.45, depth) * (1.0 - smoothstep(5.0, 12.0, depth));
+    vDepthFade = smoothstep(1.05, 2.15, depth) * (1.0 - smoothstep(5.0, 12.0, depth));
   }
 `;
 

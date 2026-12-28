@@ -182,8 +182,9 @@ const BEAM_FRAGMENT_SHADER = /* glsl */ `
     #endif
     float radial = 1.0 - smoothstep(0.0, 1.0, abs(vBeamUv.x * 2.0 - 1.0));
     float ends = smoothstep(0.0, 0.045, height01) * (1.0 - smoothstep(0.44, 1.0, height01));
-    float alpha = uStrength * radial * ends * facing * facing * beamVisibility
-      * (0.53 + dust * 0.42 + motes * 1.55) * mix(1.0, 0.48, vBeamLayer);
+    float alpha = uStrength * radial * radial * ends * facing * facing * beamVisibility
+      * (1.0 - smoothstep(8.0, 18.0, cameraRange))
+      * (0.35 + dust * 0.34 + motes * 0.87) * mix(1.0, 0.48, vBeamLayer);
     if (alpha < 0.002) discard;
     gl_FragColor = vec4(uColor, min(alpha, 0.24));
 
@@ -208,7 +209,7 @@ const BEAM_FRAGMENT_SHADER = /* glsl */ `
     float layerDensity = mix(0.7, 1.12, vBeamLayer);
     float alpha = clamp(
       uStrength * 2.35 * viewDensity * layerDensity * steppedGap * sourceFade *
-        pickupFade * edgeMask * beamVisibility,
+        pickupFade * mix(edgeCoverage, edgeMask, 0.28) * beamVisibility,
       0.0,
       0.32
     );
