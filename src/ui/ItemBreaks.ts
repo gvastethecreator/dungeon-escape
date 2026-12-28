@@ -8,7 +8,6 @@ import type { GameAudio } from "../audio/GameAudio";
 
 const breakables = {
   ...RELICS,
-  oil: ["Oil Jug", "stone", null],
   "shell-box": ["Shell Box", "paper", null],
 } as const;
 type Breakable = Relic | Exclude<Supply, "shell">;
@@ -80,6 +79,7 @@ export class ItemBreaks {
   private left = 0;
   private wasArmed = false;
   private lastShells = 0;
+  private load = 0;
 
   private jam = 0;
   private readonly reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -96,6 +96,7 @@ export class ItemBreaks {
   reset(world: DungeonWorld) {
     this.previous.fill(0);
     this.wasArmed = world.isShotgunEquipped;
+    this.load = 0;
     this.lastShells = world.shotgunShells;
     this.left = this.jam = 0;
     this.pending.length = 0;
@@ -254,13 +255,7 @@ export class ItemBreaks {
       this.draw();
       return;
     }
-    // Immediate breaks share the pickup roll, including oil spent on a torch.
-    if (
-      kind !== "resolve" &&
-      kind !== "annihilation-pulse" &&
-      kind !== "shell-box" &&
-      kind !== "oil"
-    )
+    if (kind !== "resolve" && kind !== "annihilation-pulse" && kind !== "shell-box")
       this.audio.playerMoment("break");
     this.draw(kind, ancient);
     this.onBreak();
@@ -299,9 +294,12 @@ export class ItemBreaks {
       return;
     }
     const equipped = world.isShotgunEquipped;
-    if (this.wasArmed && !equipped) this.queue("shotgun");
-    if (this.wasArmed && world.shotgunShells > this.lastShells)
-      this.audio.playFootstep("metal", 0.75);
+    const load = world.shotgunLoadRemaining;
+    if (this.wasArmed && world.shotgunShells > this.lastShells) this.audio.playReloadBeat("seat");
+    if (load > 0 && load > this.load) this.audio.playReloadBeat("draw");
+    const align = ITEM_RULES.loadSeconds * 0.37;
+    if (load > 0 && load <= align && this.load > align) this.audio.playReloadBeat("align");
+    this.load = load;
     this.wasArmed = equipped;
     this.lastShells = world.shotgunShells;
     let warning: Relic | undefined;

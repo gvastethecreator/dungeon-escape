@@ -3760,8 +3760,7 @@ const playStepPresentationEvents: PlayStepPresentationEvent[] = [];
 const playStepPresentationHost: PlayStepPresentationHost = {
   setStatus,
   playPickup: (pickup) => {
-    if (pickup.kind === "oil") audio.play("torch", pickup.position);
-    else if (pickup.kind === "shell" || pickup.kind === "shell-box")
+    if (pickup.kind === "shell" || pickup.kind === "shell-box")
       audio.play("metal", pickup.position);
     else audio.playPickup({ ...pickup, kind: pickup.kind });
   },
@@ -3890,7 +3889,6 @@ function stepRun(
   world.itemMotion.fov = camera.fov;
   world.itemMotion.aspect = camera.aspect;
   world.setCombatInput(result, playView.muzzleOffset);
-  const storedOil = world.hasOil;
   const step = playRuntime.step({
     delta,
     player: playerPosition,
@@ -3919,7 +3917,7 @@ function stepRun(
         if (row) showPickupFeedback(row.label, row);
       }
       audio.playFootstep(
-        kind === "time-freeze" || kind === "oil"
+        kind === "time-freeze"
           ? "ice"
           : kind === "key" || kind === "shotgun" || kind === "shell"
             ? "metal"
@@ -3934,9 +3932,7 @@ function stepRun(
     if ((spent === "resolve" && !worldUpdate.heartFound) || spent === "annihilation-pulse")
       itemBreaks.queue(spent);
     if (itemBreaks.ancient) {
-      // The box empties into the reserve. A saved jug lasts until the next torch.
       if (spent === "shell-box") itemBreaks.queue(spent);
-      if ((spent === "oil" || storedOil) && !world.hasOil) itemBreaks.queue("oil");
     }
     if (worldUpdate.chestBite) {
       audio.playerMoment("bite");
@@ -3997,7 +3993,7 @@ function stepRun(
       interactionInReach:
         interactionPrompt !== null &&
         interactionPrompt !== "locked-gate" &&
-        worldUpdate.shotgunShells === 0,
+        !world.isShotgunEquipped,
     });
     if (effects.questKeysFound !== undefined) {
       elements.shell.dataset.gateOpen = effects.questGateOpen ? "true" : "false";
@@ -4199,20 +4195,20 @@ function frame(now: number): void {
     }
     return;
   }
-  // Finish the barrel split on the player camera before the exit shot.
-  if (walk.active && !itemBreaks.breakAge) {
+  if (walk.active) {
     const running = !pause.open && !document.hidden && !!inputFrame;
     const skip = !!(inputFrame?.actions.jump.pressed || inputFrame?.actions.interact.pressed);
     const dt = running ? Math.min(Math.max(0, rawFrameGapMs / 1000), 0.22) : 0;
     heart.mount.mesh.visible = false;
     walk.step(dt, reducedMotion, running && skip);
     const { t, cover, stepSound, shut } = walk;
+    const held = world.isShotgunEquipped ? "empty" : world.heldItem;
     if (stepSound && !shut)
       audio.playFootstep(walk.final || !passage ? slideFloor : biomeFloor(destinationMood()), 0.81);
     if (shut) audio.playDoor("close", walk.gate);
     if (!passage && (walk.final ? t >= 0.2 : walk.depth >= -0.08)) passage = world.enterPassage();
     if (passage) {
-      if (walk.final) playView.runner.exit(passage.scene, t, reducedMotion, world.heldItem);
+      if (walk.final) playView.runner.exit(passage.scene, t, reducedMotion, held);
       if (walk.final) passage.closeBehind(t);
       passage.advance(t, reducedMotion);
     } else {
@@ -4228,6 +4224,7 @@ function frame(now: number): void {
       fade.style.opacity = String(cover);
     }
     itemBreaks.frame(running ? delta : 0, world, false, true);
+    playView.breakShotgun(walk.camera, itemBreaks.breakAge, running ? delta : 0, reducedMotion);
     itemBreaks.present(passage?.scene ?? scene, walk.camera);
     povPost.render(renderer, passage?.scene ?? scene, walk.camera);
     threeRenderCount += 1;
@@ -4469,12 +4466,8 @@ function frame(now: number): void {
     torchWall,
     lantern: lanternMul,
     shotgunEquipped: world.isShotgunEquipped || jam,
-    shotgunBreakAge: jam
-      ? itemBreaks.breakAge
-      : world.isShotgunEquipped && !world.shotgunShells && !world.spareShells
-        ? Math.max(0, 0.21 - world.shotgunPumpRemaining)
-        : 0,
-    shotgunShells: world.shotgunShells,
+    shotgunBreakAge: jam ? itemBreaks.breakAge : 0,
+    shotgunLoadRemaining: jam ? 0 : world.shotgunLoadRemaining,
     shotgunWarmth: world.isShotgunEquipped ? world.shotgunWarmth(playerPosition) : 0,
     shotgunWall: world.isShotgunEquipped ? world.shotgunWall(playerPosition, lanternForward) : 0,
     shotgunPumpRemaining: world.shotgunPumpRemaining,

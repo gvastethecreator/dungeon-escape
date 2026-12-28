@@ -16,6 +16,7 @@ import { carvedOak, ancientChest, ancientFurniture, fitAncientFootprint } from "
 import { heartSeat } from "./AbandonedHeart";
 import { isSupply, type Supply } from "../game/ItemRules";
 import { CloseLightMaterial, softenCloseLight } from "./CloseLight";
+import { stockChests } from "./ChestAmmunition";
 import { roomLight } from "../systems/LivingLight";
 import * as THREE from "three";
 import { deposit, wallBelow, weatherContact } from "./SurfaceWear";
@@ -4307,7 +4308,20 @@ export class StaticDungeonScene {
     // Loose supplies float above otherwise empty cells. Reserving clearance here
     // would change seeded dressing and subsequent enemy positions.
     return () => {
-      const supplies = loot.freePickups.filter((p) => p.source === "supply");
+      stockChests(
+        dungeon.seed,
+        runtime.chests,
+        loot.freePickups.filter((p) => p.kind === "shell-box").map((p) => p.id),
+        () =>
+          ancientItemModel("shell-box"),
+        (box) => {
+          runtime.registerPickup(box);
+          this.pickups.push(box);
+          this.add(box.object);
+          this.stats.props++;
+        },
+      );
+      const supplies = loot.freePickups.filter((p) => p.kind === "shell");
       if (!supplies.length) return;
       const seats = pickSpreadSeats(
         [...corridorCells, ...roomFreeCells].filter((c) => !pickupExcluded.isOccupied(c.x, c.y)),

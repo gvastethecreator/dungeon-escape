@@ -20,6 +20,7 @@ import {
 } from "../systems/povFeel";
 import { FirstPersonMotion, type FirstPersonMotionInput } from "./FirstPersonMotion";
 import { createFirstPersonShotgun } from "./FirstPersonShotgun";
+import { handTorchBurnFactor } from "../game/HandTorch";
 import { createFirstPersonTorch } from "./FirstPersonTorch";
 
 export interface PlayViewPorts {
@@ -49,7 +50,7 @@ export interface PlayViewFrame {
   /** Brightness of the lantern in this frame. */
   lantern: number;
   shotgunEquipped: boolean;
-  shotgunShells: number;
+  shotgunLoadRemaining: number;
   shotgunBreakAge: number;
   shotgunWarmth: number;
   shotgunWall: number;
@@ -103,6 +104,11 @@ export class PlayView {
   get shellPort() {
     return this.shotgun.shellPort;
   }
+  breakShotgun(camera: THREE.Camera, age: number, dt: number, reduced: boolean) {
+    this.shotgun.setVisible(age > 0);
+    if (age > 0) this.shotgun.update(dt, age, this.motion, 0, 0, 0, reduced, 0, 1, age, 0, camera);
+  }
+
   drawShotgun() {
     this.shotgun.draw();
   }
@@ -161,7 +167,7 @@ export class PlayView {
     this.motion.update(frame.player, delta, frame.reducedMotion, handsActive);
     const { x: ice, y: fire } = this.ports.povPost.power.clock;
     const freeze = ice >= 0 && ice < 10;
-    if (!freeze) this.flameTime += delta;
+    this.flameTime += delta * (freeze ? 0.35 : 1);
     const { objects, omens } = this.ports.povPost.power;
     const collect = objects.elements[15]!;
     const weight = 0.064 * recoil(collect - 0.14) + 0.09 * recoil(collect - 0.84);
@@ -198,13 +204,14 @@ export class PlayView {
     const showTorch = handsActive && torchFuel > 0 && !frame.shotgunEquipped;
     this.torch.setVisible(showTorch);
     if (showTorch) {
-      const fuelFade = Math.min(1, torchFuel / 1.2);
+      const fuelFade = handTorchBurnFactor(torchFuel);
       this.torch.update(
         delta,
         this.flameTime,
         this.motion,
         frame.lantern * fuelFade * (1 - 0.43 * dim),
-        freeze ? 0.47 : 1 + (jump >= 0 && !frame.reducedMotion ? 0.61 * recoil(jump) : 0),
+        (0.18 + 0.82 * fuelFade) *
+          (freeze ? 0.47 : 1 + (jump >= 0 && !frame.reducedMotion ? 0.61 * recoil(jump) : 0)),
         frame.reducedMotion ? 0 : pressure + gust + (spin >= 0 ? 0.72 * Math.sin(spin * 4.7) : 0),
         frame.torchWall,
       );
@@ -218,7 +225,7 @@ export class PlayView {
         seconds,
         this.motion,
         frame.shotgunPumpRemaining,
-        frame.shotgunShells === 0,
+        frame.shotgunLoadRemaining,
         frame.shotgunWall,
         frame.reducedMotion,
         frame.shotgunWarmth,

@@ -346,20 +346,22 @@ export class GameAudio {
   };
 
   shotgunKill(hits: number, big: boolean, last: boolean) {
-    if (this.context) this.playerLines.shotgun(this.context.currentTime, hits, big, last);
+    if (!this.context || this.muted || this.paused) return;
+    if (hits) this.rescueTone(this.context.currentTime + 0.073, big ? 154 : 195, 54, 0.17, 0.105);
+    this.playerLines.shotgun(this.context.currentTime, hits, big, last);
   }
 
   playerMoment(kind: Moment) {
     if (this.context) this.playerLines.moment(this.context.currentTime, kind);
   }
 
-  pickupLine(kind: CollectedPickupKind | "shell" | "shell-box" | "oil", keys: number) {
+  pickupLine(kind: CollectedPickupKind | "shell" | "shell-box", keys: number) {
     if (!this.context) return;
     // Leave room for the material layer on keys and the first shotgun pump.
     let delay = 0.55;
     if (kind === "key") delay = 0.78;
     else if (kind === "shotgun") delay = 1.17;
-    else if (kind !== "shell" && kind !== "shell-box" && kind !== "oil") {
+    else if (kind !== "shell" && kind !== "shell-box") {
       const sound = this.buffers.get(audioAssetForPickup(kind));
       if (sound) delay = Math.max(delay, sound.duration / 0.955 + 0.05);
     }
@@ -670,15 +672,29 @@ export class GameAudio {
             pump.at - context.currentTime,
           );
       });
-      void this.ensureAssets(["shotgun-fire", "shotgun-last", "shotgun-shell", "shotgun-dry"]);
+      void this.ensureAssets([
+        "shotgun-fire",
+        "shotgun-last",
+        "shotgun-shell",
+        "shotgun-dry",
+        "step-carpet-a",
+        "step-carpet-b",
+      ]);
     }
   }
 
   private readonly sustained = new Set<TimedPower>();
 
-  // Cross the two-second warning once. A renewal rearms it and an early
-  // cancellation (such as a brand spent on contact) has its own impact.
+  private torchSeconds = 0;
+
+  // A renewal rearms the warning. An early cancellation has its own impact.
   syncPower(kind: TimedPower, seconds: number): void {
+    if (kind === "hand-torch") {
+      const last = this.torchSeconds;
+      this.torchSeconds = seconds;
+      if (last > 6 && seconds <= 6) this.playAsset("torch-crackle", undefined, 0.84);
+      if (last > 3 && seconds <= 3) this.playAsset("torch-crackle", undefined, 0.37);
+    }
     if (seconds > (kind === "annihilation-pulse" ? 1.8 : 2)) {
       if (!this.sustained.has(kind)) {
         this.sustained.add(kind);
@@ -714,6 +730,8 @@ export class GameAudio {
   playShotgunFire(position: AudioPosition, options: { pump?: boolean; last?: boolean } = {}): void {
     this.cancelFirstPump();
     this.playAsset("shotgun-fire");
+    if (this.context && !this.muted && !this.paused)
+      this.rescueTone(this.context.currentTime, 112, 37, 0.27, 0.18);
     if (!options.pump) return;
     this.playAsset(
       options.last ? "shotgun-last" : "shotgun-pump",
@@ -732,6 +750,12 @@ export class GameAudio {
       1,
       1.13,
     );
+  }
+
+  playReloadBeat(beat: "draw" | "align" | "seat") {
+    if (beat === "draw") this.playFootstep("carpet", 1.1);
+    else if (beat === "align") this.playAsset("shotgun-shell", undefined, 0.44);
+    else this.playAsset("shotgun-dry", undefined, 0.82);
   }
 
   playShotgunDry(_position: AudioPosition): void {

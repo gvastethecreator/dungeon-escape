@@ -99,6 +99,7 @@ export interface StaticPickupActor {
 }
 
 export interface StaticChestActor {
+  ammunition?: StaticPickupActor;
   eye?: ReturnType<typeof attachEye>;
   id: string;
   root: THREE.Group;

@@ -111,7 +111,6 @@ describe("local dungeon continue save", () => {
       items: {
         spare: 7,
         load: 0.2,
-        oil: false,
         firstChest: "first",
         bitten: ["chest"],
         collected: ["shell", "floor:0:pickup:abandoned-heart:0"],
@@ -253,7 +252,7 @@ describe("local dungeon continue save", () => {
       { mobilityBoostRemaining: 14.01 },
       { fogClearRemaining: 20.01 },
       { handTorchRemaining: 30.1 },
-      { items: { spare: 13, load: 0, oil: true, bitten: [], collected: [] } },
+      { items: { spare: 13, load: 0, armed: false, bitten: [], collected: [] } },
     ]) {
       storage.setItem(
         LOCAL_RUN_SAVE_KEY,

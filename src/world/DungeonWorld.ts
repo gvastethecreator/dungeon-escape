@@ -4,7 +4,7 @@ import { lightForPickup } from "./PickupLight";
 import { ItemMotion } from "./ItemMotion";
 import { campaignMapIndex } from "../systems/BiomeCampaign";
 import { FLASK_HEAL } from "../game/Hearts";
-import { ITEM_RULES, eyeSeats, type ItemProgress } from "../game/ItemRules";
+import { eyeSeats, type ItemProgress } from "../game/ItemRules";
 import { attachEye } from "./AncientScenery";
 import { response } from "./PowerReactions";
 import { FloorWear } from "./FloorWear";
@@ -105,6 +105,8 @@ import {
   shotgunHitsEnemy,
   shotgunMuzzleWorldOrigin,
   tryFireShotgun,
+  reloadShotgun,
+  reserveCapacity,
   SHOTGUN_ZERO_DISTANCE,
 } from "../game/Shotgun";
 import {
@@ -973,9 +975,10 @@ export class DungeonWorld {
 
   /** Latch the dash edge and camera-local muzzle before firing. */
   setCombatInput(
-    input: { dashStarted?: boolean; slideStarted?: boolean },
+    input: { reloadPressed?: boolean; dashStarted?: boolean; slideStarted?: boolean },
     muzzleOffset: THREE.Vector3,
   ): void {
+    if (input.reloadPressed) reloadShotgun(this.powers.shotgun);
     this.muzzleOffset.copy(muzzleOffset);
     this.dashStartedInput = input.dashStarted === true || input.slideStarted === true;
   }
@@ -1476,7 +1479,7 @@ export class DungeonWorld {
         this.shotgunFireScratch.pump = true;
         shotgunFire = this.shotgunFireScratch;
         this.activeFloorRuntime?.life?.disturb(9);
-      } else {
+      } else if (!this.powers.shotgun.load && !this.powers.shotgun.pumpSeconds) {
         this.shotgunDryFireScratch.position.x = player.x;
         this.shotgunDryFireScratch.position.y = player.y;
         this.shotgunDryFireScratch.position.z = player.z;
@@ -1495,12 +1498,7 @@ export class DungeonWorld {
         updateIdlePickupMotion(pickup, pickupMotionFrame);
         if (
           (pickup.kind === "shell" || pickup.kind === "shell-box") &&
-          this.powers.shotgun.spare >= ITEM_RULES.spareLimit
-        )
-          continue;
-        if (
-          pickup.kind === "oil" &&
-          (this.powers.oil || this.handTorchRemaining >= ITEM_RULES.fuelLimit)
+          this.powers.shotgun.spare >= reserveCapacity(this.powers.shotgun)
         )
           continue;
         const pickupPosition = this.worldPositionOf(pickup.object);
@@ -2167,10 +2165,6 @@ export class DungeonWorld {
     return 1 - THREE.MathUtils.smoothstep(distance, 0.36, 1.22);
   }
 
-  get hasOil() {
-    return this.powers.oil;
-  }
-
   get spareShells() {
     return this.powers.shotgun.spare;
   }
@@ -2178,8 +2172,8 @@ export class DungeonWorld {
     const floor = this.activeFloorRuntime;
     return {
       spare: this.spareShells,
+      armed: this.isShotgunEquipped,
       load: this.powers.shotgun.load,
-      oil: this.powers.oil,
       firstChest: this.firstChest,
       ...this.itemMotion.snapshot(),
       bitten: floor?.chests.filter((c) => c.eye?.bitten).map((c) => c.id) ?? [],
@@ -2191,6 +2185,10 @@ export class DungeonWorld {
 
   get shotgunShells(): number {
     return this.powers.shotgun.shells;
+  }
+
+  get shotgunLoadRemaining(): number {
+    return this.powers.shotgun.pumpSeconds > 0 ? 0 : this.powers.shotgun.load;
   }
 
   get shotgunPumpRemaining(): number {

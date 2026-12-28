@@ -64,6 +64,11 @@ describe("gamepad input", () => {
     frame = mapper.update(1 / 60);
     expect(frame.actions.jump.held).toBe(false);
 
+    press(pad, 3);
+    expect(mapper.update(1 / 60).actions.reload.pressed).toBe(true);
+    expect(mapper.update(1 / 60).actions.reload.pressed).toBe(false);
+    press(pad, 3, 0);
+
     // Even a button without a menu action can dismiss the death screen once.
     mapper.setContext({ menuOpen: true });
     press(pad, 5);

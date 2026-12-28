@@ -16,7 +16,6 @@ import {
 } from "../src/game/HandTorch";
 import {
   createRunPowerRuntime,
-  applyPickupToRunPowers,
   equipHandTorchFromWall,
   isHandTorchOn,
   tickRunPowerRuntime,
@@ -30,12 +29,12 @@ import {
 } from "../src/world/WallTorchTake";
 
 describe("hand torch fuel", () => {
-  test("equips a full 15 second window and burns out", () => {
-    expect(HAND_TORCH_DURATION_SECONDS).toBe(15);
+  test("equips a full 30 second window and burns out", () => {
+    expect(HAND_TORCH_DURATION_SECONDS).toBe(30);
     expect(HAND_TORCH_REPEL_RADIUS).toBeLessThan(HAND_TORCH_SLOW_RADIUS);
     expect(HAND_TORCH_SLOW_MULTIPLIER).toBeGreaterThan(0);
     expect(HAND_TORCH_SLOW_MULTIPLIER).toBeLessThan(1);
-    expect(activateHandTorch()).toBe(15);
+    expect(activateHandTorch()).toBe(30);
     expect(isHandTorchActive(activateHandTorch())).toBe(true);
     expect(tickHandTorch(15, 4)).toBeCloseTo(11);
     expect(tickHandTorch(0.4, 1)).toBe(0);
@@ -52,24 +51,17 @@ describe("hand torch fuel", () => {
 
   test("wall grab refreshes fuel even when a stub remains", () => {
     const state = createRunPowerRuntime();
+    expect(state.handTorchSeconds).toBe(30);
     state.handTorchSeconds = 3;
     equipHandTorchFromWall(state);
-    expect(state.handTorchSeconds).toBe(15);
+    expect(state.handTorchSeconds).toBe(30);
     expect(isHandTorchOn(state)).toBe(true);
     tickRunPowerRuntime(state, 2);
-    expect(state.handTorchSeconds).toBeCloseTo(13);
-    applyPickupToRunPowers(state, "oil");
-    tickRunPowerRuntime(state, 1);
-    expect(state.handTorchSeconds).toBe(27);
-    applyPickupToRunPowers(state, "oil");
-    expect(state.handTorchSeconds).toBe(30);
-    tickRunPowerRuntime(state, 30);
-    applyPickupToRunPowers(state, "oil");
+    expect(state.handTorchSeconds).toBeCloseTo(28);
+    tickRunPowerRuntime(state, 28);
     expect(state.handTorchSeconds).toBe(0);
-    expect(state.oil).toBe(true);
     equipHandTorchFromWall(state);
     expect(state.handTorchSeconds).toBe(30);
-    expect(state.oil).toBe(false);
   });
 });
 

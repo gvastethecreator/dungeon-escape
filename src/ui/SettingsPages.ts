@@ -38,6 +38,7 @@ const spanishActions: Record<PlayerAction | MenuAction, string> = {
   dash: "Impulso (tocar en movimiento)",
   interact: "Interactuar",
   fire: "Disparar",
+  reload: "Recargar escopeta",
   snapTurnLeft: "Girar 90° a la izquierda",
   snapTurnRight: "Girar 90° a la derecha",
   map: "Mapa",
@@ -50,6 +51,7 @@ const spanishActions: Record<PlayerAction | MenuAction, string> = {
   back: "Volver",
 };
 const spanishKeys: Record<string, string> = {
+  Triangle: "Triángulo",
   Space: "Espacio",
   "Right click": "Clic derecho",
   "Left click": "Clic izquierdo",

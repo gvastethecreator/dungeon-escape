@@ -1,3 +1,4 @@
+import { raiseBox } from "./ChestAmmunition";
 import { ITEM_RULES } from "../game/ItemRules";
 import { isFlatPickup } from "./ItemShape";
 import { setPickupDormant } from "./ItemFactory";
@@ -41,6 +42,7 @@ export function updateChestPresentation(
   reduced = false,
 ): void {
   const reward = chest.reward;
+  if (chest.ammunition && reward.collected) raiseBox(chest.ammunition, delta);
   // The dust continues during the handoff. A restored empty chest settles immediately.
   if (chest.opened && !reward.collected && reward.revealTime < 0.9) reward.revealTime += delta;
   const elapsed = reward.revealTime;

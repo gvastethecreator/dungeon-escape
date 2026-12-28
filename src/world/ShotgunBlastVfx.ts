@@ -13,9 +13,7 @@ import {
   SHOTGUN_PELLET_TRAVEL_SECONDS,
   type ShotgunVec3,
 } from "../game/Shotgun";
-import { createSeededRandom } from "../core/random";
-import { softenCloseLight } from "./CloseLight";
-import { preserveItemExposure } from "./PickupMaterial";
+import { cartridge } from "./Cartridge";
 import type { LocalLightGrid } from "./LocalLightGrid";
 import { CEILING_INSET, fallStone, scarSize } from "./StoneImpact";
 import { plumeMap } from "./ShotgunPlume";
@@ -133,63 +131,6 @@ function particle() {
 }
 
 // The six pooled cases share a scuffed paper wrap and tarnished brass fittings.
-function spentShell() {
-  const random = createSeededRandom("spent-shell");
-  const pixels = new Uint8Array(64 * 64 * 4);
-  for (let x = 0; x < 64; x++) {
-    const fibre = random.next() * 0.24;
-    for (let y = 0; y < 64; y++) {
-      const wear = random.next();
-      const rubbed = wear > 0.95 || x === 0;
-      // The open end is blackened by the discharge.
-      const shade =
-        (0.68 + fibre + wear * 0.25) * (1 - 0.78 * THREE.MathUtils.smoothstep(y, 52, 63));
-      const i = (y * 64 + x) * 4;
-      pixels[i] = (rubbed ? 128 : 81) * shade;
-      pixels[i + 1] = (rubbed ? 91 : 39) * shade;
-      pixels[i + 2] = (rubbed ? 53 : 27) * shade;
-      pixels[i + 3] = 255;
-    }
-  }
-  const map = new THREE.DataTexture(pixels, 64, 64);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.magFilter = THREE.LinearFilter;
-  map.minFilter = THREE.LinearMipmapLinearFilter;
-  map.generateMipmaps = true;
-  map.needsUpdate = true;
-  const hull = new THREE.Group();
-  const body = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.016, 0.016, 0.067, 10, 1, true),
-    new THREE.MeshStandardMaterial({ map, roughness: 0.91, side: THREE.DoubleSide }),
-  );
-  const cap = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.018, 0.018, 0.018, 10),
-    new THREE.MeshStandardMaterial({ color: 0x775a33, metalness: 0.7, roughness: 0.61 }),
-  );
-  cap.position.y = -0.034;
-  const lip = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.004, 10), cap.material);
-  lip.position.y = -0.043;
-  const primer = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.006, 0.006, 0.003, 8),
-    new THREE.MeshStandardMaterial({ color: 0x534535, metalness: 0.55, roughness: 0.63 }),
-  );
-  primer.position.y = -0.045;
-  hull.scale.setScalar(0.62);
-  hull.add(body, cap, lip, primer);
-  hull.visible = false;
-  hull.name = "Spent shell";
-  tagOwnedMaterialTextures(body.material, [map]);
-  // The ejection arc passes right through the lantern. Keep the paper
-  // and brass below clipping even at the closest part of that arc.
-  const softness = new THREE.Uniform(1 / 3);
-  for (const material of [body.material, cap.material, primer.material]) {
-    softenCloseLight(material, softness);
-    preserveItemExposure(material);
-  }
-  for (const mesh of [body, cap, lip, primer]) mesh.receiveShadow = true;
-  return hull;
-}
-
 export class ShotgunBlastVfx {
   readonly root = new THREE.Group();
   private readonly grit = pool("Shotgun fragments", 256);
@@ -348,7 +289,7 @@ export class ShotgunBlastVfx {
     { length: SHOTGUN_PELLET_COUNT },
     () => new THREE.Vector3(),
   );
-  private readonly shell = spentShell();
+  private readonly shell = cartridge(true);
   private readonly shellSlots = Array.from({ length: 6 }, (_, i) => {
     const hull = i === 0 ? this.shell : this.shell.clone();
     this.root.add(hull);
@@ -414,10 +355,10 @@ export class ShotgunBlastVfx {
   }
   // This is the same pulse used by the rig and the local light grid at integration.
   get illumination() {
-    const pulse = 1 - THREE.MathUtils.smoothstep(this.elapsed, 0.006, 0.05);
+    const pulse = 1 - THREE.MathUtils.smoothstep(this.elapsed, 0.012, 0.066);
     return this.reduced
       ? 0.14 * pulse
-      : Math.max(pulse, 0.115 * (1 - THREE.MathUtils.smoothstep(this.elapsed, 0.09, 0.29)));
+      : Math.max(pulse, 0.17 * (1 - THREE.MathUtils.smoothstep(this.elapsed, 0.09, 0.3)));
   }
   private emit(
     kind: Kind,
@@ -649,8 +590,13 @@ export class ShotgunBlastVfx {
     shell.bounces = 0;
     shell.hull.position.copy(origin);
     shell.floor = (room?.floor ?? 0) + 0.009;
-    shell.velocity.copy(right).multiplyScalar(1.41).addScaledVector(forward, 1.57);
-    shell.velocity.y = 2.24;
+    // Clear the port, staying in the lower right of the view before falling.
+    const spin = Math.sin(seed * 5.31);
+    shell.velocity
+      .copy(right)
+      .multiplyScalar(1.29 + 0.19 * spin)
+      .addScaledVector(forward, 1.05);
+    shell.velocity.y = 2.04 - 0.25 * spin;
     this.seed = (seed * 65536) | 0;
     const v = this.velocity;
     const outward = this.outward;
@@ -676,8 +622,8 @@ export class ShotgunBlastVfx {
         "smoke",
         mouth,
         v,
-        0.24 + f * 0.49,
-        0x71665c,
+        0.27 + f * 0.6,
+        0x94877b,
         0.87 + this.random() * 0.65,
         0.005 * i,
       );
@@ -699,6 +645,8 @@ export class ShotgunBlastVfx {
       if (++bodies > 10) break;
       const stuff = impact.kind ? tissueFor(impact.kind, room) : blood;
       const side = impacts.length === 1 ? 0.16 : bodies % 3 === 1 ? -1 : bodies % 3 === 2 ? 1 : 0.1;
+      // The short radial burst comes from the impact itself, even on a far hit.
+      if (!reduced && bodies <= 3) this.puff(impact, 5, close ? 0.24 : 0.38, 0, stuff.bright);
       if (impact.actor && room) {
         const kind = media.indexOf(stuff);
         const launch = this.surfaceDir

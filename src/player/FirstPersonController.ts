@@ -163,6 +163,7 @@ export interface ControllerUpdate {
   interactPressed: boolean;
   /** One trigger press, consumed only by an equipped shotgun. */
   firePressed: boolean;
+  reloadPressed: boolean;
   footstep: boolean;
   jumped: boolean;
   wallJumped: boolean;
@@ -633,6 +634,7 @@ export class FirstPersonController {
         atExit: false,
         interactPressed: false,
         firePressed: false,
+        reloadPressed: false,
         footstep: false,
         jumped: false,
         wallJumped: false,
@@ -999,6 +1001,7 @@ export class FirstPersonController {
       atExit: cell.x === this.dungeon.exit.x && cell.y === this.dungeon.exit.y,
       interactPressed,
       firePressed,
+      reloadPressed: actions.reload.pressed,
       footstep,
       jumped,
       wallJumped: wallJump.jumped,
