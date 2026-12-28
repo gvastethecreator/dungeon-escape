@@ -59,6 +59,20 @@ export function fittingGeometry(mood: DungeonMoodId, slot: number, size: number)
   g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(indices);
   g.computeVertexNormals();
+  if (mood === "molten" && slot === 23) {
+    // Two weather vanes share a yoke. Turn the blades across each other
+    // so one still catches light when the other is edge-on.
+    g.translate(0, -size * 0.5, 0);
+    const pair = mergePlaced(
+      [-1, 1].map((s) => ({
+        geometry: g,
+        position: [s * 0.081, 0, 0],
+        rotation: [0, s * 0.71, s * 0.17],
+        scale: [1.18, s > 0 ? 0.86 : 1, 1],
+      })),
+    );
+    return pair.translate(0, size * 0.5, 0);
+  }
   return g;
 }
 

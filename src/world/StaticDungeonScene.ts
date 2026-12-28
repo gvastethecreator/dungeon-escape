@@ -3686,8 +3686,13 @@ export class StaticDungeonScene {
       const width = definition.worldSize.width * scale;
       const rawHeight = definition.worldSize.height * scale;
       // Hang beneath the ceiling ribs without lowering a piece into the walking lane.
-      // The broken laths hang from the underside of an Ash crossbeam.
-      const drop = definition.id === "collapsed-roof-lath-comb" ? 0.34 : 0;
+      // Seat the laths and cooling fins below their crossing beam and pipe.
+      const drop =
+        definition.id === "collapsed-roof-lath-comb"
+          ? 0.34
+          : definition.id === "suspended-cooling-fin-rack"
+            ? 0.44
+            : 0;
       const height = Math.min(this.wallHeight - 2.36 - drop, Math.max(width, rawHeight) * 1.54);
       const geometry = fittingGeometry(this.activeMood.id, definition.slot, height);
       geometry.translate(
