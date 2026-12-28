@@ -22,7 +22,7 @@ const FLOOR_NORMAL_SCALE: Record<DungeonMoodId, number> = {
   fungal: 0.95,
   grim: 0.91,
   iron: 1.09,
-  molten: 1.23,
+  molten: 1.54,
   obsidian: 0.84,
   sunken: 1.05,
   verdant: 1.12,
@@ -234,6 +234,7 @@ export function assignLayerMaps(
   material.normalScale.copy(surface === "wall" ? WALL_NORMAL_SCALE : NORMAL_SCALE);
   if (material.aoMap) {
     if (surface === "floor") material.normalScale.setScalar(FLOOR_NORMAL_SCALE[moodId]);
+    else if (moodId === "molten" && surface === "wall") material.normalScale.multiplyScalar(3.38);
     else
       material.normalScale.multiplyScalar(
         moodId === "backrooms"

@@ -430,6 +430,21 @@ export class BurntHalls {
         0x745448,
         side * 0.53,
       );
+      // Small fragments spread from the foot of the pier into the torch pool.
+      for (let i = 0; i < 5; i++) {
+        const size = 0.29 - 0.035 * i;
+        this.piece(
+          "rocks",
+          side * (half - 0.18 - size * (i % 3)),
+          size * 0.14,
+          1.22 + i * 0.23 + 0.15 * side,
+          size * 1.3,
+          size * 0.39,
+          size * 1.67,
+          i % 2 ? 0x92725b : 0x644b40,
+          side * (0.8 + i * 1.71),
+        );
+      }
     }
     this.source("grate", 0, 0.38, 0, 7);
     for (const sign of [-1, 1]) {
