@@ -921,7 +921,13 @@ export class StaticDungeonScene {
         });
       }
       const life = floorBuild.runtime.life;
-      if (life && (mood.id === "obsidian" || mood.id === "iron"))
+      if (
+        life &&
+        (mood.id === "obsidian" ||
+          mood.id === "iron" ||
+          mood.id === "sunken" ||
+          mood.id === "frost")
+      )
         addPassageLights(mood.id, life, dungeon, this.tileSize, floorBuild.occupancy);
       if ((mood.id === "molten" || mood.id === "ash") && life)
         life.fire = new FireTraces(

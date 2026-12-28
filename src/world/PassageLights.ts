@@ -32,22 +32,56 @@ export function grateSparks(motes: RoomMotes, x: number, z: number, time: number
 // Floor-bound sources share the room mote atlas and the six pooled prop lights.
 // Unlike distant room bounce, these remain visible when stepped over.
 export function addPassageLights(
-  mood: "obsidian" | "iron",
+  mood: "obsidian" | "iron" | "frost" | "sunken",
   life: RoomLife,
   dungeon: DungeonData,
   tile: number,
   occupancy: FloorOccupancyGrid,
 ) {
   const iron = mood === "iron";
+  const cold = mood === "frost" || mood === "sunken";
   function source(x: number, z: number, yaw: number, power: number) {
     life.corners.push({
       site: { x, z, yaw },
       position: new THREE.Vector3(x, 0.54, z),
       passage: power,
       overhead: false,
-      fracture: !iron,
+      fracture: mood === "obsidian",
       gain: 0,
     });
+  }
+
+  const topology = dungeon.topology;
+  if (cold) {
+    if (!topology) return;
+    // Pick out alternating shoulders of the walkable route. The lower pools
+    // catch the jambs and the edges of the ice or water between ceiling shafts.
+    const add = (x: number, z: number, yaw: number) => {
+      for (const corner of life.corners) {
+        if (corner.passage && (corner.site.x - x) ** 2 + (corner.site.z - z) ** 2 < 5 ** 2)
+          return;
+      }
+      source(x, z, yaw, mood === "frost" ? 11 : 9);
+    };
+    for (const { cell, outDx, outDy } of topology.doorways) {
+      const p = gridToWorld(dungeon, cell, tile);
+      const side = (cell.x + cell.y) % 2 ? 0.84 : -0.84;
+      add(p.x + side * outDy, p.z - side * outDx, Math.atan2(outDx, outDy));
+    }
+    if (!topology.routes) return;
+    for (const path of topology.routes) {
+      for (let i = 1; i < path.length; i++) {
+        const cell = path[i]!;
+        if (!topology.corridors[cell.y * dungeon.width + cell.x]) continue;
+        const p = gridToWorld(dungeon, cell, tile);
+        const prev = path[i - 1]!;
+        const dx = cell.x - prev.x;
+        const dz = cell.y - prev.y;
+        const side = i % 2 ? 0.73 : -0.73;
+        add(p.x + dz * side, p.z - dx * side, Math.atan2(dx, dz));
+      }
+    }
+    return;
   }
 
   // The closed gate is recessed behind the two returns. Rake the lock from
@@ -65,7 +99,6 @@ export function addPassageLights(
     );
   }
 
-  const topology = dungeon.topology;
   if (!topology?.routes) return;
   const clear = (x: number, y: number) =>
     !occupancy.hasAny(x, y, Bit.Hazard | Bit.Objective | Bit.Object | Bit.Solid) &&
