@@ -83,7 +83,7 @@ describe("model budget repairs", () => {
     // samples repeating environment textures in world units.
     stair.removeFromParent();
     const metrics = modelMetrics(root);
-    expect(metrics).toEqual({ triangles: 2914, drawCalls: 8, materials: 7 });
+    expect(metrics).toEqual({ triangles: 2934, drawCalls: 8, materials: 7 });
     expect(modelMetrics(root, false, true)).toEqual(metrics);
     expect(metrics.triangles).toBeLessThanOrEqual(3000);
     expect(metrics.drawCalls).toBeLessThanOrEqual(10);

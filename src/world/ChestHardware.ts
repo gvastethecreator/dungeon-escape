@@ -1,4 +1,5 @@
 import { oakGrain } from "./OakFurniture";
+import { forgedPlate } from "./LivingEye";
 import { carvedOak } from "./AncientScenery";
 import * as THREE from "three";
 import type { BiomeDecorMaterial } from "./BiomeDecorMaterial";
@@ -20,17 +21,26 @@ export function weatherChest(
   materials: DungeonMaterials,
   mood: DungeonMood,
 ) {
-  if (source === materials.wood) {
+  if (source === materials.wood || (mood.id === "ancient" && source === materials.iron)) {
     finish.map = finish.emissiveMap = carvedOak.map;
     finish.normalMap = carvedOak.normalMap;
     finish.metalnessMap = carvedOak.metalnessMap;
     finish.roughnessMap = carvedOak.roughnessMap;
-    finish.color.setRGB(0.79, 0.85, 0.94);
-    finish.normalScale.setScalar(1.45);
-  } else if (source === materials.iron && mood.id !== "ancient") {
+    finish.color.setRGB(0.39, 0.51, 0.65);
+    finish.normalScale.setScalar(0.83);
+  }
+  if (source === materials.iron) {
+    if (mood.id !== "ancient") {
+      finish.map = finish.emissiveMap = forgedPlate.map;
+      finish.normalMap = forgedPlate.normalMap;
+      finish.metalnessMap = forgedPlate.metalnessMap;
+      finish.roughnessMap = forgedPlate.roughnessMap;
+      finish.bumpMap = null;
+    }
     const dust = new THREE.Color(mood.dustColor);
-    finish.color.lerp(dust, 0.32).multiplyScalar(0.52);
-    finish.emissive.copy(dust).multiplyScalar(0.28);
+    finish.color.setRGB(0.58, 0.63, 0.74).lerp(dust, 0.16);
+    finish.normalScale.setScalar(0.71);
+    finish.emissive.copy(dust).multiplyScalar(0.11);
     finish.roughness = mood.id === "sunken" || mood.id === "fungal" ? 0.54 : 0.86;
   }
 }
@@ -44,10 +54,29 @@ const pinY = 0.087;
 
 export function addChestHardware(kit: ChestKit, materials: DungeonMaterials) {
   const oak = kit.root.userData.ancientChest;
-  if (!oak)
-    kit.root.traverse((part) => {
-      if (part instanceof THREE.Mesh && part.material === materials.wood) oakGrain(part.geometry);
-    });
+  if (oak) {
+    // The original imported lid has a single dark return face. Seat
+    // inset panels just below it, in the existing oak batch.
+    for (const [parent, y, center] of [
+      [kit.lid, -0.009, 0.408],
+      [kit.root, 0.278, 0],
+    ] as const) {
+      const lining: PlacedGeometry[] = [];
+      for (let j = 0; j < 5; j++)
+        lining.push({
+          geometry: oakGrain(bevelBoxGeometry([0.94, 0.032, 0.119], 0.006), false, j),
+          position: [0, y, center + (j - 2) * 0.12],
+        });
+      for (const side of [-1, 1])
+        lining.push({
+          geometry: oakGrain(bevelBoxGeometry([0.052, 0.021, 0.62], 0.004), true),
+          position: [side * 0.399, y + (parent === kit.lid ? -0.021 : 0.021), center],
+        });
+      const panel = new THREE.Mesh(mergePlaced(lining), carvedOak);
+      panel.receiveShadow = panel.castShadow = true;
+      parent.add(panel);
+    }
+  }
   const z = pinZ(kit);
   const straps: PlacedGeometry[] = [];
   const hinge: PlacedGeometry[] = [];
@@ -92,6 +121,22 @@ export function addChestHardware(kit: ChestKit, materials: DungeonMaterials) {
         },
         { geometry: studGeometry(0.032), position: [sign * 0.475, y, front + 0.024] },
       );
+    }
+    if (!oak) {
+      // Steel ribs under the arch bind the lining. The ends land on
+      // ledges inside the rim, leaving the hoard and hinge clear.
+      straps.push({
+        geometry: bevelBoxGeometry([0.039, 0.032, 0.565], 0.006),
+        position: [sign * 0.515, 0.443, 0],
+      });
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI * (i + 0.5)) / 6;
+        hinge.push({
+          geometry: bevelBoxGeometry([0.057, 0.023, 0.172], 0.005),
+          position: [sign * 0.397, 0.01 + 0.312 * Math.sin(a), 0.37 - 0.312 * Math.cos(a)],
+          rotation: [a - Math.PI / 2, 0, 0],
+        });
+      }
     }
     if (oak) {
       straps.push(
@@ -139,6 +184,8 @@ export function addChestHardware(kit: ChestKit, materials: DungeonMaterials) {
     [kit.lid, hinge, materials.iron],
     [kit.lid, clasp, brass],
   ] as const) {
+    if (material === materials.iron)
+      for (const part of parts) oakGrain(part.geometry, oak ? true : "band");
     const mesh = new THREE.Mesh(mergePlaced(parts), material);
     mesh.castShadow = mesh.receiveShadow = true;
     parent.add(mesh);

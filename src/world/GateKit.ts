@@ -20,6 +20,79 @@ function batch(parts: THREE.BufferGeometry[], material: THREE.Material) {
   return mesh;
 }
 
+// Keep the painted registration of the lock atlas but machine the
+// silhouette of the boss and the slot. Four ten-sided strips and four
+// peened heads replace the irregular scan inside the gate triangle budget.
+function lockFace() {
+  const positions: number[] = [],
+    uvs: number[] = [];
+  type Point = [number, number, number];
+  function triangle(a: Point, b: Point, c: Point) {
+    for (const [x, y, z] of [a, b, c]) {
+      positions.push(x, y, z);
+      // A small offset across thickness gives even the returns real UV area.
+      uvs.push(0.42 + x * 1.81 + 0.17 * (z - 0.055), 0.5 - y * 1.9 + 0.21 * (z - 0.055));
+    }
+  }
+  const slot: [number, number][] = [
+    [-0.011, -0.049],
+    [0.011, -0.049],
+    [0.011, 0.018],
+    [0.021, 0.029],
+    [0.019, 0.045],
+    [0.009, 0.055],
+    [-0.009, 0.055],
+    [-0.019, 0.045],
+    [-0.021, 0.029],
+    [-0.011, 0.018],
+  ];
+  function section(i: number): Point[] {
+    const angle = ((i - 0.5) * Math.PI) / 5;
+    const ring = (r: number, z: number): Point => [r * Math.sin(angle), -r * Math.cos(angle), z];
+    const [x, y] = slot[i]!;
+    return [
+      ring(0.094, 0.027),
+      ring(0.09, 0.064),
+      ring(0.079, 0.079),
+      [x, y, 0.079],
+      [x * 0.84, y * 0.88, 0.026],
+    ];
+  }
+  const loops = slot.map((_, i) => section(i));
+  for (let i = 0; i < loops.length; i++) {
+    const a = loops[i]!,
+      b = loops[(i + 1) % loops.length]!;
+    for (let j = 1; j < a.length; j++) {
+      triangle(a[j - 1]!, b[j - 1]!, b[j]!);
+      triangle(a[j - 1]!, b[j]!, a[j]!);
+    }
+  }
+  for (const x of [-0.139, 0.139])
+    for (const y of [-0.154, 0.154]) {
+      const edge = (j: number): Point => [
+        x + 0.021 * Math.cos((j * Math.PI) / 3),
+        y + 0.021 * Math.sin((j * Math.PI) / 3),
+        0.026,
+      ];
+      for (let j = 0; j < 6; j++) triangle(edge(j), edge(j + 1), [x, y, 0.053]);
+    }
+  const face = new THREE.BufferGeometry();
+  face.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  face.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  face.computeVertexNormals();
+  const base = box(0.373, 0.394, 0.098, 0, 0, -0.022);
+  const uv = base.getAttribute("uv");
+  // The flat plate carries the dark bottom of the recessed keyway.
+  for (let i = 0; i < uv.count; i++)
+    uv.setXY(i, 0.081 + 0.678 * uv.getX(i), 0.88 - 0.76 * uv.getY(i));
+  const flat = base.toNonIndexed();
+  const g = mergeGeometries([flat, face]);
+  base.dispose();
+  flat.dispose();
+  face.dispose();
+  return g;
+}
+
 export function createGate(
   biome: BiomeId,
   m: DungeonMaterials,
@@ -126,7 +199,6 @@ export function createGate(
 
   const bars = part("Bars"),
     ring = part("Ring"),
-    lock = part("Lock"),
     bolt = part("Bolt");
   const grid = new THREE.Mesh(bars.geometry, bars.material);
   grid.name = "Forged bars";
@@ -135,8 +207,8 @@ export function createGate(
   seal.name = "Iron seal";
   seal.scale.setScalar(sealSize.diameter / 0.86);
   seal.position.set(0, sealSize.center, 0.232);
-  const locks = new THREE.InstancedMesh(lock.geometry, lock.material, 4);
-  const bolts = new THREE.InstancedMesh(bolt.geometry, lock.material, 4);
+  const locks = new THREE.InstancedMesh(lockFace(), bolt.material, 4);
+  const bolts = new THREE.InstancedMesh(bolt.geometry, bolt.material, 4);
   locks.name = "Locks";
   bolts.name = "Sliding bolts";
   const mount = new THREE.Matrix4();

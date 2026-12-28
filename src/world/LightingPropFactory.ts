@@ -223,14 +223,14 @@ function fixtureIronMaterial(materials: DungeonMaterials): THREE.MeshStandardMat
   return objectMaterialVariant(materials.iron, "fixture-iron", (material) => {
     material.name = "Shared fixture iron";
     softenCloseLight(material);
-    material.color.multiplyScalar(0.47);
+    material.color.setRGB(0.85, 0.74, 0.63);
     material.normalScale.multiplyScalar(1.6);
     material.roughness = 0.66;
     material.metalness = 0.5;
     material.envMapIntensity = Math.max(material.envMapIntensity, 1.2);
-    material.emissive.copy(material.color);
-    material.emissiveMap = material.map;
-    material.emissiveIntensity = 0.06;
+    material.emissive.setRGB(0.13, 0.076, 0.043);
+    material.emissiveMap = null;
+    material.emissiveIntensity = 0.48;
   });
 }
 

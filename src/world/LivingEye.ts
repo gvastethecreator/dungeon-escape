@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { loadModel } from "./LoadModel";
 
 const model = await loadModel("/assets/models/watcher.glb");
-export function part(name: string) {
+function watcherMesh(name: string) {
   const original = model.scene.getObjectByName(name);
   if (
     !(original instanceof THREE.Mesh) ||
@@ -12,7 +12,14 @@ export function part(name: string) {
   }
   const material: THREE.MeshStandardMaterial = original.material;
   material.userData.sharedDungeonMaterial = true;
-  return { geometry: original.geometry.clone() as THREE.BufferGeometry, material };
+  return { geometry: original.geometry as THREE.BufferGeometry, material };
+}
+
+export const forgedPlate = watcherMesh("Bolt").material;
+
+export function part(name: string) {
+  const source = watcherMesh(name);
+  return { geometry: source.geometry.clone(), material: source.material };
 }
 
 export interface Socket {

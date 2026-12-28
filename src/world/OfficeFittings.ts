@@ -217,9 +217,30 @@ export function officeModel(m: DungeonMaterials, variant: number, kind: OfficePi
     if (variant % 3 !== 2) {
       panel(m.paintedSteel, dark, -0.24, 0.817, -0.12, 0.41, 0.089, 0.35, 0.025);
       panel(m.ceramic, enamel, -0.24, 1.04, -0.13, 0.48, 0.39, 0.38, 0.036);
+      for (let i = 0; i < 6; i++) {
+        panel(m.iron, 0x39332c, -0.24, 1.12 - i * 0.027, -0.321, 0.31, 0.012, 0.009, 0.002);
+      }
       panel(m.iron, 0x30342c, -0.24, 1.05, 0.06, 0.397, 0.296, 0.035, 0.017);
       panel(m.ceramic, 0xf1dfad, -0.082, 0.877, 0.062, 0.042, 0.019, 0.013);
       panel(m.ceramic, enamel, -0.31, 0.795, 0.244, 0.49, 0.04, 0.172).rotation.y = -0.12;
+      // Folded monitor lead with a disconnected plug on the desk.
+      const cord = new THREE.Mesh(
+        new THREE.TubeGeometry(
+          new THREE.CatmullRomCurve3([
+            new THREE.Vector3(-0.4, 0.9, -0.31),
+            new THREE.Vector3(-0.59, 0.795, -0.32),
+            new THREE.Vector3(-0.72, 0.79, -0.06),
+            new THREE.Vector3(-0.59, 0.79, 0.18),
+          ]),
+          12,
+          0.012,
+          5,
+        ),
+        m.iron,
+      );
+      cord.userData.tint = 0x332629;
+      root.add(cord);
+      panel(m.iron, dark, -0.581, 0.796, 0.202, 0.055, 0.038, 0.075).rotation.y = 0.38;
       for (let row = 0; row < 4; row++)
         panel(m.iron, dark, -0.31, 0.818, 0.19 + row * 0.033, 0.44, 0.012, 0.023).rotation.y =
           -0.12;

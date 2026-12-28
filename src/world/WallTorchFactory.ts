@@ -1,3 +1,4 @@
+import { objectMaterialVariant } from "./ObjectGeometryKit";
 import * as THREE from "three";
 
 import { FIRE_LIGHT_TUNING } from "../systems/LightTuning";
@@ -75,6 +76,37 @@ export function createWallLantern(
   root.rotation.y = Math.atan2(facing.x, facing.z);
 
   const socketPosition = flameSocketPosition(root, "Lantern flame socket", [0, 0.03, 0.42]);
+  // The oil lamp stays visible through the bars even when the flame
+  // particles fade. Batch its mantle with the detachable cage, keeping
+  // the same two materials and the same removal path when taken.
+  if (lit) {
+    const bowl = root.getObjectByName("Lantern brass oil reservoir") as THREE.Mesh;
+    const cage = root.getObjectByName("Lantern square iron cage") as THREE.Mesh;
+    bowl.material = cage.material;
+    const mantle = new THREE.LatheGeometry(
+      [
+        new THREE.Vector2(0, -0.116),
+        new THREE.Vector2(0.052, -0.11),
+        new THREE.Vector2(0.082, -0.058),
+        new THREE.Vector2(0.067, 0.012),
+        new THREE.Vector2(0.029, 0.065),
+        new THREE.Vector2(0, 0.129),
+      ],
+      9,
+    );
+    const wick = new THREE.Mesh(
+      mantle,
+      objectMaterialVariant(materials.brass, "lantern-wick", (m) => {
+        m.color.setHex(0xffbf53);
+        m.emissiveMap = null;
+        m.emissive.setRGB(2.4, 0.79, 0.12);
+        m.emissiveIntensity = 1;
+      }),
+    );
+    wick.name = "Lantern incandescent wick";
+    wick.position.z = socketPosition.z;
+    bowl.parent!.add(wick);
+  }
   const baseY = socketPosition.y;
   const flameVfx = createNoiseFlame({
     name: "Lantern procedural noise flame",

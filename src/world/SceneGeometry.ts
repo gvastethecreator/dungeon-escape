@@ -71,7 +71,7 @@ export class SceneGeometry {
     let xyz = page.used * 3,
       st = page.used * 2,
       rgb = page.used * channels;
-    const tint = this.tint.setHex(color);
+    const tint = this.tint.setHex(color).multiplyScalar(g.userData.bounce ?? 1);
     const normal = this.normalMatrix.getNormalMatrix(matrix);
     const box = g.boundingBox!;
     for (let i = 0; i < p.count; i++) {

@@ -238,6 +238,10 @@ export class ItemMotion {
         this.side,
         distance * half * (across + Math.min(0.76, this.aspect * 0.58) * this.urgency * (1 - pull)),
       );
+    // Preserve the clearance won during the reveal. A centred handoff
+    // projects the item straight back onto the convex side of an open lid.
+    // Hold it above the caption, then lower it on the way to the hand.
+    if (take.chest) target.addScaledVector(this.up, distance * half * 0.718 * (1 - pull));
     // Start off-screen pickups below the hands to keep the path clear of walls and the near plane.
     const arrival = reduced ? 1 : reach;
     if (arrival < 1) {
@@ -277,8 +281,9 @@ export class ItemMotion {
         (heart
           ? 0.4 * (1 + 0.12 * Math.pow(Math.max(0, Math.sin(t * 12)), 3) - 0.84 * pull)
           : sun
-            ? 0.63 - 0.34 * pull
-            : (0.45 - this.urgency * 0.18) * (1 + 0.22 * pull + 0.35 * catchBeat))) /
+            ? THREE.MathUtils.lerp(take.chest ? 0.315 : 0.63, 0.29, pull)
+            : ((take.chest ? 0.315 : 0.45) - this.urgency * 0.18) *
+              (1 + 0.22 * pull + 0.35 * catchBeat))) /
         this.height,
       arrival,
     );

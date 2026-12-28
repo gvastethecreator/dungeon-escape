@@ -15,7 +15,7 @@ export const CHEST_CLOSE_DAMP = 5;
 export const CHEST_REVEAL_SECONDS = 0.45;
 export const CHEST_LID_OPEN_RADIANS = -1.62;
 /** The reward starts on the bed of the chest, below the lid, and rises this far. */
-export const CHEST_REWARD_RISE = 0.8;
+export const CHEST_REWARD_RISE = 1.48;
 /** Small enough for the tallest reward to stay under the closed lid. It grows as it rises. */
 export const CHEST_REWARD_START_SCALE = 0.2;
 
