@@ -23,6 +23,17 @@ export function ironPaving(grit: Uint8Array, size: number) {
       out[k + 1] = grit[k + 1]! + Math.sign(v) * (dy * bolt * 39 - (b <= a ? slope : 0));
       out[k + 2] =
         112 + pit * 91 - line * 223 + bevel * (45 + pit * 66) - socket * 125 + (r < 3 ? 85 : 0);
+      // The raised tread dies away before the rolled joint. Dark pits
+      // collect on the trailing edge, the boot side is burnished.
+      const z = ((y + 0.5) % 32) - 16;
+      const t = ((x + (y % 64 >= 32 ? 16 : 0) + 0.5) % 32) - 16;
+      const across = z - Math.abs(t) * 0.76 + 5;
+      const cut = Math.min(1, Math.max(0, (edge - 13) / 7), Math.max(0, (13 - Math.abs(t)) / 5));
+      const grip = Math.max(0, 1 - Math.abs(across) / 3.1) * cut;
+      const slopeY = Math.sign(across) * grip * 96;
+      out[k] = out[k]! - slopeY * Math.sign(t) * 0.76;
+      out[k + 1] = out[k + 1]! + slopeY;
+      out[k + 2] = out[k + 2]! + grip * (across < 0 ? 87 : -39);
       out[k + 3] = 128;
     }
   return new Uint8Array(out.buffer);
