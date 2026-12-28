@@ -409,6 +409,7 @@ async function openHall(progress: () => void) {
   bootFill.style.width = "0%";
   const first = menuCorridor.lastPlayed;
   let passage: Promise<boolean> | undefined;
+  let fontsReady = false;
   await Promise.all([
     import("./systems/WelcomeGraphics").then((graphics) => {
       waitingForSheets = graphics.waitingForSheets;
@@ -429,10 +430,15 @@ async function openHall(progress: () => void) {
               surfaces: spanish ? "Puliendo el hierro" : "Polishing the iron",
               passage: spanish ? "Abriendo el pasillo" : "Opening the passage",
             }[id];
+        if (id === "passage" && !fontsReady) {
+          waitingForSheets = () => (fontsReady ? "" : spanish ? "tipografías" : "fonts");
+        }
         bootStatus.textContent = n + 1 + " / " + total + "  ·  " + step;
       });
     }),
-    document.fonts.ready,
+    document.fonts.ready.then(() => {
+      fontsReady = true;
+    }),
   ]);
   if (!(await passage)) throw new Error("Corridor unavailable");
   audio.prepareOutput();

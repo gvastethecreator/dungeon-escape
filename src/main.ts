@@ -4576,7 +4576,7 @@ async function waitForRendererWarmup(timeoutMs = 6_000, signal?: AbortSignal): P
 }
 
 async function dismissBootScreen(): Promise<void> {
-  setBootProgress(1, "Ready.");
+  setBootProgress(1, mapLanguage === "es" ? "Listo." : "Ready.");
   await waitAnimationFrames(1);
   document.body.classList.remove("is-booting");
   elements.bootScreen.classList.add("is-done");
@@ -4687,7 +4687,14 @@ const initialLoad = elements.bootScreen.hidden
   : watchLoading(() => elements.bootStatus.textContent || loadStage());
 const visualQaState = launchConfig.visualQa.state;
 const visualQaEnabled = launchConfig.visualQa.enabled;
-setBootProgress(0.28, visualQaEnabled ? "Drawing the QA map…" : "Opening the hall…");
+setBootProgress(
+  0.28,
+  visualQaEnabled
+    ? "Drawing the QA map…"
+    : mapLanguage === "es"
+      ? "Abriendo la sala…"
+      : "Opening the hall…",
+);
 // The welcome screen does not need either WebGL world. Keep the runtime canvas
 // empty and the Undercroft unloaded until the player chooses a real route.
 setEditorSurface("runtime");
@@ -4711,7 +4718,10 @@ if (canContinueCampaign(localContinue)) {
 }
 if (visualQaEnabled) {
   // Deterministic visual-QA URLs intentionally own a live world at boot.
-  setBootProgress(0.55, "Lighting the torches");
+  setBootProgress(
+    0.55,
+    mapLanguage === "es" ? "Encendiendo las antorchas" : "Lighting the torches",
+  );
   void (async () => {
     forcedPlayMoodId = parseDungeonMoodId(launchConfig.mood);
     setRunSource("campaign");
@@ -4737,7 +4747,10 @@ if (visualQaEnabled) {
         ? `Visual parity scene · ${launchConfig.visualQa.parityScene}`
         : `Visual QA state · ${visualQaState}`,
     );
-    setBootProgress(0.8, "Marking the walls");
+    setBootProgress(
+      0.8,
+      mapLanguage === "es" ? "Preparando imágenes y gráficos" : "Preparing images and graphics",
+    );
     await Promise.all([
       document.fonts.ready.catch(() => undefined),
       preloadImage(elements.endArt.src),
@@ -4749,7 +4762,10 @@ if (visualQaEnabled) {
   })();
 } else {
   void (async () => {
-    setBootProgress(0.62, "Checking saved runs");
+    setBootProgress(
+      0.62,
+      mapLanguage === "es" ? "Leyendo partidas guardadas" : "Checking saved runs",
+    );
     try {
       if (localDevTools) {
         const hydrated = await domainBridge.hydrateFromAuthority();
@@ -4770,9 +4786,9 @@ if (visualQaEnabled) {
     } catch (error) {
       console.warn("Boot hydrate failed", error);
     }
-    setBootProgress(0.8, "Hanging the banners");
+    setBootProgress(0.8, mapLanguage === "es" ? "Cargando tipografías" : "Loading fonts");
     await document.fonts.ready.catch(() => undefined);
-    setBootProgress(0.96, "Opening the hall…");
+    setBootProgress(0.96, mapLanguage === "es" ? "Abriendo la sala…" : "Opening the hall…");
     await waitAnimationFrames(2);
     if (!shellDescent()) setWelcomeOpen(true);
     await dismissBootScreen();
