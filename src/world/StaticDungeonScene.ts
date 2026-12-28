@@ -779,7 +779,7 @@ export class StaticDungeonScene {
       const wallCells = collectBoundaryWalls(dungeon);
       const soot = new WallSoot();
       yield;
-      this.addArchitecture(dungeon, floorCells, wallCells, soot);
+      yield* this.addArchitecture(dungeon, floorCells, wallCells, soot);
       yield;
       this.addMapSurfaces(dungeon, floorBuild.runtime);
       yield;
@@ -1390,8 +1390,8 @@ export class StaticDungeonScene {
     floorCells: readonly GridCell[],
     wallCells: readonly GridCell[],
     soot: WallSoot,
-  ): void {
-    buildResidentShell(
+  ) {
+    return buildResidentShell(
       {
         soot,
         mood: this.activeMood.id,

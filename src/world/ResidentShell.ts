@@ -73,12 +73,12 @@ export const CARDINAL_NEIGHBORS: ReadonlyArray<readonly [number, number]> = [
   [-1, 0],
 ];
 
-export function buildResidentShell(
+export function* buildResidentShell(
   options: ShellOptions,
   dungeon: DungeonData,
   floorCells: readonly GridCell[],
   wallCells: readonly GridCell[],
-): void {
+): Generator<void> {
   const floorFootprint = options.tileSize * DUNGEON_SURFACE_TILE_SCALE;
   const wallFaceWidth = options.tileSize * DUNGEON_SURFACE_TILE_SCALE;
   // The vertical sides of adjacent boxes can show through the depth-biased
@@ -153,6 +153,7 @@ export function buildResidentShell(
         });
         floor.instanceMatrix.needsUpdate = true;
         options.add(floor, chunkKey);
+        yield;
       }
     }
 
@@ -184,6 +185,7 @@ export function buildResidentShell(
         });
         ceiling.instanceMatrix.needsUpdate = true;
         options.add(ceiling, chunkKey);
+        yield;
       }
     }
   }
@@ -242,6 +244,7 @@ export function buildResidentShell(
       });
       walls.instanceMatrix.needsUpdate = true;
       options.add(walls, chunkKey);
+      yield;
     }
   }
 

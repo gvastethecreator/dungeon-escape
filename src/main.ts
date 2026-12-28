@@ -120,6 +120,7 @@ import { setShellInteraction } from "./ui/ShellInteraction";
 /** Play renderer surface used by the host after backend selection. */
 type PlayHostRenderer = DungeonRenderer & {
   initTexture(texture: THREE.Texture): void;
+  copyTextureToTexture: THREE.WebGLRenderer["copyTextureToTexture"];
   backend?: { device?: { queue: { onSubmittedWorkDone(): Promise<void> } } };
   outputColorSpace: string;
   toneMappingExposure: number;
@@ -1579,14 +1580,9 @@ function startRendererWarmup(
           typeof renderer.compileAsync === "function"
         ) {
           const current = () => isCurrentRendererWarmup(sequence, trace);
-          if (webGlRenderer) {
-            await uploadEnemyAtlas(
-              webGlRenderer,
-              world.getActiveEnemyRuntime(),
-              current,
-              yieldMapLoadFrame,
-            );
-          } else {
+          await uploadEnemyAtlas(renderer, world.getActiveEnemyRuntime(), current, yieldMapLoadFrame);
+          if (!current()) return;
+          if (!webGlRenderer) {
             // WebGPU shares the command encoder. Finish staged transfers before
             // compiling the scene pass so its first draw cannot bulk-upload them.
             await uploadVisibleMaps(current);

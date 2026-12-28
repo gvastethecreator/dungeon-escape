@@ -1,10 +1,12 @@
 import * as THREE from "three";
 import type { ResidentEnemyRuntime } from "./ResidentEnemyRuntime";
 
+type AtlasRenderer = Pick<THREE.WebGLRenderer, "initTexture" | "copyTextureToTexture">;
+
 // Every batch shares this pair. Finish copying before queuing shader compilation
 // so a renderer flush in the middle of the transfer cannot wait for the link.
 export async function uploadEnemyAtlas(
-  renderer: THREE.WebGLRenderer,
+  renderer: AtlasRenderer,
   runtime: ResidentEnemyRuntime | null,
   current: () => boolean,
   yieldFrame: () => Promise<void>,
@@ -20,34 +22,41 @@ export async function uploadEnemyAtlas(
 }
 
 // The source is already decoded and bottom-up. Allocate the destination once,
-// then give Three a view of the next rows without creating a second GPU copy.
+// then reuse one strip. WebGL uploads from CPU memory. WebGPU copies from a
+// temporary texture whose format must match the destination, including sRGB.
 async function uploadEnemyMap(
-  renderer: THREE.WebGLRenderer,
+  renderer: AtlasRenderer,
   map: THREE.DataTexture,
   current: () => boolean,
   yieldFrame: () => Promise<void>,
 ): Promise<void> {
   const { data, width, height } = map.image;
   if (!data) throw new Error("Enemy atlas has no decoded pixels");
-  const strip = new THREE.DataTexture();
-  const offset = new THREE.Vector2();
-  const rows = Math.floor((4 * 1024 * 1024) / (width * 4));
   map.source.dataReady = false;
   try {
     renderer.initTexture(map);
   } finally {
     map.source.dataReady = true;
   }
-  let start = performance.now();
-  for (let y = 0; y < height; y += rows) {
-    const end = Math.min(height, y + rows);
-    strip.image = { data: data.subarray(y * width * 4, end * width * 4), width, height: end - y };
-    renderer.copyTextureToTexture(strip, map, null, offset.set(0, y));
-    if (end < height && (end % (rows * 2) === 0 || performance.now() - start >= 6)) {
-      await yieldFrame();
-      if (!current()) return;
-      start = performance.now();
+  const strip = new THREE.DataTexture();
+  strip.colorSpace = map.colorSpace;
+  const offset = new THREE.Vector2();
+  const rows = Math.floor((2 * 1024 * 1024) / (width * 4));
+  try {
+    let start = performance.now();
+    for (let y = 0; y < height; y += rows) {
+      const end = Math.min(height, y + rows);
+      strip.image = { data: data.subarray(y * width * 4, end * width * 4), width, height: end - y };
+      strip.needsUpdate = true;
+      renderer.copyTextureToTexture(strip, map, null, offset.set(0, y));
+      if (end < height && (end % (rows * 4) === 0 || performance.now() - start >= 4)) {
+        await yieldFrame();
+        if (!current()) return;
+        start = performance.now();
+      }
     }
+    map.userData.pendingEnemyUpload = false;
+  } finally {
+    strip.dispose();
   }
-  map.userData.pendingEnemyUpload = false;
 }

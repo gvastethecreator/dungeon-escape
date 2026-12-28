@@ -659,11 +659,15 @@ export function* dressFloor(floor: Floor) {
     effects.growth.build(floor.add);
   }
   if (floor.joinery && halls) {
+    yield;
     if (staged) halls.entrance(dungeon, tile, mood === "molten");
-    if (mood === "molten") halls.keyRooms(dungeon, tile, occupancy);
+    yield;
+    if (mood === "molten") yield* halls.keyRooms(dungeon, tile, occupancy);
     else halls.gallery(dungeon, tile);
-    halls.passages(dungeon, tile, occupancy, mood === "molten");
+    yield* halls.passages(dungeon, tile, occupancy, mood === "molten");
+    yield;
     effects.batch(halls.fittings, floor.joinery, "Burnt hall fittings", floor);
+    yield;
     if (halls.fittings.hot)
       effects.batch(
         halls.fittings.hot,
@@ -691,9 +695,11 @@ export function* dressFloor(floor: Floor) {
   effects.batch(groups, floor.furnishing, "Room fittings", floor);
   yield;
   effects.batch(props, floor.salvage, "Abandoned furnishings", floor);
+  yield;
   debris.finish(dungeon.width, dungeon.height, tile);
   yield;
   effects.batch(debris, floor.litter, "Floor drifts", floor);
+  yield;
   if (marks.count) floor.add(marks);
   effects.attach(floor);
   return effects;

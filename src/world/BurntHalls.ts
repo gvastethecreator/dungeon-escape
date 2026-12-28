@@ -106,7 +106,7 @@ export class BurntHalls {
     this.fittings.endCell(p.x, p.z);
   }
 
-  passages(dungeon: DungeonData, tile: number, occupancy: FloorOccupancyGrid, molten: boolean) {
+  *passages(dungeon: DungeonData, tile: number, occupancy: FloorOccupancyGrid, molten: boolean) {
     const topology = dungeon.topology;
     if (!topology?.routes) return;
     // Pick an actual straight section of each connecting route. Leave room
@@ -148,6 +148,7 @@ export class BurntHalls {
         else this.shore(half, even ? 1 : -1);
         this.fittings.endCell(x, z);
         this.stone.endCell(x, z);
+        yield;
         break;
       }
     }
@@ -182,7 +183,7 @@ export class BurntHalls {
     this.source("duct", 0, y - 0.29, 0, 10);
   }
 
-  keyRooms(dungeon: DungeonData, tile: number, occupancy: FloorOccupancyGrid) {
+  *keyRooms(dungeon: DungeonData, tile: number, occupancy: FloorOccupancyGrid) {
     for (const { cell, keyId, room } of selectKeyPlacements(dungeon)) {
       // Offset the heat from the vertical key signal and the player's sight line.
       const positions =
@@ -211,6 +212,7 @@ export class BurntHalls {
         this.fittings.endCell(x, z);
         this.source("pot", 0, rim + 0.08, 0, 9.5);
       }
+      yield;
     }
   }
 
