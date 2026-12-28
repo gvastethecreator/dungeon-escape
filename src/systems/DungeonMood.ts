@@ -394,7 +394,7 @@ const MOODS: Record<DungeonMoodId, DungeonMood> = {
     fogMul: 0.98,
     iblScale: 0.6,
     volumeFogMul: 1.28,
-    dustOpacityScale: 0.24,
+    dustOpacityScale: 0.36,
     editorFloorTint: "rgba(45, 108, 105, 0.3)",
     editorWallTint: "rgba(4, 20, 22, 0.44)",
     editorCorridorTint: "rgba(28, 75, 76, 0.36)",
