@@ -1245,11 +1245,12 @@ export class ShotgunBlastVfx {
                   : this.grit;
       if (mesh.count >= mesh.instanceMatrix.count) continue;
       box.position.copy(bit.start);
-      if (kind !== "drop") box.rotation.set(0, 0, 0);
+      const aligned = kind === "drop" || mesh === this.grit;
+      if (!aligned) box.rotation.set(0, 0, 0);
       switch (kind) {
         case "collapse":
           box.position.addScaledVector(speed, 1 - f * f);
-          box.lookAt(position.copy(bit.start).addScaledVector(speed, 2));
+          position.copy(bit.start).addScaledVector(speed, 2);
           box.scale.set(size, size, size * (3 + 8 * f));
           break;
         case "spark":
@@ -1257,7 +1258,6 @@ export class ShotgunBlastVfx {
           box.position.y -= 4.905 * t * t;
           position.copy(box.position).add(speed);
           position.y -= 9.81 * t;
-          box.lookAt(position);
           box.scale.set(size * (1 - f), size * (1 - f), size * 7 * (1 - f));
           break;
         case "shadow":
@@ -1360,7 +1360,7 @@ export class ShotgunBlastVfx {
         }
         case "trace":
           box.position.addScaledVector(speed, Math.max(0, t - 0.002));
-          box.lookAt(position.copy(box.position).add(speed));
+          position.copy(box.position).add(speed);
           box.scale.set(size, size, Math.min(0.35, t * 135));
           break;
         default:
@@ -1370,7 +1370,6 @@ export class ShotgunBlastVfx {
           if (kind === "ember") {
             position.copy(box.position).add(speed);
             position.y -= 9.81 * t;
-            box.lookAt(position);
             box.scale.z =
               Math.min(0.15, speed.length() * (size > 0.005 ? 0.021 : 0.011)) * (1 - f * f);
           } else if (kind === "debris") {
@@ -1381,9 +1380,9 @@ export class ShotgunBlastVfx {
             box.scale.z *= 1.7;
           } else box.rotation.set(t * 17, size * 61, t * 11);
       }
-      // A drop only needs its instance matrix. Avoid a world update and
-      // the quaternion-to-Euler round trip for every bead in the spray.
-      if (kind === "drop")
+      // Drops and grit face their target directly. Build the instance matrix
+      // without updating a world transform or converting through Euler angles.
+      if (aligned)
         box.matrix.lookAt(position, box.position, Y).scale(box.scale).setPosition(box.position);
       else box.updateMatrix();
       mesh.setMatrixAt(mesh.count, box.matrix);

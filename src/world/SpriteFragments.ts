@@ -157,7 +157,10 @@ export class SpriteFragments {
         (1 - ease(age, 0.09, fire ? 0.88 : d.ice ? 0.71 : 0.53));
       // Keep the intact, heated surface until each individual tear opens.
       const skin = fire ? 1 - ease(age, 0, 0.26) : 0;
-      const base = (1 - collapse) * (fire ? 0.048 + skin : 1.05 + 0.45 * open);
+      // As the skin chars, leave a thin warm edge on the falling scraps.
+      // Keep the reduced-motion version legible without a brighter ignition.
+      const coal = fire ? (1 - skin) * (1 - collapse) * clearance * (0.72 + 0.58 * q) : 0;
+      const base = (1 - collapse) * (fire ? 0.048 + skin + 0.28 * coal : 1.05 + 0.45 * open);
       for (let k = 0; k < perPiece; k++) {
         const p = k < 4 ? rim[k]! : tile;
         const x = (p.u - u) * width * d.width * scale,
@@ -190,7 +193,7 @@ export class SpriteFragments {
         }
         const rimLight = k < 4 ? 1 - 0.49 * skin : 0.055 + 0.34 * skin;
         const ember = d.foreground ? open * (1 - collapse) * (0.42 + 0.25 * q) : 0;
-        const glow = (incandescent * (fire ? 5 + q * 12 : 3 + q * 4) + ember) * rimLight;
+        const glow = (incandescent * (fire ? 5 + q * 12 : 3 + q * 4) + ember + coal) * rimLight;
         const shade = base * (k === 5 ? 0.54 : 1);
         if (d.ice)
           this.color.setXYZ(

@@ -251,8 +251,9 @@ export function createEnemyBillboardMaterialGlsl(
           float bevel = 1.0-smoothstep(0.36,0.69,shape.a);
           float facing = max(0.0,dot(shape.xy*2.0-1.0,vec2(-0.54,0.84)));
           float bounce = uBounce*nearBody*(0.82+0.18*shade)*(0.56+1.06*facing+0.22*bevel);
-          bounce *= 1.0+0.65*(1.0-smoothstep(0.95,2.35,vViewPosition.z));
-          vec3 bounced = (0.72+uShaftTint)*(sqrt(enemyFur)*1.16+0.022+0.17*bevel*facing);
+          float closeBody = 1.0-smoothstep(0.95,2.35,vViewPosition.z);
+          bounce *= 1.0+closeBody*(0.65+0.84*facing);
+          vec3 bounced = (0.72+uShaftTint)*(sqrt(enemyFur)*1.16+0.022+(0.17+0.30*closeBody)*bevel*facing);
           totalEmissiveRadiance += bounce*bounced;`
             : "",
           "totalEmissiveRadiance = crust(pixel,vCoat,enemyFur,totalEmissiveRadiance);",

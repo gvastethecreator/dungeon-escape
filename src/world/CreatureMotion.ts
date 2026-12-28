@@ -47,6 +47,11 @@ export class CreatureMotion {
     this.brace += (gather - this.brace) * follow;
     const pressure = Math.max(draw, this.brace) * (1 - hit);
     const weight = active ? strength : 0;
+    // At arm's length a deep crouch puts both small hunters below the lens.
+    // The ratling rears on its hind feet while the spider loads its legs.
+    const close =
+      (spider || kind === "ratling") && a.attackPulse > 0 ? 1 - ease(distance, 1, 1.65) : 0;
+    const rear = spider ? 0 : close * draw;
     const walk = this.walking * (1 - Math.max(pressure, hit));
     const stride = Math.sin(step) * walk;
     const foot = (1 - Math.cos(step * (slime ? 1 : 2))) * 0.5 * walk;
@@ -59,7 +64,10 @@ export class CreatureMotion {
       (slime ? 0.29 : low ? 0.22 : 0.125) * pressure +
       (slime ? 0.17 : low ? 0.08 : 0.047) * (walk - foot + recoil);
     const stretch =
-      inhale + (low ? 0.135 : 0.075) * this.focus + hit * (slime ? 0.23 : low ? 0.13 : 0.055);
+      inhale +
+      (low ? 0.135 : 0.075) * this.focus +
+      0.36 * rear +
+      hit * (slime ? 0.23 : low ? 0.13 : 0.055);
     const bend = weight * (stretch - compress - fx.squat * 0.62);
     this.height = 1 + bend;
     this.width = 1 - (slime ? 0.66 : 0.36) * bend + weight * hit * 0.085;
@@ -81,8 +89,12 @@ export class CreatureMotion {
           : kind === "white-eyed-shadow"
             ? 0.064 * breath
             : 0;
-    const bound = spider ? 0.31 : low ? 0.14 : slime ? 0.09 : 0;
-    const leap = ease(strike, 0.29, 0.46) * (1 - ease(strike, 0.46, 0.71));
+    // Let the raised forelegs hang past contact, then land into the recoil.
+    // The shorter bite starts later and settles first.
+    const bound = spider ? 0.31 + 0.25 * close : low ? 0.14 + 0.15 * close : slime ? 0.09 : 0;
+    const leap =
+      ease(strike, 0.29 - (spider ? 0.16 * close : 0), 0.46) *
+      (1 - ease(strike, 0.46 + 0.08 * close, 0.71 + (spider ? 0.17 : 0.08) * close));
     this.pounce += ((a.hunt?.pounce ?? 0) - this.pounce) * follow;
     this.lift =
       weight *
