@@ -2430,8 +2430,9 @@ async function activateDungeon(
   // Parent covers (intro and rebuildDungeonCovered) own reveal.
   // Never self-own a cover-and-wait here: that deadlocked first-map loads when
   // the warmup rAF and the waiter both stalled behind the same fade.
-  // Only re-show the spinner while a black cover is already up for a real build.
-  if (isSceneFadeCovering()) setSceneLoaderVisible(true);
+  // Keep a retry dark until the walk resumes. The slow-load indicator still
+  // belongs to waitForRendererWarmup if the renderer exceeds its budget.
+  if (!arrival.active && isSceneFadeCovering()) setSceneLoaderVisible(true);
   const warmupSequence = beginRendererWarmup();
   const loadStartedAt = performance.now();
   let sliceStarted = loadStartedAt;
