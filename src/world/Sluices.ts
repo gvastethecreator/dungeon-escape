@@ -10,7 +10,6 @@ const oak = 0xf3bb7c,
 
 export function sluices(
   v: ColdVault,
-  fires: readonly { root: THREE.Object3D }[],
   pickups: readonly { available: boolean; object: THREE.Object3D }[],
 ) {
   // Beam sections are built once per floor. Rest each one on its local
@@ -51,13 +50,13 @@ export function sluices(
   function pin(x: number, y: number, z: number, r = 0.058, d = 0.052, tint = bolt) {
     v.piece(stud, tint, x, y - r, z, r, r, d);
   }
-  v.mouths((entry, phase) => {
+  v.mouths((entry, phase, half) => {
     const side = Math.cos(phase) > 0 ? 1 : -1;
     const top = entry ? 3.16 : 3.49;
     // A raised stop gate. The boards are captured behind two rails, with
     // the lift-side shoe left slightly lower where the rack has slipped.
-    timber(0, top, 0.11, 3.42, 0.31, 0.39, oak);
-    timber(0, 4.18, 0.075, 3.3, 0.26, 0.34, wet);
+    timber(0, top, 0.11, half * 2 + 1.02, 0.31, 0.39, oak);
+    timber(0, 4.26, 0.075, half * 2 + 0.9, 0.32, 0.34, wet);
     if (entry || side > 0) {
       for (let i = -4; i <= 4; i++) {
         const h = entry ? 1.64 : 1.19;
@@ -73,10 +72,16 @@ export function sluices(
       }
     }
     for (const s of [-1, 1]) {
-      timber(s * 1.38, 3.57, 0.081, 0.29, 1.81, 0.36, wet);
-      timber(s * 1.36, top, 0.18, 0.33, 0.43, 0.32, band);
-      timber(s * 1.06, top - 0.37, 0.21, 0.162, 1.01, 0.17, oak, -s * 0.84);
-      pin(s * 1.36, top, 0.35, 0.093);
+      const x = s * (half + 0.16);
+      timber(x, 3.46, 0.081, 0.29, 1.97, 0.36, wet);
+      timber(x, top, 0.18, 0.33, 0.43, 0.32, band);
+      timber(x - s * 0.33, top - 0.34, 0.15, 0.162, 0.98, 0.17, oak, s * 0.84);
+      pin(x, top, 0.35, 0.093);
+      if (half > 1.5) {
+        timber(s * 1.17, 3.78, 0.14, 0.157, 1.36, 0.22, wet);
+        timber(s * 1.87, top + 0.43, 0.14, 0.17, 1.57, 0.18, oak, -s * 1.02);
+        pin(s * 1.17, top, 0.313);
+      }
       pin(s * 0.78, top, 0.321);
       if (entry) {
         timber(s * 0.78, 3.69, 0.14, 0.112, 1.42, 0.14, band);
@@ -85,40 +90,25 @@ export function sluices(
     }
     v.light(0.49 * side, top - 0.24, 0.28, entry ? 14 : 9);
   });
-  // The old wheel sits in a shallow race cut into the landing wall. Prefer
-  // the forward bay, but leave a clear face around a mounted lantern.
+  // Recessed raceways may have no landing wall wide enough for a wheel.
+  // Carry its axle directly on the forward sluice, clear of the passage.
   const g = v.dungeon;
-  let best = -Infinity,
-    seat;
-  for (const { roomId, cell, outDx: dx, outDy: dz } of g.topology?.doorways ?? []) {
-    if (roomId !== g.entranceRoomId) continue;
+  const drive = g.topology?.doorways.find(
+    (d) =>
+      d.roomId === g.entranceRoomId &&
+      d.outDx * (g.exit.x - g.spawn.x) + d.outDy * (g.exit.y - g.spawn.y) > 0,
+  );
+  if (drive) {
+    const { outDx: dx, outDy: dz, cell } = drive;
     const p = gridToWorld(g, cell, v.tile);
-    const forward = Math.sign(dx * (g.exit.x - g.spawn.x) + dz * (g.exit.y - g.spawn.y));
-    for (const side of [-1, 1]) {
-      const a = side * dz,
-        b = -side * dx;
-      if (
-        ![1, 2].every(
-          (i) =>
-            g.grid[cell.y + b * i]?.[cell.x + a * i] &&
-            !g.grid[cell.y + b * i + dz]?.[cell.x + a * i + dx],
-        )
-      )
-        continue;
-      const x = p.x + dx * v.tile * 0.5 + a * 3.62,
-        z = p.z + dz * v.tile * 0.5 + b * 3.62;
-      const crowded = fires.some(
-        ({ root }) => Math.hypot(root.position.x - x, root.position.z - z) < 2.12,
-      );
-      const score = forward * 2 - (crowded ? 8 : 0);
-      if (score > best) {
-        best = score;
-        seat = { x, z, yaw: Math.atan2(-dx, -dz) };
-      }
-    }
-  }
-  if (seat) {
-    v.at(seat.x, seat.z, seat.yaw);
+    const yaw = Math.atan2(-dx, -dz);
+    const x = p.x + dx * v.tile * 0.5,
+      z = p.z + dz * v.tile * 0.5;
+    v.at(x, z, yaw);
+    timber(0, 3.78, 0.25, 0.33, 1.31, 0.39, wet);
+    pin(0, 3.38, 0.48, 0.238, 0.36, band);
+    v.finish();
+    v.at(x - dx * 0.56, z - dz * 0.56, yaw, 2.23, 0.565);
     const y = 2.03;
     for (let i = 0; i < 16; i++) {
       const a = (i * Math.PI) / 8 + 0.12,
@@ -142,7 +132,7 @@ export function sluices(
     pin(0, y, 0.272, 0.119, 0.062);
     for (let i = 0; i < 8; i++)
       pin(0.28 * Math.sin((i * Math.PI) / 4), y + 0.28 * Math.cos((i * Math.PI) / 4), 0.219, 0.035);
-    v.light(-0.73, 2.8, 1.01, 16);
+    v.light(-0.72, 1.34, 1.12, 14);
     v.finish();
   }
   // Set the lifting gear on the short span. Keep the key's shaft free

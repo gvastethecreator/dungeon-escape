@@ -22,8 +22,11 @@ export class ColdVault extends SceneGeometry {
     super();
   }
 
-  at(x: number, z: number, yaw: number) {
-    this.base.makeRotationY(yaw).setPosition(x, 0, z);
+  at(x: number, z: number, yaw: number, y = 0, scale = 1) {
+    this.base
+      .makeRotationY(yaw)
+      .scale(new THREE.Vector3(scale, scale, scale))
+      .setPosition(x, y, z);
   }
 
   piece(
@@ -88,13 +91,31 @@ export class ColdVault extends SceneGeometry {
     }
   }
 
-  mouths(draw: (entry: boolean, phase: number) => void) {
+  mouths(draw: (entry: boolean, phase: number, half: number) => void) {
     const { dungeon: g, tile } = this;
     for (const { roomId, cell, outDx: dx, outDy: dz } of g.topology?.doorways ?? []) {
       if (roomId === g.exitRoomId) continue;
       const p = gridToWorld(g, cell, tile);
-      this.at(p.x + dx * tile * 0.5, p.z + dz * tile * 0.5, Math.atan2(-dx, -dz));
-      draw(roomId === g.entranceRoomId, cell.x * 4.21 + cell.y * 7.7);
+      // Campaign door cells mark a route, not necessarily the middle of
+      // the opening. Measure the cut on the corridor side of the plane.
+      const wing = (side: number) => {
+        let n = 0;
+        while (
+          n < 2 &&
+          g.grid[cell.y + dz - side * dx * (n + 1)]?.[cell.x + dx + side * dz * (n + 1)]
+        )
+          n++;
+        return n;
+      };
+      const a = wing(-1),
+        b = wing(1),
+        shift = (b - a) * tile * 0.5;
+      this.at(
+        p.x + dx * tile * 0.5 + shift * dz,
+        p.z + dz * tile * 0.5 - shift * dx,
+        Math.atan2(-dx, -dz),
+      );
+      draw(roomId === g.entranceRoomId, cell.x * 4.21 + cell.y * 7.7, (1 + a + b) * tile * 0.5);
       this.finish();
     }
   }
