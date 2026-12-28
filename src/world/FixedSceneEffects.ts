@@ -341,15 +341,16 @@ export class FixedSceneEffects {
       }
       return;
     }
-    const fxFactor = effect.losOpen ? Math.max(lod.lightFactor, effect.currentLightFactor) : 0;
-    const showFlame = fxFactor > 0.02;
-    const showHalo = fxFactor > 0.08 && distance < Math.min(15, effect.cutoffDistance);
+    // A jamb can obscure the socket while leaving the flame in view.
+    // Depth-test the fire itself. Scheduled sight rays only govern light.
+    const fxFactor = lod.lightFactor * (1 - THREE.MathUtils.smoothstep(distance, 7, 13));
+    const showFlame = fxFactor > 0;
     effect.flame.visible = showFlame;
     for (const detail of effect.flameDetails) detail.visible = showFlame;
     const fade = THREE.MathUtils.clamp(fxFactor, 0, 1);
 
     for (const halo of effect.halos) {
-      halo.visible = showHalo;
+      halo.visible = showFlame;
       if (!(halo instanceof THREE.Mesh)) continue;
       const material = halo.material;
       const current = getVolumetricBeamStrength(halo);

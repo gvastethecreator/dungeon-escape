@@ -507,7 +507,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       if (sharedShadowBatch) {
         sharedShadowBatch.name = `Enemy shared contact shadow batch floor ${this.floorIndex + 1}`;
         sharedShadowBatch.renderOrder = 1;
-        sharedShadowBatch.frustumCulled = true;
+        sharedShadowBatch.frustumCulled = false;
       }
       const moodAnimationSets = enemyAnimationSetsForMood(mood.id);
       for (const kind of kinds) {
@@ -569,7 +569,9 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         const batch = new THREE.InstancedMesh(billboardGeometry, material, specs.length);
         batch.name = `Enemy billboard batch ${kind} floor ${this.floorIndex + 1}`;
         batch.renderOrder = 2;
-        batch.frustumCulled = true;
+        // FloorSight tests the live positions. A spawn-time sphere can
+        // drop an entire group after a long pursuit, including its shadows.
+        batch.frustumCulled = false;
         const padding = getEnemySpriteRenderMetrics(kind, mood.id);
         specs.forEach((spec, instanceIndex) => {
           setEnemyBillboardInstanceFrame(atlasFrameAttribute, instanceIndex, animation, 0);
@@ -605,8 +607,6 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
           if (spec.shadowInstanceIndex >= ordinaryCount) {
             actor.pursuer = createPursuerState();
             this.pursuerSeats[spec.shadowInstanceIndex - ordinaryCount] = actor;
-            // The seat can travel beyond its batch's original bounding sphere.
-            batch.frustumCulled = false;
           } else this.mutableReserveActors.push(actor);
           batch.setMatrixAt(
             instanceIndex,
@@ -631,9 +631,6 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         });
         batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         batch.instanceMatrix.needsUpdate = true;
-        batch.computeBoundingSphere();
-        if (batch.boundingSphere)
-          batch.boundingSphere.radius = Math.max(batch.boundingSphere.radius, 24);
         this.mutableBillboardBatches.add(batch);
         this.root.add(batch);
       }
@@ -641,13 +638,6 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       if (sharedShadowBatch) {
         sharedShadowBatch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         sharedShadowBatch.instanceMatrix.needsUpdate = true;
-        sharedShadowBatch.computeBoundingSphere();
-        if (sharedShadowBatch.boundingSphere) {
-          sharedShadowBatch.boundingSphere.radius = Math.max(
-            sharedShadowBatch.boundingSphere.radius,
-            24,
-          );
-        }
         this.mutableShadowBatches.add(sharedShadowBatch);
         this.root.add(sharedShadowBatch);
       }
