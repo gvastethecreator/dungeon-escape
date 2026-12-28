@@ -147,6 +147,45 @@ export function gantry(b: WallBays, h: number, side: number, z: number) {
   b.part(hook, 0xc35d20, x, end - 0.143, z, 0, 0, side * 0.72, true);
 }
 
+// The coal baskets under the gallery beams also fit between the
+// pilasters. Recess the back row into the flue when set into a wall.
+export function coalBasket(b: WallBays, h: number, panel: number, recessed = false) {
+  const plate = 0x978d84,
+    lip = 0xdfbc91;
+  b.block(0x39272a, 0, h - 0.613, 0, panel + 0.134, 0.302, 0.45);
+  b.block(0x78391d, 0, h - 0.934, 0, panel, 0.018, 0.565, 0, 1, true);
+  b.block(plate, 0, h - 0.993, 0, panel + 0.025, 0.143, 0.563);
+  for (const side of recessed ? [1] : [-1, 1]) {
+    for (let i = -4; i <= 4; i++) {
+      const x = (i * panel) / 9;
+      b.part(
+        coal,
+        i % 3 ? 0xff7e16 : 0xffd450,
+        x,
+        h - 0.833 + 0.024 * Math.cos(i * 3),
+        side * 0.14,
+        i,
+        0.635 * i,
+        0,
+        true,
+      );
+      b.part(
+        coal,
+        i % 2 ? 0xbc4213 : 0x632209,
+        x,
+        h - 0.765,
+        side * 0.155,
+        i * 0.62,
+        0.567 * i,
+        0,
+        true,
+      );
+    }
+    for (let i = -3; i <= 3; i++)
+      b.block(lip, (i * panel) / 6, h - 0.801, side * 0.24, 0.066, 0.397, 0.083, 0, 0.74);
+  }
+}
+
 function shackles(b: WallBays) {
   for (const s of [-1, 1]) {
     const x = s * 0.55;
@@ -238,6 +277,20 @@ export function ventFrames(b: WallBays, life: RoomLife) {
       b.block(0x5d4234, side * 0.253, 0.009, 0, 0.036, 0.029, 0.582);
       b.block(0x5d4234, 0, 0.009, side * 0.27, 0.478, 0.029, 0.041);
     }
+    // Pack the hot clinker just below the bars of the surviving grate.
+    for (let i = -2; i <= 2; i++)
+      for (let j = -2; j <= 2; j++)
+        b.part(
+          clinker,
+          (i + j) % 3 ? 0xff6d18 : 0xffd65a,
+          i * 0.091,
+          -0.033 + 0.006 * Math.cos(j + x),
+          j * 0.096,
+          0,
+          0,
+          i + j,
+          true,
+        );
     for (let i = -2; i <= 2; i++) b.part(rail, rust, (0.29 * Math.PI * i) / 12, 0.016, 0);
     spillCoals(b, Math.cos(x + z) < 0 ? -1 : 1, 0.31);
     b.block(0x644b3e, 0, 0.022, 0, 0.48, 0.017, 0.024);
@@ -257,6 +310,7 @@ export function* lineFoundry(b: WallBays, floor: Floor) {
   const rail = projectBoxUvs(new THREE.BoxGeometry(tile, 0.092, 0.118), "x");
   const seam = new THREE.BoxGeometry(0.419, 0.013, 0.016);
   const hem = new THREE.BoxGeometry(tile, 0.018, 0.019);
+  const vents: { x: number; z: number; yaw: number; jamb: boolean; rank: number }[] = [];
   for (const cell of cells) {
     yield;
     const { x, y } = cell;
@@ -300,6 +354,20 @@ export function* lineFoundry(b: WallBays, floor: Floor) {
         !occupancy.hasAny(x, y, blocked | Bit.CeilingDecoration)
       )
         gantry(b, height, along > 0 ? 1 : -1, 0.82);
+      // The cold cuffs stand out against a banked fire beneath them.
+      // Break up long runs at the jambs, leaving a cool bay between fires.
+      const jamb = !dungeon.grid[y - dx]?.[x + dz] || !!dungeon.grid[y - dx - dz]?.[x + dz - dx];
+      const hot = hall ? (along + dx + dz) % 3 !== 0 : jamb || along % 4 === 0;
+      if (hot && !occupancy.hasAny(x, y, blocked | Bit.Object)) {
+        const distance = dungeon.distances[y * dungeon.width + x]!;
+        vents.push({
+          x: wx,
+          z: wz,
+          yaw: Math.atan2(dx, dz),
+          jamb,
+          rank: distance + (hall ? 0 : 3) + Math.sin(11 * along),
+        });
+      }
       // Hangers also set Object, but their wall is still free.
       if (
         !occupancy.hasAny(x, y, blocked) &&
@@ -309,5 +377,17 @@ export function* lineFoundry(b: WallBays, floor: Floor) {
         shackles(b);
       b.finish(wx, wz);
     }
+  }
+  const fired: typeof vents = [];
+  for (const vent of vents.sort((a, b) => a.rank - b.rank)) {
+    const { x, z, yaw, jamb } = vent;
+    if (fired.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 4.3 ** 2)) continue;
+    yield;
+    b.frame.makeRotationY(yaw).setPosition(x, 0, z);
+    coalBasket(b, 1.26, jamb ? 1.14 : 1.68, true);
+    spillCoals(b, fired.length % 2 ? 1 : -1, 0.32);
+    b.finish(x, z);
+    fired.push(vent);
+    if (fired.length >= 18) break;
   }
 }
