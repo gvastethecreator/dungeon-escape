@@ -165,13 +165,9 @@ export class EnemyPresentation {
       const width = viewWidth(actor.turnFrame);
       const height = viewHeight(actor.turnFrame);
       this.scale.set(actor.scaleX * width, actor.scaleY * height, 1);
-      let visibility = actor.phaseVisibility * actor.spawnReveal;
+      const visibility = actor.phaseVisibility * actor.spawnReveal;
       this.position.copy(actor.position).add(fx.offset);
       this.position.y += (actor.frameLift ?? 0) * actor.scaleY;
-      if (fx.event === "blast") {
-        this.scale.set(actor.baseScale.x * width, actor.baseScale.y * height, 1);
-        visibility = 1 - THREE.MathUtils.smoothstep(fx.age, 0.64, 0.89);
-      }
       if (!actor.turnFrame) {
         this.position.y -= this.scale.y * 0.42 * fx.squat;
         this.scale.y *= 1 - fx.squat;

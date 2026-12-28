@@ -4236,10 +4236,7 @@ function frame(now: number): void {
       world.applyPhoenixRevive(povPost.power.pyre);
       itemBreaks.queue("phoenix-egg");
       audio.playPhoenixRevive(playerPosition);
-      if (!reducedMotion) {
-        playView.shake(0.64);
-        if (mapper.usingPad) mapper.rumble(0.92, 0.68, 230);
-      }
+      playView.feedback.impact(0.95, 0.055, 0, true);
     }
   }
   if (arrival.active) arrival.step(frameDelta, controller.getState().cameraMotion);

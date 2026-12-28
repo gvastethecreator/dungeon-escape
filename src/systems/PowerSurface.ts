@@ -204,9 +204,11 @@ const worldSurface = (glsl: boolean) => /* glsl */ `
       float shale=step(.31,grit.x)*.31+step(.53,grit.x)*.26+step(.5,grit.w)*.13;
       lit*=1.0+slab*(shale-.72+.11*small.x);
       lit+=slab*step(.46,grit.y)*vec3(.42,.085,.011)*flash;
+      // Let the pressure front run up the wall, then reveal the spray behind the victim.
+      float heatMask=paving*(.39+.46*lava)+wall*(.045+.51*lava)*low;
       float gap = pow(n.y,1.8)+0.37*small.y;
       lit *= 1.0-0.52*flash*paving;
-      lit += (ember*(gap*2.45+0.19*lava)+white*(1.51+lava)*gap*gap)*rock*flash*masonry*(0.48+0.52*motion);
+      lit += (ember*(gap*2.45+0.19*lava)+white*(1.51+lava)*gap*gap)*rock*flash*heatMask*(0.48+0.52*motion);
     }
     if(blessings[2].w>=0.0){
       float t=blessings[2].w;

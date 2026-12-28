@@ -54,6 +54,7 @@ export interface AudioAnchor extends AudioPosition {
 
 export interface EnemySound extends AudioAnchor {
   kind: "impact" | "warning" | "pain" | "death" | "sunlight";
+  power?: "brand" | "ice" | "fire" | "blast";
   pursuing?: boolean;
   voice: CreatureVoice;
 }
@@ -1866,7 +1867,34 @@ export class GameAudio {
       );
   }
 
+  private lastRupture = -Infinity;
   playEnemySound(sound: EnemySound): void {
+    if ((sound.power || sound.kind === "sunlight") && this.context) {
+      const now = this.context.currentTime;
+      // Limit overlapping cries in a cascade. Leave room for the bell.
+      if (now - this.lastRupture < 0.058 && sound.power && sound.power !== "brand") return;
+      this.lastRupture = now;
+      const dry = sound.voice === "husk" || sound.voice === "imp";
+      const spectral = sound.voice === "ghost" || sound.voice === "white-eyed-shadow";
+      const ice = sound.power === "ice";
+      const hot = sound.power === "fire" || sound.kind === "sunlight";
+      const tear = this.playAsset(
+        ice
+          ? "ice-break"
+          : hot
+            ? "torch-crackle"
+            : spectral
+              ? "dash"
+              : dry
+                ? "hurt-spikes"
+                : "hurt-claw",
+        sound,
+        ice ? 0.91 : 0.55,
+      );
+      if (tear) tear.playbackRate.value = hot ? 1.61 : sound.power === "brand" ? 1.21 : 0.78;
+      // The fluid system owns the later wall impact and drip.
+      if (!spectral) this.playAsset("land", sound, 0.65, 0.027);
+    }
     if (sound.kind === "sunlight") this.playAsset("sun-strike", sound);
     if (sound.kind === "warning") {
       this.playAsset("pursuer", sound);
