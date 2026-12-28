@@ -339,7 +339,9 @@ body.is-booting .app-shell {
   display: none;
 }
 
-.app-shell[data-arrival]
+/* The selector hands off to the corridor before MenuArrival starts. Keep the
+   HUD hidden across both steps so it isn't rasterised for a single frame. */
+:is(body:has(.threshold) .app-shell:has(#menu-corridor), .app-shell[data-arrival])
   > :not(#menu-corridor, #scene, #run-intro-status, .view-falloff, .crt-overlay) {
   visibility: hidden !important;
   pointer-events: none !important;

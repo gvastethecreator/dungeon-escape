@@ -77,7 +77,9 @@ export function createStaticContactShadowTexture(): THREE.Texture {
   const canvas = document.createElement("canvas");
   canvas.width = 96;
   canvas.height = 96;
-  const context = canvas.getContext("2d");
+  // weatherContact paints thousands of single pixels once. Keep this tiny
+  // mask in system memory until Three uploads the finished texture.
+  const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) {
     return new THREE.Texture();
   }

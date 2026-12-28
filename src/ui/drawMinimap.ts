@@ -145,7 +145,9 @@ export function drawMinimap(
     canvas.width = width;
     canvas.height = height;
   }
-  const context = canvas.getContext("2d");
+  // Keep both the plate and its sliding window on the CPU. A cold accelerated
+  // canvas flush here blocks the corridor's WebGL frame on the same GPU queue.
+  const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) return;
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 
@@ -319,7 +321,7 @@ function getStaticLayer(
   const layer = cached?.canvas ?? document.createElement("canvas");
   layer.width = width;
   layer.height = height;
-  const context = layer.getContext("2d");
+  const context = layer.getContext("2d", { willReadFrequently: true });
   if (!context) return null;
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   const result: MinimapStaticLayer = {
