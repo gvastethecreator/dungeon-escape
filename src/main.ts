@@ -7,6 +7,7 @@ import { runMetal, showMetal } from "./ui/Patina";
 import { DeathBlood } from "./systems/DeathBlood";
 import { shellDescent } from "./shellRoute";
 import { GateCompass } from "./ui/GateCompass";
+import { GateNeedle } from "./ui/GateNeedle";
 import { InteractionPrompt } from "./ui/InteractionPrompt";
 import { hashSeed } from "./core/random";
 import { waitForFrame } from "./ui/waitForFrame";
@@ -2170,7 +2171,7 @@ function updateReadout(): void {
     : "CELL —";
 }
 
-const compass = new GateCompass(elements.gateCompass);
+const compass = new GateCompass(new GateNeedle(elements.gateCompass));
 const prompt = new InteractionPrompt(elements.interactionPrompt, elements.interactionLabel);
 function drawMap(force = false): void {
   if (!dungeon) return;
@@ -4350,7 +4351,15 @@ function frame(now: number): void {
   });
   headMotion.update(delta, playView.handMotion, hurt, world.shotgunFlash, handsActive);
   headMotion.moveHud(movingHud, viewHeight, mapExpanded);
-  if (dungeon) compass.sync(dungeon, player.position, player.lookYaw, world.isGateOpen, reflected);
+  if (dungeon)
+    compass.sync(
+      dungeon,
+      player.position,
+      player.lookYaw,
+      world.isGateOpen,
+      reflected,
+      reducedMotion ? 0 : frameDelta,
+    );
   prompt.sync(inWorld ? steppedUpdate : null, camera, viewHeight, reflected);
   playView.runner.update(
     player,

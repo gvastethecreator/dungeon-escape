@@ -233,28 +233,28 @@ describe("minimap marker layer", () => {
     dungeon.grid[2]![3] = WALL;
     expect(gateBearing(dungeon, 2.5, 2.5)).toBeCloseTo(Math.PI);
     expect(gateBearing(dungeon, 5.5, 3.1)).toBeCloseTo(0);
-    let angle = "";
+    let angle = 0;
     const dial = {
       hidden: true,
-      style: {
-        setProperty: (_: string, v: string) => {
-          angle = v;
-        },
+      point(radians: number) {
+        angle = (radians * 180) / Math.PI;
       },
     };
-    const compass = new GateCompass(dial as unknown as HTMLElement);
+    const compass = new GateCompass(dial);
     const position = { x: -2.4, z: 0 };
     compass.sync(dungeon, position, -Math.PI / 2, false, false);
     expect(dial.hidden).toBe(true);
     compass.sync(dungeon, position, -Math.PI / 2, true, false);
     expect(dial.hidden).toBe(false);
-    expect(angle).toBe("90deg");
+    expect(angle).toBeCloseTo(90, 10);
     compass.sync(dungeon, position, -Math.PI / 180, true, false);
-    expect(angle).toBe("179deg");
+    expect(angle).toBeCloseTo(179, 10);
+    compass.sync(dungeon, position, -Math.PI / 720, true, false);
+    expect(angle).toBeCloseTo(179.75, 10);
     compass.sync(dungeon, position, Math.PI / 180 - 2 * Math.PI, true, false);
-    expect(angle).toBe("181deg");
+    expect(angle).toBeCloseTo(181, 10);
     compass.sync(dungeon, position, -Math.PI / 2, true, true);
-    expect(Math.sin((parseFloat(angle) * Math.PI) / 180)).toBeCloseTo(-1);
+    expect(Math.sin((angle * Math.PI) / 180)).toBeCloseTo(-1);
   });
 
   test("reuses the static fog canvas when exploration grows", () => {

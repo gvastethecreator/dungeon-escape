@@ -80,7 +80,7 @@ export const elements = {
   presetButtons: [...document.querySelectorAll<HTMLButtonElement>("[data-dungeon-preset]")],
   status: requireElement<HTMLParagraphElement>("#status"),
   playHud: requireElement<HTMLElement>(".play-hud"),
-  gateCompass: requireElement<HTMLElement>("#gate-compass"),
+  gateCompass: requireElement<HTMLCanvasElement>("#gate-compass"),
   inventory: requireElement<HTMLElement>(".inventory"),
   playProgress: requireElement<HTMLElement>(".play-progress"),
   playVitals: requireElement<HTMLCanvasElement>(".play-vitals"),

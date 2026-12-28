@@ -2271,19 +2271,11 @@ body {
 
 #gate-compass {
   position: absolute;
-  top: 12px;
-  left: calc(50% - 16px);
-  width: 32px;
-  height: 32px;
-  filter: drop-shadow(0 0 1px #000) drop-shadow(0 2px 2px #000);
-}
-#gate-compass i {
-  position: absolute;
-  inset: 1px 5px;
-  clip-path: polygon(50% 0, 100% 100%, 50% 75%, 0 100%);
-  background: linear-gradient(90deg, #e6aa3e, #ffe08a 50%, #c68c29 50%, #efbf52);
-  rotate: var(--bearing);
-  transition: rotate 90ms ease-out;
+  top: 6px;
+  left: calc(50% - 22px);
+  width: 44px;
+  height: 44px;
+  filter: drop-shadow(0 1px 1px #000b) drop-shadow(0 3px 2px #000a);
 }
 .play-progress {
   top: 0;

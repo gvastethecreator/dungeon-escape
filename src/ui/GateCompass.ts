@@ -1,3 +1,4 @@
+import type { GateNeedle } from "./GateNeedle";
 import { gateRoute } from "../world/GatePassage";
 import { FLOOR } from "../dungeon/generateDungeon";
 import type { DungeonData } from "../dungeon/types";
@@ -54,17 +55,19 @@ function clearLane(grid: DungeonData["grid"], x: number, y: number, dx: number, 
 
 export class GateCompass {
   private last = NaN;
+  private heading = 0;
   private x = NaN;
   private y = NaN;
   private aim: number | null = null;
   private floor?: DungeonData;
-  constructor(private readonly dial: HTMLElement) {}
+  constructor(private readonly dial: Pick<GateNeedle, "hidden" | "point">) {}
   sync(
     d: DungeonData,
     position: { x: number; z: number },
     yaw: number,
     active: boolean,
     mirror: boolean,
+    delta = 0,
   ) {
     if (!active) {
       if (!this.dial.hidden) this.dial.hidden = true;
@@ -74,6 +77,7 @@ export class GateCompass {
     const x = position.x / WORLD_TILE_SIZE + d.width / 2,
       y = position.z / WORLD_TILE_SIZE + d.height / 2;
     if (this.floor !== d || Math.abs(this.x - x) > 0.04 || Math.abs(this.y - y) > 0.04) {
+      if (this.floor !== d) this.last = NaN;
       this.floor = d;
       this.x = x;
       this.y = y;
@@ -84,15 +88,24 @@ export class GateCompass {
       this.last = NaN;
       return;
     }
-    const degrees = Math.round(((this.aim + yaw) * (mirror ? -180 : 180)) / Math.PI);
-    // Keep the CSS rotation on the nearest turn across the +/-180 degree seam.
-    const previous = this.last;
-    const next = Number.isNaN(previous)
-      ? degrees
-      : degrees + 360 * Math.round((previous - degrees) / 360);
-    if (next === previous) return;
+    // Dampen waypoint changes, but track the camera immediately. Both
+    // angles take the short path through the seam, including in a mirror.
+    const first = Number.isNaN(this.last);
+    const gap = nearest(this.aim, this.heading) - this.heading;
+    this.heading =
+      first || !delta || Math.abs(gap) < 0.001
+        ? this.aim
+        : this.heading + gap * (1 - Math.exp(-16 * delta));
+    const angle = (this.heading + yaw) * (mirror ? -1 : 1);
+    const next = first ? angle : nearest(angle, this.last);
+    if (Math.abs(next - this.last) < 0.0005) return;
     this.last = next;
-    this.dial.style.setProperty("--bearing", next + "deg");
+    this.dial.point(next);
     if (this.dial.hidden) this.dial.hidden = false;
   }
+}
+
+const turn = 2 * Math.PI;
+function nearest(angle: number, previous: number): number {
+  return angle + turn * Math.round((previous - angle) / turn);
 }
