@@ -5,7 +5,7 @@ import { bevelBoxGeometry, mergePlaced, type PlacedGeometry } from "./ObjectGeom
 
 // Keep both tubes on the existing emissive mesh so their flicker, reduced
 // motion and visibility follow the same fixture without extra draws.
-export function officeTubes(root: THREE.Group) {
+export function officeTubes(root: THREE.Object3D) {
   for (const lamp of root.children) {
     if (
       !(lamp instanceof THREE.Mesh) ||
