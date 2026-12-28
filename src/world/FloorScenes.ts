@@ -18,7 +18,7 @@ import { brokenBeam, gateCollapse, smokeStain } from "./AshDamage";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import { RoomGroups } from "./RoomGroups";
 import { grimVigils } from "./GrimVigils";
-import { ancientHall, campWall } from "./AncientHall";
+import { ancientHall, campWall, campWicks, AncientFittings } from "./AncientHall";
 import { burialShelf, grimChapel, ossuary } from "./GrimChapel";
 import { HallBay } from "./HallBay";
 import { officeWall, officeWindows } from "./OfficeInterior";
@@ -175,7 +175,8 @@ export function* dressFloor(floor: Floor) {
   const debris = new FloorLitter(mood, rng);
   if (mood === "fungal" || mood === "verdant") effects.growth = new LivingGrowth(mood);
   const props = new SceneGeometry();
-  const groups = new RoomGroups(floor.materials, mood, floor.height);
+  const Groups = mood === "ancient" ? AncientFittings : RoomGroups;
+  const groups = new Groups(floor.materials, mood, floor.height);
   const staged = dungeon.options.circuit === "campaign";
   const halls = floor.joinery ? new BurntHalls(props, floor.height) : undefined;
   const glass = staged && mood === "backrooms" ? new SceneGeometry() : undefined;
@@ -466,6 +467,7 @@ export function* dressFloor(floor: Floor) {
       const v = z - 0.96 * Math.cos(yaw) - tip.x * Math.sin(yaw);
       smokeStain(marks, u, tip.y + 0.42, v, yaw, kind === "altar" ? 0.82 : 0.51);
     }
+    if (cloth && entry) campWicks(scene.wicks);
     anchor.userData.wicks = scene.wicks;
     floor.site(place, anchor);
     for (const bounds of scene.bounds) floor.solid(bounds, cell);
