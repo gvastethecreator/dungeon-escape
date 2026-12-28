@@ -33,8 +33,8 @@ export class GateWalk {
       this.camera.fov = 62;
       this.camera.updateProjectionMatrix();
       this.camera.position.copy(this.gate).addScaledVector(this.forward, -3.12);
-      this.camera.position.y += 1.25;
-      this.camera.rotation.set(-0.055, yaw, 0, "YXZ");
+      this.camera.position.y += 1.92;
+      this.camera.rotation.set(-0.22, yaw, 0, "YXZ");
       return;
     }
     this.start.copy(camera.position);

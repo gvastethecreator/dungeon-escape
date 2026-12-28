@@ -480,11 +480,23 @@ export class DungeonWorld {
       tintVolumetricBeamColor(this.gateBeam.material as THREE.Material, tunnel.light, 1);
   }
   // Keep the gate in the lit room for the rear view of a map exit.
-  closePassage(t: number, reduced: boolean) {
+  closePassage(t: number, reduced: boolean, camera: THREE.PerspectiveCamera) {
     const gate = this.gateRoot!;
     closeGate(gate, t - 0.54);
-    gate.userData.tunnel.advance(this.elapsed + t, reduced);
-    return (gate.userData.tunnel.root as THREE.Group).matrix;
+    this.updateSight(camera);
+    this.updateGateBeam(gate.userData.opening);
+    if (this.localLight.volume) this.localLight.volume.threshold.w = gate.userData.opening / 3.19;
+    const tunnel: ReturnType<typeof import("./GateTunnel").createPassage> = gate.userData.tunnel;
+    tunnel.advance(this.elapsed + t, reduced);
+    return tunnel.projection;
+  }
+
+  private updateGateBeam(opening: number) {
+    if (!this.gateBeam) return;
+    const height = Math.min(opening, 2.88);
+    this.gateBeam.visible = height > 0;
+    this.gateBeam.position.y = height;
+    this.gateBeam.scale.y = height;
   }
   private readonly audioFrame: DungeonAudioFrame = {
     fires: [],
@@ -1533,12 +1545,7 @@ export class DungeonWorld {
         player,
         handTorchActive,
       );
-      if (this.gateBeam) {
-        const height = Math.min(this.gateRoot.userData.opening, 2.88);
-        this.gateBeam.visible = height > 0;
-        this.gateBeam.position.y = height;
-        this.gateBeam.scale.y = height;
-      }
+      this.updateGateBeam(this.gateRoot.userData.opening);
       this.staticScene.updateEyes(
         delta,
         player,

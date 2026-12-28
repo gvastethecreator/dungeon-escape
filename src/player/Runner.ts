@@ -169,7 +169,9 @@ export class Runner {
     held: "torch" | "shotgun" | "empty",
   ) {
     this.show(this.scene, true);
-    const depth = 1.21 * walk.t - 0.74;
+    // One tread per footfall. The runner clears the bars before they descend.
+    const depth = (0.5 / 0.44) * walk.t - 0.58;
+    this.material.lightMapIntensity = 2.7 + 1.4 * THREE.MathUtils.smoothstep(depth, 0, 1.6);
     const position = this.root.position;
     position.set(0, 0.951 + stairElevation(depth), -depth);
     // The tunnel is projected into a shallow recess. Match its scale and

@@ -4093,9 +4093,9 @@ function frame(now: number): void {
       passage.closeBehind(t);
       passage.advance(t, reducedMotion);
     } else {
-      world.updateSight(walk.camera);
-      if (!walk.final) {
-        const projection = world.closePassage(t, reducedMotion);
+      if (walk.final) world.updateSight(walk.camera);
+      else {
+        const projection = world.closePassage(t, reducedMotion, walk.camera);
         playView.runner.enterGate(walk, projection, dt, world.heldItem);
       }
     }
