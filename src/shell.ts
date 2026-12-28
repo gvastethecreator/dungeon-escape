@@ -367,7 +367,9 @@ if (import.meta.env.DUNGEON_DEBUG) {
       if (e.code !== "F1") return;
       e.preventDefault();
       window.__openDungeonTools = true;
-      void loadRuntime();
+      // A key press during the boot fade must not interrupt openHall before
+      // the shell registers its cleanup listeners and releases the worker.
+      if (boot.hidden) void loadRuntime();
     },
     { signal: shellEvents.signal },
   );
@@ -461,6 +463,7 @@ async function openHall(progress: () => void) {
   shellEvents.signal.addEventListener("abort", bindDomInput(element("scene"), input));
   shellEvents.signal.addEventListener("abort", startWelcomeInput(welcome));
   if (shell) setShellInteraction(shell, "welcome");
+  if (import.meta.env.DUNGEON_DEBUG && window.__openDungeonTools) return loadRuntime();
   window.requestAnimationFrame(() =>
     (continueButton.disabled ? element<HTMLButtonElement>("welcome-new") : continueButton).focus(),
   );
