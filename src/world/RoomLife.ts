@@ -524,16 +524,32 @@ export class RoomLife {
       for (const wick of s.wicks) {
         // A narrow tip leans away from the steady core at the wick.
         const phase = u * 5.7 + wick.z * 21 + wick.x * 13;
-        const draft = 0.16 * sin(u * 2.3) + 0.08 * cos(phase);
-        const h = 0.032 + 0.006 * sin(phase) + 0.004 * sin(phase * 1.73);
+        const draft = 0.26 * sin(u * 2.3) + 0.16 * cos(phase);
+        const h = 0.057 + 0.013 * sin(phase) + 0.009 * sin(phase * 1.73);
+        if (!reduced) {
+          // Light caught in soot just above the wick follows the leaning tip.
+          const r = 0.115 + h * 0.82;
+          this.motes.add(
+            "ember",
+            wick.x,
+            wick.y + h,
+            wick.z,
+            r,
+            r * 1.46,
+            this.motes.facing(wick.x, wick.z),
+            Math.PI / 2,
+            0xff8c32,
+            0.16 + 0.06 * sin(phase),
+          );
+        }
         const lean = h * draft;
         this.fleck(
           wick.x + lean * cos(yaw),
           wick.y + 0.009 + h,
           wick.z - lean * sin(yaw),
-          0.011,
+          0.021,
           h,
-          0.011,
+          0.021,
           0xff8824,
           yaw,
           -draft,
@@ -545,9 +561,9 @@ export class RoomLife {
           wick.x,
           wick.y + 0.017,
           wick.z,
-          0.015,
-          0.026,
-          0.015,
+          0.024,
+          0.035,
+          0.024,
           0xffe590,
           yaw,
           0,
@@ -747,7 +763,7 @@ export class RoomLife {
       const px = x + (0.38 + i * 0.14 + 0.33 * alarm) * sin(a),
         pz = z + (0.51 + alarm * 0.53) * cos(a * 1.2);
       const py = flight + alarm * 0.48 + 0.46 * sin(a * 0.71) + 0.12 * cos(a * 3);
-      const scale = 0.29 + i * 0.07;
+      const scale = 0.68 + i * 0.15;
       const flap = 0.47 + sin(t * (19 + i * 4) + i) * 0.91;
       this.fleck(px, py, pz, 0.012 * scale, 0.012 * scale, 0.046 * scale, 0x4d3728, -a);
       for (let side = -1; side <= 1; side += 2) {
@@ -762,7 +778,8 @@ export class RoomLife {
           wing,
           -a,
           side * flap,
-          0.66 + 0.31 * cos(a),
+          0.74 + 0.59 * cos(a) ** 2,
+          true,
         );
       }
     }

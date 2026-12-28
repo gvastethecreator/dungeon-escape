@@ -75,20 +75,19 @@ export function createWallLantern(
   root.position.copy(position);
   root.rotation.y = Math.atan2(facing.x, facing.z);
 
-  const socketPosition = flameSocketPosition(root, "Lantern flame socket", [0, 0.03, 0.42]);
-  // The glowing wick remains visible through the fixed cage even at a distance.
+  const socketPosition = flameSocketPosition(root, "Lantern flame socket", [0, -0.112, 0.42]);
+  // Keep the incandescent tip below the moving flame inside the cage.
   if (lit) {
     const bowl = root.getObjectByName("Lantern brass oil reservoir") as THREE.Mesh;
     const cage = root.getObjectByName("Lantern square iron cage") as THREE.Mesh;
     bowl.material = cage.material;
     const mantle = new THREE.LatheGeometry(
       [
-        new THREE.Vector2(0, -0.116),
-        new THREE.Vector2(0.052, -0.11),
-        new THREE.Vector2(0.082, -0.058),
-        new THREE.Vector2(0.067, 0.012),
-        new THREE.Vector2(0.029, 0.065),
-        new THREE.Vector2(0, 0.129),
+        new THREE.Vector2(0, -0.012),
+        new THREE.Vector2(0.033, 0),
+        new THREE.Vector2(0.031, 0.022),
+        new THREE.Vector2(0.015, 0.039),
+        new THREE.Vector2(0, 0.047),
       ],
       9,
     );
@@ -102,17 +101,17 @@ export function createWallLantern(
       }),
     );
     wick.name = "Lantern incandescent wick";
-    wick.position.z = socketPosition.z;
+    wick.position.copy(socketPosition);
     bowl.parent!.add(wick);
   }
   const baseY = socketPosition.y;
   const flameVfx = createNoiseFlame({
     name: "Lantern procedural noise flame",
-    width: 0.21,
-    height: 0.38,
+    width: 0.246,
+    height: 0.35,
     phase: position.x * 0.37 + position.z * 0.19,
     opacity: 0.95,
-    turbulence: 0.92,
+    turbulence: 1.08,
     lean: 0.035,
     emberCount: 5,
   });
