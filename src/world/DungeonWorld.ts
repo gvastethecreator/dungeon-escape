@@ -910,11 +910,12 @@ export class DungeonWorld {
     }
     this.timeFreezeVfx = new TimeFreezeVfx(maxSeats, this.textureLifecycle.textureSink);
     this.group.add(this.timeFreezeVfx.root);
-    this.matter = new PowerMatter(
-      this.assets.enemyAnimation(enemyAnimationSetsForMood(this.activeMood.id).carrion.movement),
+    const atlas = this.assets.enemyAnimation(
+      enemyAnimationSetsForMood(this.activeMood.id).carrion.movement,
     );
+    this.matter = new PowerMatter(atlas);
     this.group.add(this.matter.mesh);
-    this.sunBlessing = new SunBlessing();
+    this.sunBlessing = new SunBlessing(atlas);
     this.group.add(this.sunBlessing.root);
     this.cullBrandVfx = new CullBrandVfx(this.textureLifecycle.textureSink);
     this.group.add(this.cullBrandVfx.root);
@@ -1805,6 +1806,7 @@ export class DungeonWorld {
       this.staticScene.sight.restore();
       return;
     }
+    this.sunBlessing?.place(camera, this.powers.luminousWardSeconds, this.reducedMotion);
     this.gateRoot?.userData.tunnel.project(camera.position, this.gateRoot);
     this.staticScene.sight.update(d, camera, this.tileSize, this.activeEnemyRuntime);
   }
@@ -2015,6 +2017,10 @@ export class DungeonWorld {
 
   get timeFreezeRemaining(): number {
     return this.powers.timeFreezeSeconds;
+  }
+
+  get sunCharging(): boolean {
+    return !!this.sunBlessing?.charging;
   }
 
   get luminousWardRemaining(): number {
