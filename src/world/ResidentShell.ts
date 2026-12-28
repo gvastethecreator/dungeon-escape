@@ -73,6 +73,18 @@ export const CARDINAL_NEIGHBORS: ReadonlyArray<readonly [number, number]> = [
   [-1, 0],
 ];
 
+export function wallWeathering(mood: DungeonMoodId) {
+  return mood === "backrooms"
+    ? -2
+    : mood === "sunken"
+      ? 3
+      : mood === "fungal"
+        ? 2
+        : mood === "ancient" || mood === "verdant"
+          ? 1
+          : -1;
+}
+
 export function* buildResidentShell(
   options: ShellOptions,
   dungeon: DungeonData,
@@ -101,16 +113,7 @@ export function* buildResidentShell(
   // About 6.24 m of continuous masonry by 5.23 m. The full wall height
   // stays within one tile so runoff always follows the courses downward.
   const scale = 0.62;
-  const wallPatina =
-    options.mood === "backrooms"
-      ? -2
-      : options.mood === "sunken"
-        ? 3
-        : options.mood === "fungal"
-          ? 2
-          : options.mood === "ancient" || options.mood === "verdant"
-            ? 1
-            : -1;
+  const wallPatina = wallWeathering(options.mood);
   const uv = wallFaceTemplate.getAttribute("uv");
   for (let i = 0; i < uv.count; i++) {
     uv.setXY(i, uv.getX(i) * scale, uv.getY(i) * 0.74);
@@ -345,7 +348,7 @@ function createWallFaceGeometry(
 }
 
 /** Attach per-instance UV offsets (geometry must not be shared across meshes). */
-function setTileUvOffsets(
+export function setTileUvOffsets(
   geometry: THREE.BufferGeometry,
   offsets: Float32Array,
   wear = new Float32Array(offsets.length),

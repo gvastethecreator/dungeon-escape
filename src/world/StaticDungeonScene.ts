@@ -1,3 +1,5 @@
+import { brokenWall } from "./BrokenWall";
+import { hiddenCell } from "../dungeon/HiddenRoom";
 import { dressFloor } from "./FloorScenes";
 import { mineralCrown } from "./ObsidianVeins";
 import { forgePlate } from "./IronPost";
@@ -29,6 +31,7 @@ import { registerPainting, registerSkulls } from "./PropGaze";
 import {
   WallSoot,
   buildResidentShell,
+  surfaceThemeForCell,
   CARDINAL_NEIGHBORS,
   collectBoundaryWalls,
 } from "./ResidentShell";
@@ -771,6 +774,11 @@ export class StaticDungeonScene {
             this.reserveObjectiveClearanceCell({ x: room.center.x, y });
         }
       }
+      const hole = dungeon.hiddenRoom;
+      if (hole) {
+        for (const cell of [...hole.cells, hole.approach, hiddenCell(hole, -1)])
+          this.reserveObjectiveClearanceCell(cell);
+      }
       const floorCells: GridCell[] = [];
       for (let y = 0; y < dungeon.height; y += 1) {
         for (let x = 0; x < dungeon.width; x += 1) {
@@ -782,6 +790,18 @@ export class StaticDungeonScene {
       yield;
       yield* this.addArchitecture(dungeon, floorCells, wallCells, soot);
       yield;
+      if (hole) {
+        this.add(
+          brokenWall(
+            dungeon,
+            this.tileSize,
+            this.wallHeight,
+            this.surfaceMaterials[surfaceThemeForCell(dungeon, hole.approach)].wall,
+            (k) => this.litProp(this.materials[k], false, "fittings"),
+          ),
+        );
+        yield;
+      }
       this.addMapSurfaces(dungeon, floorBuild.runtime);
       yield;
       const hazardExclusions = this.createHazardExclusionQuery(dungeon, floorBuild.occupancy);
@@ -4188,6 +4208,8 @@ export class StaticDungeonScene {
     };
 
     const rewardSlots = [...floorPlan.rewards.slots];
+    const hole = dungeon.hiddenRoom;
+    const cacheSlots = hole ? rewardSlots.splice(-hole.chests.length) : [];
     // Curses need lids. Preserve the shotgun reveal before spilling support loot.
     if (rewardSlots.length > chestSeats.remainingCapacity) {
       const priority = (kind: ChestRewardKind) => {
@@ -4325,7 +4347,23 @@ export class StaticDungeonScene {
           this.stats.props++;
         },
       );
-      const supplies = loot.freePickups.filter((p) => p.kind === "shell");
+      // Stock the ordinary chests and shells independently of the cache.
+      if (hole) {
+        const yaw = Math.atan2(-hole.dx, -hole.dy);
+        cacheSlots.forEach((s, i) =>
+          this.addInteractiveChest(
+            dungeon,
+            hole.chests[i]!,
+            yaw + (i ? -0.28 : 0.28),
+            s.kind,
+            s.id,
+          ),
+        );
+        loot.freePickups
+          .filter((p) => p.source === "cache")
+          .forEach((s, i) => this.addFloorPickup(dungeon, hole.shells[i]!, s.kind, s.id));
+      }
+      const supplies = loot.freePickups.filter((p) => p.source === "supply" && p.kind === "shell");
       if (!supplies.length) return;
       const seats = pickSpreadSeats(
         [...corridorCells, ...roomFreeCells].filter((c) => !pickupExcluded.isOccupied(c.x, c.y)),
