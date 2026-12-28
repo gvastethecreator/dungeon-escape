@@ -187,22 +187,26 @@ async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise
   if (runtimeStarted) return;
   runtimeStarted = true;
   const entering = shellDescent(intent);
+  // F1 transfers the already visible menu to the runtime. Keep its worker
+  // and canvas alive instead of showing a second boot and an empty backdrop.
+  const keepMenu =
+    import.meta.env.DUNGEON_DEBUG && window.__openDungeonTools && !welcome.hidden && boot.hidden;
   if (entering) {
     audio.setMusicTrack("descent");
     menuCorridor.setPace("loading");
-  } else menuCorridor.dispose();
+  } else if (!keepMenu) menuCorridor.dispose();
   shellEvents.abort();
   if (shell) shell.dataset.runtimeState = "loading";
   if (shell) setShellInteraction(shell, "boot");
   window.__DUNGEON_SHELL_INTENT__ = intent;
-  welcome.hidden = true;
-  boot.hidden = !!intent;
+  if (!keepMenu) welcome.hidden = true;
+  boot.hidden = !!intent || !!keepMenu;
   boot.classList.remove("is-done");
   boot.setAttribute("aria-busy", "true");
   bootFill.style.width = "12%";
   bootStatus.textContent =
     intent?.type === "descent" ? getBiomeIdentity(intent.biome).label : "Opening the gate";
-  if (!intent) document.body.classList.add("is-booting");
+  if (!intent && !keepMenu) document.body.classList.add("is-booting");
   const loading = watchLoading(() => (mapLanguage === "es" ? "motor de juego" : "game engine"));
   try {
     await import("./main");
