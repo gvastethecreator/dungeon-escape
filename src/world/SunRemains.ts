@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { EnemyPresentationActor } from "./EnemyPresentation";
 
-const n = 44,
+const n = 32,
   stride = n + 1,
   count = stride * stride;
 const ease = THREE.MathUtils.smoothstep;

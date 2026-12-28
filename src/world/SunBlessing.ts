@@ -198,11 +198,13 @@ export class SunBlessing {
     const motion = reduced ? 0 : Math.sin(birth * 3.3);
     const scale = 0.42 * Math.tan((camera.fov * Math.PI) / 360);
     const relic = this.relic;
-    relic.position.set(
-      -scale * camera.aspect * (0.24 + 0.39 * settle),
-      -scale * (0.21 + 0.51 * settle + 0.021 * motion),
-      -0.42,
+    // Keep the settled relic inside the same 16:9 safe area as the heart.
+    const across = THREE.MathUtils.lerp(
+      camera.aspect * 0.24,
+      Math.min(camera.aspect, 16 / 9) * 0.63,
+      settle,
     );
+    relic.position.set(-scale * across, -scale * (0.21 + 0.51 * settle + 0.021 * motion), -0.42);
     relic.position.applyQuaternion(camera.quaternion).add(camera.position).sub(this.position);
     relic.quaternion.copy(camera.quaternion);
     relic.rotateY(0.22 + 0.32 * settle + 0.11 * motion);

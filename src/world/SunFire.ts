@@ -3,8 +3,8 @@ import * as THREE from "three";
 const ease = THREE.MathUtils.smoothstep;
 const tau = Math.PI * 2;
 const noise = (i: number) => 0.5 + 0.5 * Math.sin(i * 61.12 + Math.cos(i * 23.35) * 7);
-const strands = 39,
-  levels = 11,
+const strands = 32,
+  levels = 9,
   sides = 5,
   ashes = 174;
 
@@ -69,14 +69,17 @@ export class SunFire {
     const angle = time * 4;
     this.rays.visible = t < 0.72;
     this.rays.material.opacity = opacity * (reduced ? 0.19 : 1) * (1 - ease(t, 0.09, 0.72));
+    // Only the nine layers of the core linger after the outer rays fade.
+    const active = !reduced && t > 0.54 ? 9 : strands;
+    this.rays.geometry.setDrawRange(0, active * sides * (levels - 1) * 6);
     if (this.rays.visible)
-      for (let i = 0; i < strands; i++) {
+      for (let i = 0; i < active; i++) {
         const u = noise(i + 8),
           a = i * 2.39996 + angle * 0.53;
         const core = i < 9;
         const halo = (i + 1) / 9;
         const widthScale = noise(i);
-        const edgeEnergy = noise(i + 65) ** 5;
+        const energy = core ? 0.009 + 0.56 * (1 - halo) ** 5 : 0.018 + 0.23 * noise(i + 65) ** 5;
         const delay = core ? 0 : 0.15 * u;
         const on = reduced ? 1 : ease(t, -0.32 + delay, 0.02);
         const part = reduced
@@ -90,7 +93,6 @@ export class SunFire {
           const width = core
             ? 0.011 + halo * halo * (0.32 + flash * 0.6) * (0.62 + 0.65 * h)
             : 0.003 + widthScale * 0.009;
-          const energy = core ? 0.009 + 0.56 * (1 - halo) ** 5 : 0.018 + 0.23 * edgeEnergy;
           if (!core) {
             theta += Math.sin(h * 4.7 + i) * 0.14;
             r *= 1.48 - drop * 0.59;
