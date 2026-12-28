@@ -168,11 +168,11 @@ export function ventFrames(b: WallBays, life: RoomLife) {
     if (wall || overhead || !passage) continue;
     b.frame.makeRotationY(yaw).setPosition(x, 0, z);
     for (const side of [-1, 1]) {
-      b.block(plate, side * 0.259, 0.012, 0, 0.047, 0.034, 0.594);
-      b.block(plate, 0, 0.012, side * 0.273, 0.478, 0.034, 0.047);
+      b.block(0x5d4234, side * 0.253, 0.009, 0, 0.036, 0.029, 0.582);
+      b.block(0x5d4234, 0, 0.009, side * 0.27, 0.478, 0.029, 0.041);
     }
     for (let i = -2; i <= 2; i++) b.part(rail, rust, (0.29 * Math.PI * i) / 12, 0.016, 0);
-    b.block(plate, 0, 0.022, 0, 0.48, 0.017, 0.024);
+    b.block(0x644b3e, 0, 0.022, 0, 0.48, 0.017, 0.024);
     b.finish(x, z);
   }
 }

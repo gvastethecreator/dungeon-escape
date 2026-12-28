@@ -7,6 +7,24 @@ import type { WallBays } from "./WallBays";
 const rivet = new THREE.CylinderGeometry(0.04, 0.057, 0.045, 8).rotateX(Math.PI / 2);
 const coal = projectBoxUvs(new THREE.IcosahedronGeometry(0.105).scale(1.3, 1, 0.84), "x");
 
+// Heat tapers toward the throat. The centre of each tongue rises above
+// the clinker, rolling back into the hood behind the grille.
+const bed = new THREE.PlaneGeometry(1.24, 1.14).translate(0, 0.108, 0);
+const tongues = new THREE.PlaneGeometry(1.22, 0.7, 20, 1);
+const face = tongues.getAttribute("position");
+for (let i = 0; i < face.count; i++) {
+  const x = face.getX(i);
+  if (face.getY(i) < 0) {
+    face.setY(
+      i,
+      -0.21 - 0.13 * Math.cos(x * 35) - 0.09 * Math.sin(x * 51) - 0.09 * Math.cos(x * 5),
+    );
+    face.setZ(i, -0.052 * Math.abs(Math.sin(x * 22)));
+  }
+}
+tongues.translate(0, 0.16, 0);
+tongues.computeVertexNormals();
+
 // A splayed smoke hood over a hot throat. The ribs bear on the plinth,
 // the grille disappears behind the lip, and the flue meets the ceiling.
 export function furnace(b: WallBays, ceiling: number, shutter: boolean) {
@@ -25,19 +43,19 @@ export function furnace(b: WallBays, ceiling: number, shutter: boolean) {
       b.part(rivet, 0xbd9c7f, side * 0.735, y, y < 1 || y > 2 ? 0.45 : 0.425);
   }
   // The hottest bed lies behind the bars. Dark scale breaks the lip.
-  for (let i = 0; i < 9; i++) {
-    b.block(
-      [0xffec81, 0xffcf58, 0xff9429, 0xff6315, 0xe14412, 0xad290a, 0x741905, 0x561608, 0x321209][
-        i
-      ]!,
+  // Turn the gradient over so the bed glows strongest at the bottom.
+  b.part(bed, 0xfc410b, 0, 1.634, 0.178, Math.PI, 0, 0, true);
+  b.part(tongues, 0xffb12b, 0, 1.447, 0.251, Math.PI, 0, 0, true);
+  for (let i = -5; i <= 5; i++) {
+    b.part(
+      coal,
+      i % 3 ? 0xff7b12 : 0xffcc44,
+      i * 0.094,
+      1.154 + 0.065 * Math.cos(i * 3.8),
+      0.241,
+      i * 0.9,
+      i,
       0,
-      1.032 + i * 0.121,
-      0.245,
-      1.25,
-      0.134,
-      0.054,
-      0,
-      1,
       true,
     );
   }
