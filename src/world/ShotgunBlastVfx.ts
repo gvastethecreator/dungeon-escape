@@ -1185,8 +1185,9 @@ export class ShotgunBlastVfx {
   }
 
   private draw(dt: number) {
-    this.silhouettes?.update(this.illumination);
-    this.columns.update(this.illumination);
+    const illumination = this.illumination;
+    this.silhouettes?.update(illumination);
+    this.columns.update(illumination);
     for (const m of this.pools) m.count = 0;
     for (const bit of this.pieces) {
       const { age: t, life, kind, speed, size } = bit;
@@ -1206,7 +1207,7 @@ export class ShotgunBlastVfx {
                   : this.grit;
       if (mesh.count >= mesh.instanceMatrix.count) continue;
       box.position.copy(bit.start);
-      box.rotation.set(0, 0, 0);
+      if (kind !== "drop") box.rotation.set(0, 0, 0);
       switch (kind) {
         case "collapse":
           box.position.addScaledVector(speed, 1 - f * f);
@@ -1231,7 +1232,6 @@ export class ShotgunBlastVfx {
           box.position.y -= 9 * t * t;
           position.copy(box.position).add(speed);
           position.y -= 18 * t;
-          box.lookAt(position);
           const radius = size * (1 - 0.54 * f);
           box.scale.set(
             radius,
@@ -1341,7 +1341,11 @@ export class ShotgunBlastVfx {
             box.scale.z *= 1.7;
           } else box.rotation.set(t * 17, size * 61, t * 11);
       }
-      box.updateMatrix();
+      // A drop only needs its instance matrix. Avoid a world update and
+      // the quaternion-to-Euler round trip for every bead in the spray.
+      if (kind === "drop")
+        box.matrix.lookAt(position, box.position, Y).scale(box.scale).setPosition(box.position);
+      else box.updateMatrix();
       mesh.setMatrixAt(mesh.count, box.matrix);
       tint.set(bit.color);
       if (kind === "collapse" || kind === "spark")
@@ -1355,7 +1359,7 @@ export class ShotgunBlastVfx {
       if (kind === "drop") tint.multiplyScalar(1.4 + 0.7 * (1 - f));
       if (kind === "smoke")
         tint
-          .lerp(fire, Math.min(1, this.illumination * 1.52 + this.torch * 0.32))
+          .lerp(fire, Math.min(1, illumination * 1.52 + this.torch * 0.32))
           .multiplyScalar(0.92 * (1 - f));
       if (kind === "powder" || kind === "dust" || kind === "stone" || kind === "scar") {
         const p = box.position;
@@ -1365,7 +1369,7 @@ export class ShotgunBlastVfx {
         else this.light.setScalar(0);
         const bounce = 0.15 * Math.max(this.light.r, this.light.g, this.light.b);
         const base = (kind === "powder" || kind === "dust" ? 0.178 : 0.064) + bounce;
-        this.light.addScalar(base).lerp(fire, this.illumination * 0.81);
+        this.light.addScalar(base).lerp(fire, illumination * 0.81);
         tint.multiply(this.light);
         if (kind === "powder") tint.multiplyScalar(1 - 0.76 * f);
       }

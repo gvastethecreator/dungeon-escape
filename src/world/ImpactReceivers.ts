@@ -19,6 +19,7 @@ export class Support {
   readonly half = new THREE.Vector3();
   readonly local = new THREE.Matrix4();
   radius = 0;
+  readonly sweep: number;
   private lastAngle = NaN;
   constructor(
     readonly root: THREE.Object3D | null,
@@ -36,6 +37,7 @@ export class Support {
     this.half.set(w / 2, h / 2, d / 2);
     this.local.makeRotationX(tilt).setPosition(x, y, z);
     this.sync();
+    this.sweep = hinge ? 2 * Math.hypot(x, y, z) * this.pose.getMaxScaleOnAxis() : 0;
   }
   sync() {
     const angle = this.hinge ? this.hinge.rotation.y + this.hinge.rotation.x : 0;
@@ -137,6 +139,33 @@ export function supports(floor: ResidentFloorRuntime) {
   tables.set(floor, list);
   return list;
 }
+// A burst sends hundreds of short paths through the same few tiles.
+// Keep the original contact order, including ties on adjoining faces.
+const neighbourhoods = new WeakMap<
+  ResidentFloorRuntime,
+  { x: number; z: number; boxes: Support[] }
+>();
+function nearby(floor: ResidentFloorRuntime, x: number, z: number, span: number) {
+  const all = supports(floor);
+  if (span > 8) return all;
+  let area = neighbourhoods.get(floor);
+  if (area && Math.abs(area.x - x) + span <= 16 && Math.abs(area.z - z) + span <= 16)
+    return area.boxes;
+  if (!area) {
+    area = { x, z, boxes: [] };
+    neighbourhoods.set(floor, area);
+  }
+  area.x = x;
+  area.z = z;
+  area.boxes.length = 0;
+  for (const b of all) {
+    // Include the full sweep of a door or lid even if it turns between shots.
+    const reach = 16 + b.radius + (b.hinge ? 2 + b.sweep : 0);
+    if (Math.abs(b.center.x - x) <= reach && Math.abs(b.center.z - z) <= reach) area.boxes.push(b);
+  }
+  return area.boxes;
+}
+
 export class Flight {
   support?: Support;
   readonly localNormal = new THREE.Vector3();
@@ -152,13 +181,15 @@ export class Flight {
   ) {
     out.length = 0;
     if (!room.props) return;
-    for (const b of supports(room.props)) {
+    const dx = dir.x * time * 0.5,
+      dz = dir.z * time * 0.5;
+    const x = at.x + dx,
+      z = at.z + dz;
+    for (const b of nearby(room.props, x, z, Math.max(Math.abs(dx), Math.abs(dz)))) {
       const margin = b.radius + (b.hinge ? 2 : 0);
-      const dx = b.center.x - at.x,
-        dz = b.center.z - at.z;
       if (
-        Math.abs(dx - dir.x * time * 0.5) > Math.abs(dir.x * time * 0.5) + margin ||
-        Math.abs(dz - dir.z * time * 0.5) > Math.abs(dir.z * time * 0.5) + margin
+        Math.abs(b.center.x - at.x - dx) > Math.abs(dx) + margin ||
+        Math.abs(b.center.z - at.z - dz) > Math.abs(dz) + margin
       )
         continue;
       out.push(b);
@@ -185,7 +216,7 @@ export class Flight {
     const x = at.x + dir.x * from + dx * 0.5,
       z = at.z + dir.z * from + dz * 0.5;
     const span = Math.sqrt(dx * dx + dz * dz) * 0.5;
-    for (const box of candidates ?? supports(room.props)) {
+    for (const box of candidates ?? nearby(room.props, x, z, span)) {
       const center = box.center;
       if (
         (center.x - x) ** 2 + (center.z - z) ** 2 >

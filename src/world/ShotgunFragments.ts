@@ -49,7 +49,7 @@ function fragment() {
     age: 0,
     life: 0,
     spin: 0,
-    tear: 0,
+    tear: new Float64Array(10),
     turn: 0,
     split: 0,
     floor: 0,
@@ -216,7 +216,8 @@ export class ShotgunFragments {
       p.bounced = p.settled = p.released = false;
       p.reduced = reduced;
       p.turn = yaw + Math.PI;
-      p.tear = yaw * 9 + i * 5.2 + this.cursor * 0.17;
+      const seed = yaw * 9 + i * 5.2 + this.cursor * 0.17;
+      for (let j = 0; j < p.tear.length; j++) p.tear[j] = Math.sin(seed + j * 13.97);
       p.spin = reduced ? 0 : side * (distant ? 1.5 : 3.4 + (order % 3) * 0.55);
       p.roll = p.tilt = 0;
       p.room = room;
@@ -349,13 +350,14 @@ export class ShotgunFragments {
       ? 0
       : (0.18 + 0.82 * smooth(p.age, 0.11, 0.56)) * (1 - smooth(p.restingTime, 0.24, 0.73));
     const hole = p.distant && !p.reduced ? 0.22 * smooth(p.age, 0, 0.07) : 0;
+    const sheen = 1.54 * (1 - smooth(p.age, 0.25, 0.73));
     for (let j = 0; j < vertices; j++) {
       const apex = j >= 10;
       // Preserve the full rectangle before separation. Pull the corners
       // inward more than the middles and stagger the torn edges in depth.
       const a = rimX[j % 10]!,
         b = rimY[j % 10]!;
-      const roughness = Math.sin(p.tear + (j % 10) * 13.97);
+      const roughness = p.tear[j % 10]!;
       const pinch = apex
         ? hole * (1 + 0.32 * roughness)
         : 1 - edge * Math.max(0, 0.105 + 0.29 * Math.abs(a * b) + 0.19 * roughness);
@@ -386,8 +388,7 @@ export class ShotgunFragments {
         reflection * 0.68,
         reflection * (0.023 + rim * grazing ** 3 * 0.17),
       );
-      const wet =
-        glow * rim * ((j % 10) % 3 === 1 ? 1 : 0.09) + 1.54 * rim * (1 - smooth(p.age, 0.25, 0.73));
+      const wet = glow * rim * ((j % 10) % 3 === 1 ? 1 : 0.09) + rim * sheen;
       this.colors.setXYZ(
         id,
         light * (1 - rim + rim * p.seam.r * 1.6) + wet * p.seam.r,
