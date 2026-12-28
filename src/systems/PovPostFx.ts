@@ -460,7 +460,10 @@ export class PovPostFx {
             gradedColor += uAir.rgb*scatter*(middle*0.004+deep*0.0016);
             // Bilinear XY and linear camera depth. Sample to the receiver,
             // never to the background behind the hands or an enemy.
-            float slice=clamp(distanceZ/.7,0.,22.999);
+            // A culled surface beyond the horizon must not change the length
+            // of the illuminated column, even near the edges of a wide view.
+            float reach=length((uRays*vec4(uvG*2.-1.,1.,0.)).xyz);
+            float slice=clamp(min(distanceZ,16.5/reach)/.7,0.,22.999);
             vec2 q=vec2(uvG.x,(clamp(uvG.y,.014,.986)+floor(slice))/24.);
             vec3 air=mix(texture2D(uVolume,q).rgb,texture2D(uVolume,q+vec2(0.,1./24.)).rgb,fract(slice));
             float openAir=1.;

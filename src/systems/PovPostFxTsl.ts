@@ -401,7 +401,9 @@ function buildCompositeNode(
     const value = max(rec601Luma(limited), float(0));
     const dark = smoothstep(0.003, 0.17, value).oneMinus();
     const scatter = dark.mul(smoothstep(0.0007, 0.023, rec601Luma(glow)));
-    const slice = clamp(distanceZ.div(0.7), 0, 22.999).toVar();
+    const roomUV = vec2(uvG.x, uvG.y.oneMinus());
+    const reach = length(u.rays.mul(vec4(roomUV.mul(2).sub(1), 1, 0)).xyz);
+    const slice = clamp(min(distanceZ, float(16.5).div(reach)).div(0.7), 0, 22.999).toVar();
     const q = vec2(uvG.x, clamp(uvG.y.oneMinus(), 0.014, 0.986).add(floor(slice)).div(24));
     const air: any = mix(
       u.volume.sample(q).rgb,
@@ -422,7 +424,7 @@ function buildCompositeNode(
       }
     });
     const integratedAir: any = scatterRoom(
-      vec2(uvG.x, uvG.y.oneMinus()),
+      roomUV,
       distanceZ,
       openAir,
       u.rays,
