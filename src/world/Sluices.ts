@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { gridToWorld } from "../dungeon/gridCollision";
+import { gridToWorld, worldToGrid } from "../dungeon/gridCollision";
 import { bevelBoxGeometry } from "./ObjectGeometryKit";
 import type { ColdVault } from "./ColdVault";
 
@@ -8,7 +8,11 @@ const oak = 0xf3bb7c,
   band = 0x494744,
   bolt = 0xf2d394;
 
-export function sluices(v: ColdVault, fires: readonly { root: THREE.Object3D }[]) {
+export function sluices(
+  v: ColdVault,
+  fires: readonly { root: THREE.Object3D }[],
+  pickups: readonly { available: boolean; object: THREE.Object3D }[],
+) {
   // Beam sections are built once per floor. Rest each one on its local
   // bottom edge so the batch contact gradient follows the grain.
   const stock = new Map<string, THREE.BufferGeometry>();
@@ -139,6 +143,54 @@ export function sluices(v: ColdVault, fires: readonly { root: THREE.Object3D }[]
     for (let i = 0; i < 8; i++)
       pin(0.28 * Math.sin((i * Math.PI) / 4), y + 0.28 * Math.cos((i * Math.PI) / 4), 0.219, 0.035);
     v.light(-0.73, 2.8, 1.01, 16);
+    v.finish();
+  }
+  // Set the lifting gear on the short span. Keep the key's shaft free
+  // between the beams. The wrecked gallery has lost half of its decking.
+  let bay = 0;
+  for (const item of pickups) {
+    if (!item.available || !("kind" in item) || item.kind !== "key") continue;
+    const cell = worldToGrid(g, item.object.position, v.tile);
+    const id = g.topology?.roomIds[cell.y * g.width + cell.x];
+    const room = g.rooms.find((r) => r.id === id);
+    if (!room || room.role !== "room") continue;
+    const p = gridToWorld(g, room.center, v.tile);
+    const cross = room.width > room.height;
+    const half = (cross ? room.height : room.width) * v.tile * 0.5;
+    const form = bay++ % 4;
+    v.at(p.x, p.z, cross ? Math.PI / 2 : 0);
+    for (const sign of [-1, 1]) {
+      const z = sign * (form === 0 ? 2.87 : 1.74);
+      const top = 3.41 + form * 0.115;
+      timber(0, top, z, half * 2 + 0.08, 0.34, 0.31, oak);
+      for (const end of [-1, 1]) {
+        timber(end * (half - 0.82), top - 0.37, z, 0.221, 1.68, 0.24, wet, -end * 1.06);
+        for (let i = 0; i < 3; i++) {
+          const x = end * (half - 0.39 - i * 1.98);
+          if (Math.abs(x) < 0.7) continue;
+          timber(x, top, z, 0.174, 0.424, 0.365, band);
+          pin(x, top, z + 0.194, 0.062);
+          pin(x, top, z - 0.194, 0.062);
+          timber(x, top + 0.53, z, 0.14, 1.13, 0.154, wet);
+        }
+      }
+      if (form === 1 || form === 3) continue;
+      for (let j = -6; j <= 6; j++) {
+        if ((form === 2 && j < 1) || j === -3 || j === 5) continue;
+        timber(j * 0.41, top + 0.23, z, 0.334, 0.148, 2.17, j % 3 ? oak : wet);
+      }
+    }
+    if (form === 1 || form === 3) {
+      for (const side of [-1, 1]) {
+        const x = side * (form === 1 ? 1.87 : 3.7);
+        timber(x, 3.38, 0, 0.24, 0.31, 4.25, wet);
+        for (let i = -4; i <= 4; i++) {
+          if (form === 3 && i % 3) continue;
+          timber(x, 3.1, i * 0.414, 1.12, 0.196, 0.138, oak, 0.21 * Math.sin(i));
+        }
+      }
+    }
+    v.light(form % 2 ? 1.87 : -1.68, 2.97, form === 0 ? 2.87 : 1.74, 10);
     v.finish();
   }
   for (const g of stock.values()) g.dispose();
