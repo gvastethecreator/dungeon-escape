@@ -16,12 +16,15 @@ const cuts = [
 ] as const;
 // Ten rim samples and one apex on either side. Until the break the two
 // faces coincide and show the whole frame. After it, they share a torn rim.
-const rimX = [-1, -1 / 3, 1 / 3, 1, 1, 1, 1 / 3, -1 / 3, -1, -1, 0, 0];
-const rimY = [-1, -1, -1, -1, 0, 1, 1, 1, 1, 0, 0, 0];
+const rimX = [-1, -1 / 3, 1 / 3, 1, 1, 1, 1 / 3, -1 / 3, -1, -1];
+const rimY = [-1, -1, -1, -1, 0, 1, 1, 1, 1, 0];
+// With a collapsed inner ring each half forms a fan. Opening the
+// ring on an intact distant body punches through to the background.
+const vertices = 30;
 const indices: number[] = [];
 for (let i = 0; i < 10; i++) {
   const next = (i + 1) % 10;
-  indices.push(i, next, 10, i, 11, next);
+  indices.push(i, next, 10 + i, 10 + i, next, 10 + next, i, 20 + i, next, 20 + i, 20 + next, next);
 }
 const depthAxis = new THREE.Vector3();
 const limit = 120;
@@ -60,6 +63,7 @@ function fragment() {
     room: null as ShotgunRoom | null,
     kind: 0,
     trail: 0,
+    close: false,
     distant: false,
   };
 }
@@ -85,9 +89,9 @@ function cast(p: Piece, room: ShotgunRoom) {
 export class ShotgunFragments {
   private readonly pieces = Array.from({ length: limit }, fragment);
   private cursor = 0;
-  private readonly positions = new THREE.BufferAttribute(new Float32Array(limit * 12 * 3), 3);
-  private readonly uvs = new THREE.BufferAttribute(new Float32Array(limit * 12 * 2), 2);
-  private readonly colors = new THREE.BufferAttribute(new Float32Array(limit * 12 * 3), 3);
+  private readonly positions = new THREE.BufferAttribute(new Float32Array(limit * vertices * 3), 3);
+  private readonly uvs = new THREE.BufferAttribute(new Float32Array(limit * vertices * 2), 2);
+  private readonly colors = new THREE.BufferAttribute(new Float32Array(limit * vertices * 3), 3);
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private count = 0;
 
@@ -98,7 +102,7 @@ export class ShotgunFragments {
     const geometry = new THREE.BufferGeometry();
     const faces = new Uint16Array(limit * indices.length);
     for (let i = 0; i < faces.length; i++)
-      faces[i] = Math.floor(i / indices.length) * 12 + indices[i % indices.length]!;
+      faces[i] = Math.floor(i / indices.length) * vertices + indices[i % indices.length]!;
     geometry.setIndex(new THREE.BufferAttribute(faces, 1));
     geometry.setAttribute("position", this.positions);
     geometry.setAttribute("uv", this.uvs);
@@ -137,7 +141,7 @@ export class ShotgunFragments {
     const yaw = Math.atan2(dir.x, dir.z);
     const distant = distance >= 6;
     const heavy = actor.baseScale.y >= 2 || actor.pursuer != null;
-    const speed = reduced ? 1.4 : distant ? 4.2 : heavy ? 15.4 : 19.5;
+    const speed = reduced ? 1.4 : distant ? 5.1 : heavy ? 15.4 : 19.5;
     const floor = room.floor ?? 0;
     const start = this.pieces[this.cursor % limit]!;
     const lift = reduced ? 0 : distant ? 1.65 : (heavy ? 6.4 : 8.1) - 0.83 * (order % 3);
@@ -152,7 +156,7 @@ export class ShotgunFragments {
       : Math.min(
           landing,
           Math.max(0, contact - 0.12) / speed,
-          distance < 4.25 ? 0.119 : distant ? Infinity : 0.161,
+          distance < 4.25 ? 0.042 : distant ? Infinity : 0.182,
         );
     for (let i = 0; i < cuts.length; i++) {
       const p = this.pieces[this.cursor++ % limit]!;
@@ -181,6 +185,7 @@ export class ShotgunFragments {
       p.normal.copy(start.normal);
       p.age = -0.009 * (order % 3);
       p.distant = distant;
+      p.close = distance < 4.25;
       p.life = reduced ? 0.36 : distant ? split + 0.44 : split + 1.38 + 0.063 * i;
       p.split = split;
       p.floor = floor + 0.018 + 0.005 * i;
@@ -208,7 +213,7 @@ export class ShotgunFragments {
       y = (c + d - 1) * 0.5;
     const room = p.room!;
     this.orient(p);
-    if (p.part === 2) this.splatter(p.center, p.velocity, room, p.kind, 22);
+    if (p.part === 2) this.splatter(p.center, p.velocity, room, p.kind, p.close ? 41 : 24);
     p.center.addScaledVector(face, x * p.width).addScaledVector(up, y * p.height);
     p.center.y = Math.max(p.floor, Math.min(p.ceiling, p.center.y));
     const wall = p.normal.lengthSq() && projected.subVectors(p.center, p.wall).dot(p.normal) < 0.5;
@@ -216,8 +221,9 @@ export class ShotgunFragments {
       p.center.addScaledVector(p.normal, Math.max(0, 0.035 - projected.dot(p.normal)));
       p.velocity.reflect(p.normal).multiplyScalar(0.22);
     } else p.velocity.multiplyScalar(0.34 + 0.026 * p.part);
-    p.velocity.addScaledVector(face, x * 15.4);
-    p.velocity.y = (p.velocity.y < 0 ? p.velocity.y * 0.41 : p.velocity.y) + y * 7.6 - 1.93;
+    p.velocity.addScaledVector(face, x * (p.close ? 21 : 13));
+    p.velocity.y =
+      (p.velocity.y < 0 ? p.velocity.y * 0.41 : p.velocity.y) + y * (p.close ? 12 : 7.6) - 0.85;
     p.spin = (p.part % 2 ? 1 : -1) * (4.4 + p.part * 0.76);
     p.released = true;
     cast(p, room);
@@ -302,7 +308,8 @@ export class ShotgunFragments {
     this.orient(p);
     const lambert = 0.75 + 0.25 * Math.abs(Math.cos(p.tilt));
     // Keep the atlas detail in the warm light after the flash, even while motion is held.
-    const light = (0.76 + torch * 0.82 + glow * 2.2) * lambert;
+    const light =
+      (1.1 + torch * 0.82 + glow * 2.2 + 1.44 * (1 - smooth(p.age, 0.09, 0.38))) * lambert;
     const warmth = Math.min(1, 0.48 + torch * 0.52 + glow);
     const edge = split ? 0.86 * smooth(p.age - p.split, 0, 0.046) : 0;
     const bend = kick * 0.19 * p.height;
@@ -310,35 +317,45 @@ export class ShotgunFragments {
     const halfHeight = (split ? top - base : 1) * 0.5;
     const thickness = Math.min(halfWidth * p.width, halfHeight * p.height) * edge * scale * 0.68;
     depthAxis.crossVectors(face, up);
-    for (let j = 0; j < 12; j++) {
+    const hole = p.distant && !p.reduced ? 0.22 * smooth(p.age, 0, 0.07) : 0;
+    for (let j = 0; j < vertices; j++) {
       const apex = j >= 10;
       // Preserve the full rectangle before separation. Pull the corners
       // inward more than the middles and stagger the torn edges in depth.
-      const a = rimX[j]!,
-        b = rimY[j]!;
-      const roughness = Math.sin(p.tear + j * 13.97);
-      const pinch = 1 - edge * Math.max(0, 0.105 + 0.29 * Math.abs(a * b) + 0.19 * roughness);
+      const a = rimX[j % 10]!,
+        b = rimY[j % 10]!;
+      const roughness = Math.sin(p.tear + (j % 10) * 13.97);
+      const pinch = apex
+        ? hole * (1 + 0.32 * roughness)
+        : 1 - edge * Math.max(0, 0.105 + 0.29 * Math.abs(a * b) + 0.19 * roughness);
       const du = a * pinch * halfWidth,
         dv = b * pinch * halfHeight;
       const u = (split ? (left + right) * 0.5 : 0.5) + du;
       const v = (split ? (base + top) * 0.5 : 0.5) + dv;
-      const lift = apex ? (j === 10 ? 1 : -0.84) : roughness * 0.31;
+      const lift = apex ? (j < 20 ? 1 : -0.84) : roughness * 0.31;
       projected
         .copy(p.center)
         .addScaledVector(face, du * p.width * scale)
         .addScaledVector(up, dv * p.height * scale * (1 - kick * 0.1))
         .addScaledVector(depthAxis, lift * thickness);
-      if (!split && b === 0) projected.addScaledVector(p.velocity, bend * 0.057);
+      if (!split && (apex || b === 0)) projected.addScaledVector(p.velocity, bend * 0.057);
       const id = this.count++;
       this.positions.setXYZ(id, projected.x, Math.max(p.floor, projected.y), projected.z);
       this.uvs.setXY(id, p.uv.x + u * p.uv.z, p.uv.y + v * p.uv.w);
-      const rim = apex ? (j === 10 ? 0 : edge * 0.48) : edge * (0.76 + 0.19 * roughness);
-      const wet = glow * rim * (j % 3 === 1 ? 1 : 0.09);
+      const rim = apex
+        ? hole > 0
+          ? 0.74
+          : j < 20
+            ? 0
+            : edge * 0.48
+        : edge * (0.76 + 0.19 * roughness);
+      const wet =
+        glow * rim * ((j % 10) % 3 === 1 ? 1 : 0.09) + 0.72 * rim * (1 - smooth(p.age, 0.18, 0.54));
       this.colors.setXYZ(
         id,
-        light * (1 - rim + rim * p.seam.r * 1.6) + wet,
-        light * (1 - 0.29 * warmth) * (1 - rim + rim * p.seam.g) + wet * 0.56,
-        light * (1 - 0.51 * warmth) * (1 - rim + rim * p.seam.b) + wet * 0.36,
+        light * (1 - rim + rim * p.seam.r * 1.6) + wet * p.seam.r,
+        light * (1 - 0.29 * warmth) * (1 - rim + rim * p.seam.g) + wet * p.seam.g,
+        light * (1 - 0.51 * warmth) * (1 - rim + rim * p.seam.b) + wet * p.seam.b,
       );
     }
   }
@@ -365,7 +382,7 @@ export class ShotgunFragments {
       }
     }
     this.mesh.visible = this.count > 0;
-    this.mesh.geometry.setDrawRange(0, (this.count / 12) * indices.length);
+    this.mesh.geometry.setDrawRange(0, (this.count / vertices) * indices.length);
     if (this.count)
       this.positions.needsUpdate = this.colors.needsUpdate = this.uvs.needsUpdate = true;
   }
