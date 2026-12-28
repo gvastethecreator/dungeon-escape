@@ -1718,6 +1718,26 @@ export class DungeonWorld {
   windSpeed = 0;
   readonly spinCenter = new THREE.Vector2();
   readonly windDirection = new THREE.Vector2(0, 1);
+  /** Floor-local wound and outward direction. Force and amount are multipliers. */
+  fluidImpact(
+    kind: EnemyActor["kind"],
+    point: THREE.Vector3Like,
+    direction: THREE.Vector3Like,
+    force = 1,
+    amount = 1,
+  ) {
+    if (this.shotRoom)
+      this.shotgunBlastVfx?.fluidImpact(
+        kind,
+        point,
+        direction,
+        force,
+        amount,
+        this.shotRoom,
+        this.reducedMotion,
+      );
+  }
+
   private powerStrike(actor: EnemyActor, origin?: THREE.Vector3Like, pushed = false) {
     if (!this.shotRoom) return;
     const fx = response(actor);

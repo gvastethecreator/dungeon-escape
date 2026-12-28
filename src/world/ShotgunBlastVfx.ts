@@ -171,6 +171,29 @@ export class ShotgunBlastVfx {
   private readonly impactAxis = new THREE.Vector3();
   private readonly wound = new THREE.Vector3();
 
+  fluidImpact(
+    kind: EnemyKind,
+    point: Point,
+    direction: Point,
+    force: number,
+    amount: number,
+    room: ShotgunRoom,
+    reduced: boolean,
+  ) {
+    if (amount <= 0) return;
+    const start = this.wound.copy(point);
+    start.y = (room.floor ?? 0) + THREE.MathUtils.clamp(start.y, 0.12, room.height - 0.14);
+    this.root.visible = true;
+    this.spray(
+      start,
+      this.impactAxis.copy(direction).normalize(),
+      room,
+      media.indexOf(tissueFor(kind, room)),
+      reduced ? 4 : THREE.MathUtils.clamp(Math.round(amount * 32), 1, 96),
+      THREE.MathUtils.clamp(force, 0.15, 3),
+    );
+  }
+
   strike(
     kind: EnemyKind,
     point: Point,
@@ -202,6 +225,7 @@ export class ShotgunBlastVfx {
     room: ShotgunRoom,
     kind: number,
     count: number,
+    impulse = 1,
   ) => {
     const stuff = media[kind]!;
     const impact = count <= 4,
@@ -224,7 +248,7 @@ export class ShotgunBlastVfx {
       const lift =
         (this.random() - 0.33) * (impact ? 2 : heavy ? 1.1 : 6) +
         THREE.MathUtils.clamp(axis.y, -1, 1) * 1.5;
-      dir.set(x * force - z * fan, lift, z * force + x * fan);
+      dir.set(x * force - z * fan, lift, z * force + x * fan).multiplyScalar(impulse);
       const thick =
         (rope || heavy ? 0.089 : 0.039) * (0.68 + this.random() * 0.72) * (viscous ? 1.42 : 1);
       const color = rope || i % 3 === 0 ? stuff.bright : stuff.dark;
