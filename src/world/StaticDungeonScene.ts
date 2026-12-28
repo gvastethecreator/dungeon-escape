@@ -1,4 +1,5 @@
 import { dressFloor } from "./FloorScenes";
+import { pressedPanel } from "./IronPanels";
 import { addPassageLights } from "./PassageLights";
 import { coldOpenings } from "./ColdOpenings";
 import { hangingIce } from "./FrostDetail";
@@ -3458,7 +3459,10 @@ export class StaticDungeonScene {
       // The four ceramic flues sit side by side in the centre of their
       // square atlas cell. Round the faces without changing their footprint.
       const flues = definition.id === "ceramic-flue-cluster";
-      const geometry = new THREE.PlaneGeometry(size, size, flues ? 48 : 1);
+      const geometry =
+        this.activeMood.id === "iron"
+          ? pressedPanel(definition.id, size)
+          : new THREE.PlaneGeometry(size, size, flues ? 48 : 1);
       if (flues) {
         const p = geometry.getAttribute("position");
         const span = definition.worldSize.width / 4;
@@ -3626,6 +3630,12 @@ export class StaticDungeonScene {
     if (cached) return cached;
     const material = createBiomeWallDecalMaterial(texture, this.activeMood, alphaTest);
     material.name = `${this.activeMood.label} v2 biome wall props`;
+    if (this.activeMood.id === "iron") {
+      material.emissive.setHex(0xb86636);
+      material.emissiveIntensity = 0.075;
+      material.roughness = 0.74;
+      material.metalness = 0.27;
+    }
     if (this.lightGrid) lightRoomProp(material, this.lightGrid, false);
     this.biomeWallDecalMaterials.set(key, material);
     return material;
