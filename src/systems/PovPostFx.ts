@@ -446,7 +446,7 @@ export class PovPostFx {
             float closeUp = (1.0-smoothstep(0.86,2.28,distanceZ))*smoothstep(0.2,0.37,distanceZ);
             // Correct inverse-square falloff before compressing the highlights.
             float exposure = mix(1.0,0.08+0.145*distanceZ*distanceZ,closeUp);
-            gradedColor *= mix(1.0,exposure/(1.0+closeUp*peak*exposure*1.8),smoothstep(0.1,0.94,sceneSample.a < 0.0 ? 1.0+sceneSample.a : sceneSample.a));
+            gradedColor *= mix(1.0,exposure/(1.0+closeUp*peak*exposure*1.8),smoothstep(0.1,0.94,sceneSample.a));
             float value = max(luma(gradedColor),0.0);
             float dark = 1.0-smoothstep(0.003,0.17,value);
             gradedColor = mix(gradedColor,vec3(value),0.34*veil*(1.0-smoothstep(0.025,0.21,peak)));

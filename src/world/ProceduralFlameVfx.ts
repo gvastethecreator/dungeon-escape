@@ -402,7 +402,9 @@ export function preserveFlameCoverage(layer: THREE.Material): void {
   layer.blendDst = THREE.OneMinusSrcAlphaFactor;
   layer.blendEquationAlpha = THREE.ReverseSubtractEquation;
   layer.blendSrcAlpha = THREE.OneFactor;
-  layer.blendDstAlpha = THREE.ZeroFactor;
+  // Keep the receiver intact where the card is transparent. Over a wall
+  // the result is (1 - opacity) - opacity, continuous from +1 to -1.
+  layer.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
 }
 
 export function setNoiseFlameMoodPalette(

@@ -395,11 +395,7 @@ function buildCompositeNode(
       mix(
         float(1),
         exposure.div(closeUp.mul(peak).mul(exposure).mul(1.8).add(1)),
-        smoothstep(
-          0.1,
-          0.94,
-          select(sceneSample.a.lessThan(0), sceneSample.a.add(1), sceneSample.a),
-        ),
+        smoothstep(0.1, 0.94, sceneSample.a),
       ),
     );
     const value = max(rec601Luma(limited), float(0));
