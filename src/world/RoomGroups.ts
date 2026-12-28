@@ -194,12 +194,17 @@ export class RoomGroups extends SceneGeometry {
       if (this.mood === "iron" && kind === "vigil") key = "crates";
       if (this.mood === "molten" && key === "weapon-rack") key = "bench";
       if (this.mood === "ash" && key === "weapon-rack") key = "crates";
-      const model = kind === "workbench" && key === "table" ? "writing-desk" : key;
+      const model =
+        key === "lectern" && wallYaw === undefined
+          ? "fallen-archive"
+          : kind === "workbench" && key === "table"
+            ? "writing-desk"
+            : key;
       let source = this.models.get(model);
       if (!source) {
         source =
-          model === "writing-desk"
-            ? oakFurniture("writing-desk")!
+          model === "writing-desk" || model === "fallen-archive"
+            ? oakFurniture(model)!
             : reclaimed(key, this.mood === "grim")!;
         this.models.set(model, source);
       }
@@ -229,16 +234,7 @@ export class RoomGroups extends SceneGeometry {
       for (const child of source.children) {
         if (!(child instanceof THREE.Mesh)) continue;
         const g = child.geometry;
-        let placement = frame;
-        if (shelf && wallYaw === undefined) {
-          // Rest the cabinet on its back in an open bay.
-          const box = g.boundingBox!;
-          placement = frame
-            .clone()
-            .multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2))
-            .multiply(new THREE.Matrix4().makeTranslation(0, -box.max.y / 2, -box.min.z));
-        }
-        bounds.union(g.boundingBox!.clone().applyMatrix4(placement));
+        bounds.union(g.boundingBox!.clone().applyMatrix4(frame));
         const batch =
           child.material === salvageMaterial
             ? props
@@ -246,7 +242,7 @@ export class RoomGroups extends SceneGeometry {
               ? this.joinery
               : this;
         const burned = this.mood === "ash" && (key === "crates" || key === "coffin" || shelf);
-        batch.append(g, placement, burned ? 0x978377 : tint);
+        batch.append(g, frame, burned ? 0x978377 : tint);
       }
       this.endCell(x, z);
       this.joinery.endCell(x, z);

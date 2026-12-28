@@ -203,7 +203,66 @@ export function oakFurniture(kind: string) {
       position: [x + 0.057, h - 0.001, z + 0.09],
     });
   }
+  function volume(x: number, y: number, z: number, k: number) {
+    const start = parts.length;
+    const leaves = bevelBoxGeometry([0.32, 0.078, 0.215], 0.007);
+    const uv = leaves.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++)
+      uv.setXY(i, 0.11 + 0.27 * uv.getX(i), 0.18 + 0.125 * uv.getY(i));
+    parts.push({ geometry: swatch(leaves, 2), position: [x, y, z] });
+    for (const side of sides) {
+      const cover = bevelBoxGeometry([0.346, 0.017, 0.232], 0.006);
+      const pos = cover.getAttribute("position"),
+        coords = cover.getAttribute("uv");
+      for (let i = 0; i < pos.count; i++)
+        coords.setXY(i, 0.5 + pos.getX(i) * 2.64, 0.5 - pos.getZ(i) * 3.85);
+      parts.push({ geometry: swatch(cover, k), position: [x, y + side * 0.039, z] });
+    }
+    plank(x, y, z + 0.106, 0.336, 0.089, 0.019, true);
+    for (const u of [-0.113, 0.113]) plank(x + u, y, z + 0.112, 0.026, 0.091, 0.016, true);
+    // Keep each clasp and cover with its own book as the pile shifts.
+    if (kind !== "fallen-archive") return;
+    const yaw = 0.164 * Math.sin(x * 17 + y * 35 + z * 7);
+    const c = Math.cos(yaw),
+      s = Math.sin(yaw);
+    for (let i = start; i < parts.length; i++) {
+      const part = parts[i]!;
+      const [px, py, pz] = part.position!;
+      part.position = [x + (px - x) * c + (pz - z) * s, py, z + (pz - z) * c - (px - x) * s];
+      part.rotation = [0, yaw, 0];
+    }
+  }
   switch (kind) {
+    case "fallen-archive": {
+      // Same bounds as the overturned ossuary. The bindings and
+      // loose books sit inside the carcass, below the damaged front rail.
+      for (const s of sides) {
+        plank(0.495 * s, 0.365, 0, 0.08, 0.73, 1.78);
+        plank(0.495 * s, 0.67, 0, 0.08, 0.082, 1.78, true);
+        plank(0, 0.365, s * 0.849, 0.91, 0.73, 0.082);
+        for (const end of sides) {
+          plank(end * 0.364, 0.36, s * 0.879, 0.066, 0.71, 0.022, true);
+          for (const y of [0.095, 0.615]) pin(end * 0.364, y, s * 0.87);
+        }
+      }
+      for (let i = -1; i <= 1; i++) {
+        const z = 0.54 * i;
+        plank(0, 0.48, z, 0.91, 0.066, 0.536);
+        if (i) plank(0, 0.582, z * 0.5, 0.91, 0.251, 0.048);
+        for (const side of sides) {
+          const x = side * 0.22;
+          const count = 1 + Number(i === side);
+          for (let j = 0; j < count; j++)
+            volume(
+              x + 0.014 * j,
+              0.561 + 0.095 * j,
+              z + side * 0.033,
+              (i + j + (side > 0 ? 1 : 0) + 2) % 2,
+            );
+        }
+      }
+      break;
+    }
     case "crates":
       crate(-0.315, 0, 0.803);
       crate(0.452, 0.186, 0.56);
@@ -301,21 +360,7 @@ export function oakFurniture(kind: string) {
           const x = -0.35 + k * 0.095,
             z = 0.043 - k * 0.134,
             y = h + 0.056 + k * 0.092;
-          const leaves = bevelBoxGeometry([0.32, 0.078, 0.215], 0.007);
-          const uv = leaves.getAttribute("uv");
-          for (let i = 0; i < uv.count; i++)
-            uv.setXY(i, 0.11 + 0.27 * uv.getX(i), 0.18 + 0.125 * uv.getY(i));
-          parts.push({ geometry: swatch(leaves, 2), position: [x, y, z] });
-          for (const side of sides) {
-            const cover = bevelBoxGeometry([0.346, 0.017, 0.232], 0.006);
-            const pos = cover.getAttribute("position"),
-              coords = cover.getAttribute("uv");
-            for (let i = 0; i < pos.count; i++)
-              coords.setXY(i, 0.5 + pos.getX(i) * 2.64, 0.5 - pos.getZ(i) * 3.85);
-            parts.push({ geometry: swatch(cover, k), position: [x, y + side * 0.039, z] });
-          }
-          plank(x, y, z + 0.106, 0.336, 0.089, 0.019, true);
-          for (const u of [-0.113, 0.113]) plank(x + u, y, z + 0.112, 0.026, 0.091, 0.016, true);
+          volume(x, y, z, k);
         }
       }
       for (let i = -1; i <= 1; i++)
