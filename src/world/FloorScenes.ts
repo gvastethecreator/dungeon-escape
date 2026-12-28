@@ -21,6 +21,7 @@ import { grimVigils } from "./GrimVigils";
 import { ancientHall, campWall } from "./AncientHall";
 import { burialShelf, grimChapel, ossuary } from "./GrimChapel";
 import { HallBay } from "./HallBay";
+import { BlindLight } from "./OfficeLight";
 import { officeWall, officeWindows } from "./OfficeInterior";
 import { carpetWear, dampSkirting, looseForms } from "./OfficeWear";
 import { dressBays } from "./WallBays";
@@ -179,6 +180,7 @@ export function* dressFloor(floor: Floor) {
   const staged = dungeon.options.circuit === "campaign";
   const halls = floor.joinery ? new BurntHalls(props, floor.height) : undefined;
   const glass = staged && mood === "backrooms" ? new SceneGeometry() : undefined;
+  const spill = glass ? new BlindLight() : undefined;
   const cloth = staged && floor.cloth ? new SceneGeometry() : undefined;
   const marks = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(),
@@ -426,7 +428,8 @@ export function* dressFloor(floor: Floor) {
         room.id,
       );
     }
-    if (glass && againstWall) officeWall(floor, groups, props, glass, place, room.id);
+    if (glass && spill && againstWall)
+      officeWall(floor, groups, props, glass, spill, place, room.id);
     if (staged && mood === "grim" && entry && againstWall)
       ossuary(
         new HallBay(groups, props, x - 1.12 * Math.sin(yaw), z - 1.12 * Math.cos(yaw), yaw),
@@ -636,13 +639,27 @@ export function* dressFloor(floor: Floor) {
   if (mood === "grim" && staged) grimChapel(floor, groups, props);
   if (cloth) ancientHall(floor, groups, props, cloth);
   if (cloth && floor.cloth) effects.batch(cloth, floor.cloth, "Ancient hangings", floor);
-  if (glass)
+  if (glass && spill) {
     effects.batch(
-      officeWindows(floor, groups, props, glass),
+      officeWindows(floor, groups, props, glass, spill),
       new THREE.MeshBasicMaterial({ vertexColors: true }),
       "Office glazing",
       floor,
     );
+    effects.batch(
+      spill,
+      new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        opacity: 0.145,
+        fog: false,
+      }),
+      "Light through office blinds",
+      floor,
+    );
+  }
   if (floor.bays) dressBays(floor, effects, floor.bays);
   if (mood === "obsidian") chippedFeet(props, dungeon, tile);
   if (effects.growth) {

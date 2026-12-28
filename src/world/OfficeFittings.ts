@@ -31,6 +31,14 @@ export function slippedLight(root: THREE.Group, frame: THREE.Mesh, dx: number, d
   frame.rotation.z = tilt;
   for (const lamp of root.children) {
     if (lamp === frame) continue;
+    if (
+      lamp instanceof THREE.Mesh &&
+      lamp.material instanceof THREE.MeshStandardMaterial &&
+      lamp.material.emissiveIntensity > 1
+    ) {
+      lamp.material.emissive.setHex(0xffb945);
+      lamp.material.color.setHex(0xffd688);
+    }
     lamp.rotation.z = tilt;
     lamp.position.applyAxisAngle(new THREE.Vector3(0, 0, 1), tilt);
   }

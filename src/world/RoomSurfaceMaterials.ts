@@ -17,7 +17,7 @@ const NORMAL_SCALE = new THREE.Vector2(0.45, 0.45);
 const FLOOR_NORMAL_SCALE: Record<DungeonMoodId, number> = {
   ancient: 1.16,
   ash: 0.93,
-  backrooms: 0.46,
+  backrooms: 0.87,
   frost: 0.68,
   fungal: 0.95,
   grim: 0.91,
@@ -94,7 +94,7 @@ const BIOME_SURFACE_FINISH: Record<
     ceiling: { roughness: 0.99, envMapIntensity: 0.1 },
   },
   backrooms: {
-    floor: { roughness: 0.99, envMapIntensity: 0.1 },
+    floor: { roughness: 0.89, envMapIntensity: 0.1 },
     wall: { roughness: 1, envMapIntensity: 0.08 },
     ceiling: { roughness: 1, envMapIntensity: 0.06 },
   },
@@ -237,7 +237,7 @@ export function assignLayerMaps(
     else
       material.normalScale.multiplyScalar(
         moodId === "backrooms"
-          ? 0.78
+          ? 1.28
           : surface === "wall"
             ? 2.45
             : moodId === "frost"
