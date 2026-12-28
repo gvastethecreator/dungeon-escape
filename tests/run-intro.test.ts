@@ -1,6 +1,32 @@
 import { describe, expect, test } from "bun:test";
+import { generateDungeonBuild } from "../src/dungeon/DungeonGenerationEngine";
+import { isFloorCell } from "../src/dungeon/generateDungeon";
+import { gridToWorld } from "../src/dungeon/gridCollision";
+import { biomeCampaignFloorCount, biomeCampaignParams } from "../src/systems/BiomeCampaign";
+import { findRoomEntrance } from "../src/world/RoomEntrance";
+import { WORLD_TILE_SIZE } from "../src/world/WorldMetrics";
 
 describe("new-game corridor", () => {
+  test("Backrooms crossroads leave a real corner behind, even with the first approach occupied", () => {
+    const { dungeon } = generateDungeonBuild({
+      seed: "ASH-M9",
+      params: biomeCampaignParams("backrooms"),
+      floorCount: biomeCampaignFloorCount("backrooms"),
+    });
+    const spawn = gridToWorld(dungeon, dungeon.spawn, WORLD_TILE_SIZE);
+    const first = findRoomEntrance(dungeon, [], []);
+    const position = {
+      x: spawn.x + Math.sin(first.yaw) * 2,
+      z: spawn.z + Math.cos(first.yaw) * 2,
+    };
+    const next = findRoomEntrance(dungeon, [], [{ position }]);
+    expect(next.yaw).not.toBe(first.yaw);
+    expect(next.depth).toBeGreaterThan(0);
+    const x = Math.round(Math.sin(next.yaw));
+    const z = Math.round(Math.cos(next.yaw));
+    expect(isFloorCell(dungeon, dungeon.spawn.x + 2 * x, dungeon.spawn.y + 2 * z)).toBe(false);
+  });
+
   test("host markup includes fade and intro status surfaces", async () => {
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
     expect(host).toContain('id="scene-fade"');

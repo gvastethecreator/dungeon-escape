@@ -79,7 +79,9 @@ describe("welcome and map flow", () => {
       "setWelcomeTransitionBusy(true, COPY.status.restoringDungeon)",
     );
     expect(css).toContain(".welcome-card .welcome-status:empty");
-    expect(continueHandler).toContain("await startPlayWithSeed(restore.generation.seed, { restore })");
+    expect(continueHandler).toContain(
+      "await startPlayWithSeed(restore.generation.seed, { restore })",
+    );
     expect(continueHandler).not.toContain("setSceneFadeOpaque(");
     expect(main).toContain("await waitForRendererWarmup(timeoutMs, signal)");
     expect(main).toContain("arrival.begin(mood, !!restore)");

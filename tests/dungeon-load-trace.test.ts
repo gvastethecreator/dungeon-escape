@@ -298,9 +298,6 @@ describe("DungeonLoadTrace", () => {
           signal.addEventListener("abort", () => resolve(), { once: true });
         });
       },
-      waitDelay() {
-        return Promise.resolve();
-      },
       buildWorld() {
         return Promise.resolve({ ok: false, message: "cancelled" });
       },

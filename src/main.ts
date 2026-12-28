@@ -3416,7 +3416,9 @@ const playInput = bindPlayInput({
       return engineMode;
     },
     get rebuilding() {
-      return (mapRebuildPending && !walk.active) || elements.shell.dataset.runIntroInputGate === "true";
+      return (
+        (mapRebuildPending && !walk.active) || elements.shell.dataset.runIntroInputGate === "true"
+      );
     },
     get playable() {
       return walk.active ? !pause.open : canEnablePlayController();
