@@ -12,7 +12,7 @@
     radial-gradient(ellipse at center, #080808de 8%, #080808bf 42%, #07070754 78%, #050505d9),
     var(--art) center / cover,
     #080706;
-  font: max(var(--type-step), round(clamp(17px, 2.5vh, 29px), var(--type-step))) / 1.2
+  font: max(var(--type-step), round(clamp(var(--caption), 2.4vh, 28px), var(--type-step))) / 1.2
     var(--font-pixel);
   text-shadow: 0 3px 5px #000;
 }
@@ -37,7 +37,7 @@
 
 .map-results h1 {
   margin: 0.08em 0 0;
-  font: max(var(--display-step), round(down, min(4em, 11vw), var(--display-step))) / 1.18
+  font: max(var(--display-step), round(down, min(3em, 11vw), var(--display-step))) / 1.2
     var(--font-gothic);
 }
 
@@ -73,14 +73,27 @@
 
 .map-results dd {
   margin: 0.16em 0 0;
-  font-size: round(1.65em, var(--type-step));
+  font-size: round(1.4em, var(--type-step));
+}
+
+dialog.map-results:has(.name-pad) {
+  font-size: max(var(--type-step), round(clamp(15px, 2.3vh, 27px), var(--type-step)));
+}
+
+dialog.map-results .end-leaderboard-form label {
+  font-size: inherit;
 }
 
 .map-results > div > button {
   font: inherit;
+  font-size: var(--type-action);
   min-width: 10em;
   min-height: 2.5em;
   margin-top: 0.55em;
+  &:enabled {
+    --ink: var(--accent);
+    --old-metal: var(--gilding);
+  }
 }
 
 @media (max-width: 640px) {
