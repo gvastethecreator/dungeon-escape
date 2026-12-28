@@ -6,6 +6,8 @@ import type { BiomeId } from "../systems/BiomeIdentity";
 import { biomeScreenArtSrc } from "../systems/BiomeScreenArt";
 import { getDungeonMood } from "../systems/DungeonMood";
 import { elements } from "./AppElements";
+import { input } from "./Controls";
+import { openNamePad } from "./NamePad";
 import "../styles/map-results.css";
 
 interface MapResult {
@@ -71,4 +73,7 @@ export function showMapResults(
     next();
   };
   mapResults.showModal();
+  if (input.usingPad && document.activeElement instanceof HTMLInputElement) {
+    openNamePad(document.activeElement);
+  }
 }

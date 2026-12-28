@@ -8,28 +8,17 @@
 - Score version: `1`. Server code validates the run and calculates the score. `runId` prevents duplicate submissions.
 - Only completed four-key **campaign** escapes enter the ranking (New Game biome runs and Hall seed replays).
 - The API sends the collected key count as `stonesFound`. SQLite and D1 keep the existing `stones_found` column.
-- Map size must be 8–80 rooms (Ancient campaign builds 10 rooms; the previous 12-room floor rejected those wins).
+- Map size must be 8–80 rooms. Ancient targets eight.
 - **Custom runs** (Custom Run, Undercroft maps, Map Tools) stay playable and still show a local score on victory, but never open the Hall submit form. The API rejects `runSource: "custom"`.
 - Biome stars: each saved escape awards one star for that biome under the player name. `GET /api/leaderboard` returns `playerBiomeStars` aggregated from all rows (not only the ranked page).
-- First-run welcome does not request or show the Hall. After the player's first finished game, the browser profile reveals it on the centered main menu. Profile editing and level selection keep it out of the active decision surface.
 
-## Hall faces (portraits)
+## Names and score recovery
 
-- A fresh New Game profile starts with a random portrait. The saved avatar remains stable until the player changes it.
-- Legacy rows without a saved portrait still hash the player name to one of **72** grotesque pixel portraits (`src/leaderboard/portraits.ts`).
-- Seed prefix: `portrait-v4:` + lowercased trimmed name, FNV-1a via `hashSeed`, then modulo roster size.
-- Art pack: intentionally crude / acid-humor busts (local sources under `assets-source/imagegen/portraits-v2-grotesque/`).
-- Saved profiles keep the same face across reloads. Runtime assets live under `public/assets/ui/portraits/`.
-- Frame overlays:
-  - rank **1** gold
-  - rank **2** silver
-  - rank **3** bronze
-  - rank **4+** wood
-- Frames: `public/assets/ui/portraits/frames/frame-{wood,gold,silver,bronze}.webp` (transparent center).
-- Rebuild processed assets: `python scripts/process-leaderboard-portraits.py` after adding sources under `assets-source/imagegen/portraits-v1/` and `portrait-frames-v1/`.
-- Roster order is a public contract: append only, never reorder existing slugs.
-
-Campaign victories submit with the saved profile identity automatically. The existing `runId` is reused when a failed submission is retried, so a retry cannot create a second score.
+- New players can start without a profile step. The first campaign gate they cross alive opens a focused name field in the results. Each intermediate map ranks its own time and distance. The final gate keeps the campaign totals.
+- Enter a name of up to 20 characters or leave the field blank for the displayed guest name. Save or choose **Next map** to record it. With a gamepad, use the directional pad to choose letters, A to select, and OK to save. B closes the keyboard.
+- The menu lets players change the name used for future escapes. Unlocks stay with the browser profile. Older profile names and Hall entries still work. Portrait art remains in the asset pack.
+- A saved name signs subsequent escapes automatically. Results show the server rank, including positions beyond the main menu’s top eight.
+- A failed score can be retried in results or from the main menu. The browser keeps pending scores when local storage is available. The checkpoint and retries share the same run ID, so crossing the same gate after a reload cannot duplicate its score.
 
 ## Local use
 

@@ -1,0 +1,36 @@
+.name-pad {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 3px;
+  grid-column: 1 / -1;
+  width: min(100%, 24em);
+  margin: 0 auto;
+  text-align: center;
+  font: 1em / 1.55 var(--font-pixel);
+}
+
+.name-pad span {
+  color: var(--ink);
+  background: #171310;
+  border: 1px solid var(--metal-mid);
+}
+
+.name-pad .chosen {
+  background: var(--gold);
+  color: #110d09;
+  text-shadow: none;
+}
+
+.name-pad small {
+  grid-column: 1 / -1;
+  color: var(--quiet);
+  white-space: pre;
+}
+
+.map-results:has(.name-pad) {
+  font-size: clamp(15px, 2.05vh, 24px);
+}
+
+.end-card:has(.name-pad) {
+  zoom: calc(var(--relic-scale) * 0.8);
+}

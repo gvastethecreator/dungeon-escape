@@ -1,6 +1,7 @@
 import { actionNames } from "../input/actionNames";
 import { bindDomInput, type InputFrame, type Shortcut, type TouchAction } from "../input";
 import { controls, input } from "./Controls";
+import { closeNamePad } from "./NamePad";
 import { mapResults } from "./MapResults";
 import { navigateMenu, wrapMenuTab } from "./MenuInput";
 import type { GameAudio } from "../audio/GameAudio";
@@ -54,6 +55,7 @@ export function bindPlayInput(ports: PlayInputPorts) {
   }
 
   function back(): void {
+    if (closeNamePad() || mapResults.open) return;
     if (elements.displayPostFxLab.open) {
       pause.setDisplayLabOpen(false);
     } else if (!elements.endOverlay.hidden) {
