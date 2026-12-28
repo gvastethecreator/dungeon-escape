@@ -24,7 +24,7 @@ describe("biome identity", () => {
       const initials = new Set<string>();
       for (const id of ALL_BIOMES) {
         const map = getBiomeIdentity(id);
-        expect(map.scoreKey).toBe(id[0].toUpperCase() + id.slice(1));
+        expect(id[0].toUpperCase() + id.slice(1)).toBe(map.scoreKey);
         const words = map[language].split(" ");
         expect(words.length).toBeGreaterThanOrEqual(2);
         expect(words.length).toBeLessThanOrEqual(4);

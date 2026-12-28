@@ -1,8 +1,8 @@
-import { recordMapBest } from "../game/MapBest";
 /**
  * The end of a run: the result screen, the score for the Hall and the next biome. The
  * page owns the run; this module reads it through `run` and writes only the profile.
  */
+import { recordMapBest } from "../game/MapBest";
 import type { GameAudio, MusicTrack } from "../audio/GameAudio";
 import type { DungeonData } from "../dungeon/types";
 import {

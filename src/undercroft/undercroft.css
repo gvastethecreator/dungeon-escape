@@ -299,13 +299,18 @@
 .uc-wells {
   flex-wrap: nowrap;
 }
-.uc-wells button {
+.uc .uc-wells button {
+  font-size: clamp(15px, 1.1vw, 21px);
+  line-height: 1;
+  white-space: normal;
+  text-wrap: balance;
   flex: 1;
   padding: 0 7px 2px;
   height: 55px;
   font-size: var(--type-small);
 }
 .uc-wells i {
+  flex: none;
   width: 30px;
   height: 32px;
   background: var(--vista) var(--vista-focus)/cover;

@@ -8,7 +8,7 @@ import { canContinueLocalRun, readLocalRunSave } from "./game/LocalRunSave";
 import { readMusicMuted, writeMusicMuted } from "./game/MusicMutePreference";
 import { loadCampaignPlayer, savePlayerIdentity } from "./game/PlayerProfile";
 import { normalizePlayerName } from "./leaderboard/contract";
-import { bindMenuLanguage } from "./ui/MenuLanguage";
+import { bindMenuLanguage, showSaveDetails } from "./ui/MenuLanguage";
 import { applyWelcomeMusicToggle } from "./ui/WelcomeMusicToggle";
 import { shouldLoadDungeonRuntime, shellDescent } from "./shellRoute";
 import { getBiomeIdentity, isBiomeId } from "./systems/BiomeIdentity";
@@ -177,11 +177,15 @@ function hydrateWelcome(): void {
     const biomeLabel = getBiomeIdentity(id).label;
     element("welcome-save-title").dataset.biomeId = id;
     element<HTMLElement>("welcome-save-title").textContent = biomeLabel;
-    element<HTMLElement>("welcome-save-details").textContent =
-      `Floor ${save.state.floor} · ${save.state.foundKeyIds.length}/4 keys`;
+    showSaveDetails(
+      element("welcome-save-details"),
+      save.state.floor,
+      save.state.foundKeyIds.length,
+    );
     element<HTMLElement>("welcome-save-meta").textContent = "";
     status.textContent = "";
   } else {
+    delete element("welcome-save-title").dataset.biomeId;
     element<HTMLElement>("welcome-save-title").textContent = "";
     element<HTMLElement>("welcome-save-details").textContent = "";
     element<HTMLElement>("welcome-save-meta").textContent = "";

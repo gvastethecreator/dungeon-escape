@@ -9,7 +9,10 @@
   font: var(--type-body)/1.2 var(--font-pixel);
   text-align: center;
   text-shadow: var(--shadow);
-  background: none;
+  background: radial-gradient(ellipse at center, #0805055c, #08050519 59%, #05040459);
+}
+#welcome-screen:has(.welcome-leaderboard.is-expanded) {
+  background: radial-gradient(ellipse at center, #070506ad 10%, #07050670 57%, #07050625);
 }
 #welcome-screen:after {
   content: none;
@@ -17,10 +20,11 @@
 .corridor-menu {
   position: absolute;
   inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
+  display: grid;
+  place-items: center;
+  & :is(#welcome-home, #welcome-profile, #welcome-leaderboard) {
+    grid-area: 1/1;
+  }
 }
 :is(#welcome-screen, .threshold) button {
   position: relative;
@@ -33,6 +37,7 @@
   height: auto;
   padding: 0.18em 0.9em;
   font: var(--action)/1.25 var(--font-pixel);
+  letter-spacing: normal;
   color: var(--ink);
   background: none;
   border: 0;
@@ -48,15 +53,19 @@
   &:after {
     content: none;
   }
-  &:enabled:is(:hover, :focus-visible, :focus) {
-    color: var(--accent);
-  }
+
   &:enabled:active {
     scale: 0.97;
   }
 }
-#welcome-screen
-  button:not(.map-arrow, .biome-picker-option, .leaderboard-seed):is(:focus-visible, :hover) {
+#welcome-screen:is([data-navigating], :not(:has(button:hover))) button:focus,
+#welcome-screen:not([data-navigating]) button:enabled:hover {
+  color: var(--accent);
+}
+#welcome-screen:is([data-navigating], :not(:has(button:hover)))
+  button:not(.map-arrow, .biome-picker-option, .leaderboard-seed):focus,
+#welcome-screen:not([data-navigating])
+  button:not(.map-arrow, .biome-picker-option, .leaderboard-seed):enabled:hover {
   &:before,
   &:after {
     content: "";
@@ -70,6 +79,7 @@
     translate: 0 -50%;
     rotate: 45deg;
     filter: drop-shadow(1px 1px #000);
+    z-index: 0;
     border: none;
     clip-path: none;
   }
@@ -105,10 +115,7 @@
   }
 }
 #welcome-screen:has(#welcome-save[hidden]) #welcome-continue,
-#welcome-screen:has(#welcome-biome-picker:not([hidden]), #welcome-profile:not([hidden]))
-  .welcome-leaderboard,
-#welcome-screen:has(#welcome-home[hidden], .is-expanded) .welcome-brand,
-#welcome-screen:has(.is-expanded) #welcome-home,
+#welcome-screen #leaderboard-status:has(+ #leaderboard-retry[hidden]),
 #welcome-screen .relic-crest,
 #welcome-screen .welcome-leaderboard:before,
 #welcome-screen .welcome-leaderboard header:before,
@@ -142,6 +149,10 @@
   box-shadow: none;
   border: 0;
   justify-items: center;
+  text-shadow: var(--shadow);
+  &:not(.is-expanded) {
+    display: none;
+  }
   &.is-expanded {
     width: min(88vw, 1120px);
     max-height: 90vh;
@@ -155,9 +166,10 @@
   }
   & :is(.hall-columns, .leaderboard-entry) {
     grid-template-columns: 5% 1fr 1.45fr 0.5fr 0.8fr 0.6fr;
-    gap: 1vw;
+    gap: min(1vw, 18px);
     padding: 4px 8px;
     border-color: #ffffff30;
+    color: var(--ink);
     font-size: clamp(16px, 1.5vw, 24px);
     background: none;
     box-shadow: none;
@@ -174,6 +186,13 @@
     padding: 0;
     font: inherit;
     text-align: inherit;
+    min-height: 0;
+    text-shadow: var(--shadow);
+    color: var(--ink);
+  }
+  & .leaderboard-entry .leaderboard-seed:is(:focus, :hover) {
+    color: var(--accent);
+    text-decoration-thickness: 3px;
   }
   & .leaderboard-biome {
     white-space: normal;
@@ -182,6 +201,9 @@
     text-decoration: underline;
     display: block;
     max-width: 100%;
+  }
+  & .leaderboard-rank {
+    font-size: inherit;
   }
   & .leaderboard-score {
     text-align: right;
@@ -247,14 +269,14 @@
   & #biome-picker-title,
   & h2 {
     position: absolute;
-    inset: 20% 0 auto;
+    inset: 24% 0 auto;
     margin: 0;
     color: var(--quiet);
     font: var(--type-body) var(--font-pixel);
   }
   & .map-rank {
     position: absolute;
-    inset: 28% 0 auto;
+    inset: 30% 0 auto;
     font: var(--type-body) var(--font-pixel);
     color: var(--accent);
   }
@@ -264,8 +286,9 @@
     top: 46%;
     translate: -50% -50%;
     padding: 0;
-    width: min(75vw, 110vh);
+    width: min(72vw, 91vh);
     max-height: none;
+    min-height: 0;
     display: block;
     white-space: normal;
     pointer-events: auto;
@@ -278,12 +301,9 @@
     &[aria-disabled="true"] {
       cursor: default;
     }
-    &:is(:hover, :focus) .map-enter {
-      color: var(--accent);
-    }
   }
   & .map-best,
-  .map-enter {
+  & .map-enter {
     position: absolute;
     top: calc(50% + 9vh);
     left: 0;
@@ -292,6 +312,7 @@
     font-size: var(--type-body);
   }
   & .map-enter {
+    color: inherit;
     top: calc(50% + 18vh);
     font-size: var(--action);
   }
@@ -299,7 +320,7 @@
     position: absolute;
     top: 46%;
     translate: -50% -50%;
-    left: max(9vw, 50% - 60vh);
+    left: max(9vw, 50% - 50vh);
     width: clamp(44px, 7vw, 104px);
     height: clamp(60px, 10vh, 108px);
     padding: 0;
@@ -313,12 +334,12 @@
       border-bottom: 0.12em solid;
       rotate: 45deg;
       translate: 0;
-      filter: drop-shadow(2px 2px 2px #000);
+      filter: drop-shadow(0 0 2px #000) drop-shadow(0 2px 2px #000);
       background: none;
       clip-path: none;
     }
     &[data-step="1"] {
-      left: min(91vw, 50% + 60vh);
+      left: min(91vw, 50% + 50vh);
       rotate: 180deg;
     }
     &:is(:hover, :focus-visible) {
@@ -328,7 +349,7 @@
   }
   & .welcome-biome-picker__back {
     position: absolute;
-    top: 77%;
+    top: 74%;
     left: 50%;
     translate: -50% 0;
     font-size: var(--type-body);
@@ -339,6 +360,7 @@
   display: block;
   font: var(--map-size)/1.16 var(--font-gothic);
   color: #fff7e6;
+  letter-spacing: normal;
   font-feature-settings: "ss01";
   text-wrap: balance;
 }
@@ -347,17 +369,40 @@
   left: 50%;
   top: 46%;
   translate: -50% -50%;
-  width: min(75vw, 110vh);
+  width: min(72vw, 91vh);
 }
 @media (prefers-reduced-motion: no-preference) {
+  .map-name.is-changing {
+    transition: color 200ms;
+    &.is-crossing {
+      color: #f1cc93;
+    }
+    & > span {
+      display: block;
+      animation: map-arrive 780ms ease-in-out;
+    }
+    &:before {
+      content: attr(data-previous) / "";
+      position: absolute;
+      inset: 0;
+      animation: map-depart 200ms ease-in both;
+    }
+  }
+  @keyframes map-arrive {
+    0%,
+    24% {
+      opacity: 0;
+      translate: var(--shift) 0;
+    }
+  }
+  @keyframes map-depart {
+    to {
+      opacity: 0;
+      translate: calc(-1 * var(--shift)) 0;
+    }
+  }
   #welcome-screen
-    :is(
-      .welcome-brand,
-      #welcome-home,
-      #welcome-biome-picker,
-      #welcome-profile,
-      .welcome-leaderboard
-    ) {
+    :is(#welcome-home, #welcome-biome-picker, #welcome-profile, #welcome-leaderboard) {
     transition:
       opacity 220ms,
       translate 260ms var(--settle),
@@ -366,11 +411,40 @@
       opacity: 0;
       translate: 0 9px;
     }
-    &[hidden] {
+    &[hidden],
+    &#welcome-leaderboard:not(.is-expanded) {
       opacity: 0;
       translate: 0 -8px;
       pointer-events: none;
       transition-duration: 120ms;
     }
+  }
+}
+
+@media (max-height: 540px) {
+  #welcome-screen .welcome-brand {
+    margin-bottom: 3vh;
+  }
+  #welcome-screen .welcome-menu {
+    gap: 0;
+  }
+  #welcome-screen button {
+    min-height: 34px;
+  }
+  #welcome-screen .menu-settings {
+    gap: 0;
+  }
+  #welcome-screen .menu-settings form {
+    margin: 1vh 0;
+  }
+}
+@media (max-width: 800px) {
+  #welcome-screen .welcome-leaderboard :is(.hall-columns, .leaderboard-entry) {
+    grid-template-columns: 1fr 1.2fr 0.65fr 0.8fr;
+    gap: 6px;
+  }
+  .leaderboard-entry :is(.leaderboard-rank, .leaderboard-time),
+  .hall-columns span:is(:first-child, :nth-child(4)) {
+    display: none;
   }
 }

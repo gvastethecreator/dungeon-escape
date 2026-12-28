@@ -3,6 +3,7 @@ import { hashSeed } from "../core/random";
 import type { DungeonDomainState } from "../domain/bridge";
 import { getBiomeIdentity, isBiomeId } from "../systems/BiomeIdentity";
 import { resolveDungeonMood } from "../systems/DungeonMood";
+import { showSaveDetails } from "./MenuLanguage";
 import { elements } from "./AppElements";
 
 export type ContinuePresentation = {
@@ -12,7 +13,7 @@ export type ContinuePresentation = {
 };
 
 /** Prefer resume biome; otherwise resolve the same seed/profile look as generation. */
-function continueBiomeLabel(
+function continueDungeonLabel(
   state: DungeonDomainState,
   presentation: ContinuePresentation = {},
 ): string {
@@ -23,14 +24,6 @@ function continueBiomeLabel(
       : resolveDungeonMood({ seedHash: hashSeed(state.seed) }, state.profile).id;
   elements.welcomeSaveTitle.dataset.biomeId = id;
   return getBiomeIdentity(id).label;
-}
-
-function continueDurationLabel(seconds: number): string {
-  const minutes = Math.max(0, Math.floor(seconds / 60));
-  if (minutes < 60) return `${minutes} min played`;
-  const hours = Math.floor(minutes / 60);
-  const remaining = minutes % 60;
-  return `${hours}h ${String(remaining).padStart(2, "0")}m played`;
 }
 
 function saveAgeLabel(savedAt: number): string {
@@ -47,18 +40,20 @@ export function syncWelcomeSaveSummary(
 ): void {
   elements.welcomeSave.hidden = state === null;
   if (!state) {
+    delete elements.welcomeSaveTitle.dataset.biomeId;
     elements.welcomeSaveTitle.textContent = "";
     elements.welcomeSaveDetails.textContent = "";
     elements.welcomeSaveMeta.textContent = "";
     return;
   }
-  elements.welcomeSaveTitle.textContent = continueBiomeLabel(state, presentation);
+  elements.welcomeSaveTitle.textContent = continueDungeonLabel(state, presentation);
   const progress = `${state.foundKeyIds.length} / 4 keys`;
-  elements.welcomeSaveDetails.textContent = `Floor ${Math.max(1, state.floor)} · ${
-    presentation.runSeconds === undefined
-      ? progress
-      : continueDurationLabel(presentation.runSeconds)
-  }`;
+  showSaveDetails(
+    elements.welcomeSaveDetails,
+    state.floor,
+    state.foundKeyIds.length,
+    presentation.runSeconds,
+  );
   elements.welcomeSaveMeta.textContent = presentation.savedAt
     ? saveAgeLabel(presentation.savedAt)
     : `Campaign descent · ${progress}`;

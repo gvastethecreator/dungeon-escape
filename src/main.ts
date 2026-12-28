@@ -1349,12 +1349,7 @@ async function refreshLeaderboard(): Promise<void> {
   elements.welcomeLeaderboard.classList.remove("is-expanded");
   elements.welcomeHallToggle.hidden = true;
   elements.welcomeHallToggle.setAttribute("aria-expanded", "false");
-  const hallToggleLabel = elements.welcomeHallToggle.firstElementChild;
-  const hallToggleArrow = elements.welcomeHallToggle.lastElementChild;
-  if (hallToggleLabel)
-    hallToggleLabel.textContent =
-      elements.welcomeScreen.lang === "es" ? "Salón de fugas" : "Hall of Escapes";
-  if (hallToggleArrow) hallToggleArrow.textContent = "→";
+  elements.welcomeLeaderboard.inert = true;
   try {
     const response = await loadLeaderboard();
     if (sequence !== leaderboardLoadSequence) return;

@@ -1,6 +1,6 @@
 import "../styles/hall.css";
 import { formatTime } from "../ui/copy";
-import { getBiomeIdentity, mapLanguage, parseBiomeId } from "../systems/BiomeIdentity";
+import { getBiomeIdentity, parseBiomeId } from "../systems/BiomeIdentity";
 import { expandBiomeStars } from "../systems/BiomeUi";
 import type { LeaderboardEntry, PlayerBiomeStars } from "./contract";
 
@@ -105,33 +105,13 @@ export function renderWelcomeLeaderboard(options: WelcomeLeaderboardRenderOption
   list.replaceChildren(fragment);
 }
 
-/** The shared threshold handles entry. Keep the Hall in place until its exit has finished. */
 export function toggleHall(hall: HTMLElement, button: HTMLButtonElement) {
-  const expanded = button.getAttribute("aria-expanded") !== "true";
+  const expanded = hall.classList.toggle("is-expanded");
   button.setAttribute("aria-expanded", String(expanded));
-  const label = button.firstElementChild;
-  const arrow = button.lastElementChild;
-  if (label)
-    label.textContent =
-      mapLanguage === "es"
-        ? expanded
-          ? "Volver"
-          : "Salón de fugas"
-        : expanded
-          ? "Back"
-          : "Hall of Escapes";
-  if (arrow) arrow.textContent = expanded ? "↑" : "→";
-  if (expanded) {
-    hall.classList.add("is-expanded");
-  } else {
-    const close = () => {
-      if (button.getAttribute("aria-expanded") === "false") hall.classList.remove("is-expanded");
-    };
-    const exit = hall
-      .getAnimations()
-      .find((a) => a instanceof CSSAnimation && a.animationName === "fracture");
-    if (exit) void exit.finished.then(close, close);
-    else close();
-  }
+  hall.inert = !expanded;
+  const home = hall.ownerDocument.getElementById("welcome-home")!;
+  home.hidden = expanded;
+  if (expanded) hall.querySelector<HTMLButtonElement>(".leaderboard-seed, #hall-back")?.focus();
+  else button.focus();
   return expanded;
 }

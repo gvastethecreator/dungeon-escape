@@ -98,8 +98,11 @@ describe("persistent leaderboard UI", () => {
   test("saved-game title uses only the biome in shell and runtime", async () => {
     const source = await Bun.file(new URL("../src/ui/WelcomeSave.ts", import.meta.url)).text();
     const shell = await Bun.file(new URL("../src/shell.ts", import.meta.url)).text();
-    expect(source).toContain("return continueBiomeLabel(state, presentation)");
-    expect(source).not.toContain("return `${seed} · ${continueBiomeLabel");
+    expect(source).toContain(
+      "elements.welcomeSaveTitle.textContent = continueDungeonLabel(state, presentation);",
+    );
+    expect(source).toContain("return getBiomeIdentity(id).label;");
+    expect(source).not.toContain("return `${seed} · ${continueDungeonLabel");
     expect(shell).toContain('element<HTMLElement>("welcome-save-title").textContent = biomeLabel');
     expect(shell).not.toContain("`${save.state.seed} · ${biomeLabel}`");
   });

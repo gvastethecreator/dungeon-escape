@@ -14,6 +14,7 @@ export function navigateMenu(root: HTMLElement, menu: InputFrame["menu"]): void 
     navigateNamePad(active, menu)
   )
     return;
+  if (root.id === "welcome-screen") root.toggleAttribute("data-navigating", true);
   const picker = root.querySelector<HTMLElement>("#welcome-biome-picker:not([hidden])");
   if (picker && horizontal) {
     picker.querySelector<HTMLButtonElement>(`[data-step="${horizontal}"]`)?.click();
@@ -112,11 +113,11 @@ export function startMenuInput(root: HTMLElement, back: () => void): () => void 
 }
 
 export function startWelcomeInput(welcome: HTMLElement): () => void {
+  const hallToggle = welcome.querySelector<HTMLButtonElement>("#welcome-hall-toggle")!;
+  welcome.querySelector<HTMLButtonElement>("#hall-back")!.onclick = () => hallToggle.click();
   return startMenuInput(welcome, () => {
-    const hall = welcome.querySelector<HTMLElement>('#welcome-hall-toggle[aria-expanded="true"]');
-    if (hall) {
-      hall.click();
-      hall.focus();
+    if (hallToggle.getAttribute("aria-expanded") === "true") {
+      hallToggle.click();
       return;
     }
     const back = Array.from(

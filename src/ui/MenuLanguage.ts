@@ -6,6 +6,26 @@ import {
 } from "../systems/BiomeIdentity";
 import { applyWelcomeMusicToggle } from "./WelcomeMusicToggle";
 
+export function showSaveDetails(
+  details: HTMLElement,
+  floor: number,
+  keys: number,
+  seconds?: number,
+) {
+  const es = mapLanguage === "es";
+  const minutes = Math.floor((seconds ?? 0) / 60);
+  const duration =
+    minutes < 60
+      ? `${minutes} min`
+      : `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
+  const progress = seconds === undefined ? `${keys}/4 ${es ? "llaves" : "keys"}` : duration;
+  details.textContent = `${es ? "Piso" : "Floor"} ${Math.max(1, floor)} · ${progress}`;
+  details.dataset.floor = String(floor);
+  details.dataset.keys = String(keys);
+  if (seconds === undefined) delete details.dataset.seconds;
+  else details.dataset.seconds = String(seconds);
+}
+
 export function bindMenuLanguage(welcome: HTMLElement) {
   const language = welcome.querySelector<HTMLButtonElement>("#menu-language")!;
   const music = welcome.querySelector<HTMLButtonElement>("#welcome-music-toggle")!;
@@ -25,6 +45,7 @@ export function bindMenuLanguage(welcome: HTMLElement) {
     label(".welcome-profile__name span", es ? "Nombre" : "Name");
     label("#welcome-profile-submit", es ? "Guardar nombre" : "Save name");
     label("#welcome-profile-back", es ? "Volver" : "Back");
+    label("#hall-back", es ? "Volver" : "Back");
     label("#biome-picker-back", es ? "Volver" : "Back");
     label("#biome-picker-title", es ? "Elegí un mapa" : "Choose a map");
     label("#leaderboard-title", es ? "Salón de fugas" : "Hall of Escapes");
@@ -38,7 +59,17 @@ export function bindMenuLanguage(welcome: HTMLElement) {
       .forEach((el, i) => (el.textContent = columns[i]));
     const title = welcome.querySelector<HTMLElement>("#welcome-save-title")!;
     const id = parseBiomeId(title.dataset.biomeId);
-    if (id) title.textContent = getBiomeIdentity(id).label;
+    if (id) {
+      title.textContent = getBiomeIdentity(id).label;
+      const details = welcome.querySelector<HTMLElement>("#welcome-save-details")!;
+      const { floor, keys, seconds } = details.dataset;
+      showSaveDetails(
+        details,
+        Number(floor),
+        Number(keys),
+        seconds === undefined ? undefined : Number(seconds),
+      );
+    }
   }
   language.addEventListener("click", () => {
     setMapLanguage(mapLanguage === "es" ? "en" : "es");

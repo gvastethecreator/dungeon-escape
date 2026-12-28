@@ -5,6 +5,7 @@ import { menuCorridor } from "../world/MenuCorridor";
 /** The hall lives in the light shell. Keep it mounted through engine handoff. */
 export function lightThreshold(welcome: HTMLElement) {
   restoreMetal();
+  welcome.addEventListener("pointermove", () => welcome.removeAttribute("data-navigating"));
   document.addEventListener("animationstart", (event) => {
     if (
       event.animationName !== "fracture" ||
@@ -103,7 +104,7 @@ export function crossThreshold(from?: HTMLElement, biome = from?.dataset.biomeId
   closeThreshold();
   const surface = document.createElement("div");
   surface.className = "threshold";
-  surface.setAttribute("aria-hidden", "true");
+  surface.setAttribute("role", "status");
   if (biome) surface.dataset.biomeId = biome;
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const events = new AbortController();

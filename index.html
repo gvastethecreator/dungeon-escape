@@ -8,7 +8,10 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23c9c5b8' d='M7 1h2v5h5v2H9v7H7V8H2V6h5z'/%3E%3C/svg%3E"
     />
-    <meta name="description" content="Escape the Vault of Bones and descend through eleven shifting labyrinths." />
+    <meta
+      name="description"
+      content="Escape the Vault of Bones and descend through eleven shifting labyrinths."
+    />
     <title>Dungeon Escape</title>
     <link rel="stylesheet" href="/src/styles.css" />
     <link rel="stylesheet" href="/src/styles/threshold.css" />
@@ -92,12 +95,12 @@
         hidden
       >
         <div id="welcome-content" class="corridor-menu">
-          <header class="welcome-brand">
-            <h1 id="welcome-title" class="welcome-title iron-sign">Dungeon Escape</h1>
-          </header>
           <div class="welcome-layout">
             <div class="welcome-card">
               <div id="welcome-home" class="main-actions">
+                <header class="welcome-brand">
+                  <h1 id="welcome-title" class="welcome-title iron-sign">Dungeon Escape</h1>
+                </header>
                 <section id="welcome-save" class="welcome-save" aria-label="Saved descent" hidden>
                   <div class="welcome-save__heading">
                     <span class="welcome-save__status">LOCAL SAVE</span>
@@ -141,6 +144,28 @@
                   <button id="welcome-profile-edit" type="button" class="welcome-menu__item">
                     Settings
                   </button>
+                  <button
+                    id="welcome-hall-toggle"
+                    type="button"
+                    class="welcome-hall-toggle"
+                    aria-expanded="false"
+                    aria-controls="welcome-leaderboard"
+                    hidden
+                  >
+                    <span>Hall of Escapes</span>
+                  </button>
+                  <p id="leaderboard-status" class="leaderboard-status" role="status" tabindex="-1">
+                    Reading local records…
+                  </p>
+                  <button
+                    id="leaderboard-retry"
+                    class="welcome-hall-toggle"
+                    type="button"
+                    aria-controls="leaderboard-list"
+                    hidden
+                  >
+                    RETRY HALL
+                  </button>
                   <button id="score-retry" type="button" class="welcome-menu__item" hidden></button>
                 </nav>
                 <p id="welcome-status" class="welcome-status" role="status" aria-live="polite">
@@ -165,7 +190,12 @@
                     <h2 id="welcome-profile-title">Settings</h2>
                   </div>
                 </header>
-                <button id="welcome-music-toggle" type="button" class="welcome-music-toggle" aria-pressed="true">
+                <button
+                  id="welcome-music-toggle"
+                  type="button"
+                  class="welcome-music-toggle"
+                  aria-pressed="true"
+                >
                   Music on
                 </button>
                 <button id="menu-language" type="button">Español</button>
@@ -217,6 +247,7 @@
             <section
               id="welcome-leaderboard"
               class="welcome-leaderboard"
+              inert
               aria-labelledby="leaderboard-title"
               hidden
             >
@@ -234,27 +265,7 @@
                 <span>Score</span>
               </div>
               <ol id="leaderboard-list" class="leaderboard-list" aria-live="polite"></ol>
-              <button
-                id="welcome-hall-toggle"
-                type="button"
-                class="welcome-hall-toggle"
-                aria-expanded="false"
-                hidden
-              >
-                <span>Hall of Escapes</span><span aria-hidden="true">→</span>
-              </button>
-              <p id="leaderboard-status" class="leaderboard-status" role="status" tabindex="-1">
-                Reading local records…
-              </p>
-              <button
-                id="leaderboard-retry"
-                class="welcome-hall-toggle"
-                type="button"
-                aria-controls="leaderboard-list"
-                hidden
-              >
-                RETRY HALL
-              </button>
+              <button type="button" id="hall-back">Back</button>
             </section>
           </div>
         </div>

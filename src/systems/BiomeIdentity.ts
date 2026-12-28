@@ -30,10 +30,15 @@ const BIOME_IDENTITY_SOURCE = [
   { id: "verdant", scoreKey: "Verdant", en: "Where Roots Feast", es: "Raíces hambrientas" },
   { id: "ash", scoreKey: "Ash", en: "Last of the Pyres", es: "Última pira" },
   { id: "iron", scoreKey: "Iron", en: "Gaol of Hooks", es: "Prisión de garfios" },
-  { id: "obsidian", scoreKey: "Obsidian", en: "Blackglass Altar", es: "Altar de vidrio negro" },
+  { id: "obsidian", scoreKey: "Obsidian", en: "Altar of Black Glass", es: "Altar de vidrio negro" },
   { id: "sunken", scoreKey: "Sunken", en: "Beneath the Cistern", es: "Bajo la cisterna" },
   { id: "fungal", scoreKey: "Fungal", en: "Choir of Spores", es: "Coro de esporas" },
-  { id: "backrooms", scoreKey: "Backrooms", en: "Halls Without Dawn", es: "Salas sin alba" },
+  {
+    id: "backrooms",
+    scoreKey: "Backrooms",
+    en: "Halls of False Day",
+    es: "Pasillos del falso día",
+  },
 ] as const;
 
 export type BiomeIdentity = (typeof BIOME_IDENTITY_SOURCE)[number] & { readonly label: string };

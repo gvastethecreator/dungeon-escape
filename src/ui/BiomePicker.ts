@@ -18,15 +18,14 @@ export function renderBiomePicker(
   const button = document.createElement("button");
   button.type = "button";
   button.className = "biome-picker-option";
-  const name = document.createElement("span");
-  name.className = "map-name";
-  name.setAttribute("aria-live", "polite");
+  const title = document.createElement("span");
+  title.setAttribute("aria-live", "polite");
   const best = document.createElement("span");
   best.className = "map-best";
   const enter = document.createElement("span");
   enter.className = "map-enter";
   enter.textContent = es ? "Entrar" : "Enter";
-  button.append(name, best, enter);
+  button.append(title, best, enter);
 
   function arrow(step: number, label: string) {
     const control = document.createElement("button");
@@ -48,8 +47,6 @@ export function renderBiomePicker(
   rank.className = "map-rank";
   grid.replaceChildren(button, previous, next, rank);
 
-  let change: Animation | undefined;
-  const motion = matchMedia("(prefers-reduced-motion: reduce)");
   function update(direction: number) {
     const map = maps[index];
     const unlocked = isBiomeUnlocked(playerProfile, map.id);
@@ -57,26 +54,30 @@ export function renderBiomePicker(
     rank.textContent = String(index + 1).padStart(2, "0") + " / " + maps.length;
     button.setAttribute("aria-disabled", String(!unlocked));
     enter.hidden = !unlocked;
-    name.textContent = unlocked ? map.label : es ? "Bloqueado" : "Locked";
+    const name = document.createElement("span");
+    name.className = "map-name";
+    const text = document.createElement("span");
+    text.textContent = unlocked ? map.label : es ? "Bloqueado" : "Locked";
+    name.append(text);
+    if (direction) {
+      name.classList.add("is-changing");
+      name.style.setProperty("--shift", direction * 18 + "px");
+      if (unlocked && button.dataset.biomeId) name.dataset.previous = title.textContent ?? "";
+    }
+    title.replaceChildren(name);
     best.textContent = seconds
       ? (es ? "Récord personal · " : "Personal best · ") + formatTime(seconds)
       : "";
     if (unlocked) {
       button.dataset.biomeId = map.id;
       showMetal(map.id);
-      void menuCorridor.setBiome(map.id);
+      const crossing = menuCorridor.setBiome(map.id);
+      if (direction) {
+        name.classList.add("is-crossing");
+        void crossing.then(() => name.classList.remove("is-crossing"));
+      }
     } else {
       delete button.dataset.biomeId;
-    }
-    change?.cancel();
-    if (direction && !motion.matches) {
-      change = name.animate(
-        [
-          { opacity: 0, translate: direction * 16 + "px 0" },
-          { opacity: 1, translate: "0 0" },
-        ],
-        { duration: 240, easing: "ease-out" },
-      );
     }
   }
 
@@ -84,7 +85,7 @@ export function renderBiomePicker(
     const id = maps[index].id;
     if (!isBiomeUnlocked(playerProfile, id)) return;
     document.body.dataset.biomeId = id;
-    change?.finish();
+    for (const animation of title.getAnimations({ subtree: true })) animation.finish();
     crossThreshold(button);
     select(id);
   };
