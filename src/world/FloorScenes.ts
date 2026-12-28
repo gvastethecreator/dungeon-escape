@@ -13,6 +13,7 @@ import { getReadableRootMaterial } from "./LocalModelMaterials";
 import { SceneGeometry } from "./SceneGeometry";
 import { scenePlaces, type ScenePlace } from "./ScenePlaces";
 import { deposit } from "./SurfaceWear";
+import { ashBank, ashGate } from "./AshBanks";
 import { brokenBeam, gateCollapse, smokeStain } from "./AshDamage";
 
 import type { DungeonMaterials } from "./MaterialLibrary";
@@ -259,6 +260,8 @@ export function* dressFloor(floor: Floor) {
         const u = p.x + dx * edge,
           v = p.z + dz * edge;
         const depth = 0.65 + rng.next() * 0.45;
+        if (mood === "ash" && halls && walls.length && !prop && !(mask & Bit.Objective))
+          ashBank(floor, props, halls, cell, dx, dz, corner);
         if (mood === "sunken" && walls.length) {
           const wash = washedEdge(u, v, a);
           mark(wash.x, wash.z, wash.width, wash.depth, wash.yaw, deposit.sunken);
@@ -293,6 +296,7 @@ export function* dressFloor(floor: Floor) {
   }
   if (mood === "ash" && staged) {
     const fall = gateCollapse(dungeon, tile, props);
+    if (halls) ashGate(floor, halls, fall);
     mark(fall.x, fall.z, 1.91, 2.32, fall.yaw, 0x090706);
   }
   const reserved = new Set<number>();
