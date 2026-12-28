@@ -1,3 +1,4 @@
+import { breachHit } from "../dungeon/Breach";
 import type { ResidentFloorRuntime } from "./ResidentFloorRuntime";
 import type { DungeonData } from "../dungeon/types";
 import { isFloorCell } from "../dungeon/generateDungeon";
@@ -90,6 +91,27 @@ export function shotSurface(
   limit: number,
   n: THREE.Vector3,
 ) {
+  const dist = gridSurface(room, o, d, limit, n);
+  const hole = room.dungeon.hiddenRoom;
+  if (!hole) return dist;
+  return Math.min(
+    dist,
+    breachHit(
+      room.dungeon,
+      hole,
+      room.tile,
+      o.x,
+      o.y - (room.floor ?? 0),
+      o.z,
+      d.x,
+      d.y,
+      d.z,
+      Math.min(limit, dist),
+      n,
+    ),
+  );
+}
+function gridSurface(room: ShotgunRoom, o: Point, d: Point, limit: number, n: THREE.Vector3) {
   const { dungeon: map, tile, height } = room;
   const x = o.x / tile + map.width / 2,
     z = o.z / tile + map.height / 2;

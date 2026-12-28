@@ -1,3 +1,4 @@
+import { wallDepth, wallSide, inBreach, BREACH_DEPTH } from "../dungeon/Breach";
 import { HALF_HEART, HEART } from "../game/Hearts";
 import {
   canOccupy,
@@ -36,7 +37,7 @@ import {
 } from "./Pursuer";
 import { sandalImpulse } from "../game/MobilityBoost";
 import { PACE } from "../game/PaceTuning";
-import { canWalk, walkEnemy } from "./EnemySteering";
+import { canWalk, walkEnemy, followThrough, fitsBreach } from "./EnemySteering";
 import type { EnemyPathField } from "./EnemyPathField";
 import { hasGridLineOfSight } from "./LightOcclusion";
 
@@ -252,6 +253,9 @@ function relocatePhasedEnemy(
   path?: EnemyPathField,
 ): void {
   if (distance <= archetype.attackRange + 0.9) return;
+  // A phased step can skip the entire width of a return.
+  if (dungeon.hiddenRoom && inBreach(dungeon, dungeon.hiddenRoom, enemy.position, tileSize, 2.4))
+    return;
   const towardX = (player.x - enemy.position.x) / Math.max(distance, 1e-4);
   const towardZ = (player.z - enemy.position.z) / Math.max(distance, 1e-4);
   const hash = Math.sin((enemy.phase + 1.7) * 12.9898 + epoch * 78.233);
@@ -888,7 +892,14 @@ export function tickEnemySim(
     const h = (enemy.hunt ??= new Hunt(enemy.position, player));
     h.gather = 0;
     const speed = hunter || (elite && enemy.kind === "spider") ? h.observe(player, delta) : 0;
-    const hears = hunter && speed > 5.6 && perceived < archetype.detectionRange * 1.23;
+    const crossing = !!(
+      dungeon?.hiddenRoom &&
+      inRange &&
+      !repelActive &&
+      followThrough(dungeon, enemy, player, tileSize, destination)
+    );
+    const hears =
+      crossing || (hunter && speed > 5.6 && perceived < archetype.detectionRange * 1.23);
     const charger = enemy.kind === "goblin" || enemy.kind === "zombie-orc";
     const home =
       enemy.kind === "bone-slime" &&
@@ -949,11 +960,13 @@ export function tickEnemySim(
       const pos = enemy.position;
       const radius = enemyFootRadius(enemy.kind);
       const tracking = seen || hears || elite;
-      destination.x = returning ? h.homeX : tracking ? player.x : h.lastX;
-      destination.z = returning ? h.homeZ : tracking ? player.z : h.lastZ;
+      if (!crossing) {
+        destination.x = returning ? h.homeX : tracking ? player.x : h.lastX;
+        destination.z = returning ? h.homeZ : tracking ? player.z : h.lastZ;
+      }
       h.routeIn -= delta;
       h.flank = Math.max(0, h.flank - delta);
-      if (repelActive || locked || !ctx.path) {
+      if (crossing || repelActive || locked || !ctx.path) {
         h.routing = false;
         h.flank = 0;
         h.routeIn = 0;
@@ -979,7 +992,7 @@ export function tickEnemySim(
       }
       const routing = h.routing;
       const lead =
-        (hunter || (elite && enemy.kind === "spider")) && seen && distance > 1.6
+        !crossing && (hunter || (elite && enemy.kind === "spider")) && seen && distance > 1.6
           ? Math.min(elite ? 0.83 : 0.53, distance * 0.11)
           : 0;
       const targetX = routing ? h.waypoint.x : destination.x + h.vx * lead;
@@ -994,7 +1007,8 @@ export function tickEnemySim(
         tempDir.x = Math.cos(enemy.phase);
         tempDir.z = Math.sin(enemy.phase);
       }
-      const direct = repelActive || returning || (!locked && (routing || (!seen && !elite)));
+      const direct =
+        crossing || repelActive || returning || (!locked && (routing || (!seen && !elite)));
       const factor = direct ? 1 : motion.speedMultiplier;
       if (!direct) {
         h.gather = motion.gather ?? 0;
@@ -1137,6 +1151,20 @@ export function tickEnemySim(
       enemy.roll = 0;
     }
 
+    // Small ground creatures clamber over the sill. Keep their feet
+    // on the return, suppressing the pounce under the low stone.
+    if (dungeon?.hiddenRoom && fitsBreach(enemy.kind)) {
+      const hole = dungeon.hiddenRoom;
+      const t = wallDepth(dungeon, hole, enemy.position.x, enemy.position.z, tileSize);
+      const gap = Math.max(-t, t - BREACH_DEPTH, 0);
+      if (
+        gap < 0.77 &&
+        Math.abs(wallSide(dungeon, hole, enemy.position.x, enemy.position.z, tileSize)) < 1.2
+      ) {
+        const lift = Math.min(1, (0.77 - gap) / 0.46);
+        enemy.position.y += lift * (enemy.baseY + hole.sill - enemy.position.y);
+      }
+    }
     distance = Math.hypot(enemy.position.x - player.x, enemy.position.z - player.z);
     const canStrike =
       !ctx.ignorePlayer &&

@@ -139,6 +139,10 @@ export class Panel {
       button(t("Restart", "Reiniciar"), a.restart),
       button(t("Next", "Siguiente"), a.next),
     );
+    row(
+      button(t("Hole", "Agujero"), () => a.jump("hole")),
+      button(t("Hidden room", "Sala oculta"), () => a.jump("cache")),
+    );
     const index = number(0, 0, 999);
     row(field(t("Jump to · index from 0", "Saltar a · índice desde 0"), index));
     row(

@@ -1,3 +1,4 @@
+import { digHiddenRoom } from "../src/dungeon/HiddenRoom";
 import { insideRoom, openPassage } from "./architecture";
 import { createSeededRandom, hashSeed, type SeededRandom } from "../src/core/random";
 import type {
@@ -260,6 +261,7 @@ export function buildLayout(seed: string, options: NormalizedDungeonOptions): Du
     const { rooms, links, keyRooms, entrance, exit, galleries } = campaignPlan(rng, options);
     const dungeon = assemble(seed, options, rooms, links, entrance, exit, keyRooms, galleries);
     dressCircuit(dungeon, keyRooms);
+    digHiddenRoom(dungeon);
     return dungeon;
   }
   if (options.circuit) {

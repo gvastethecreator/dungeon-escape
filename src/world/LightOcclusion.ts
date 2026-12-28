@@ -1,3 +1,4 @@
+import { breachHit } from "../dungeon/Breach";
 import { FLOOR } from "../dungeon/generateDungeon";
 import { worldToGridInto, type WorldPoint } from "../dungeon/gridCollision";
 import type { DungeonData } from "../dungeon/types";
@@ -11,6 +12,15 @@ export function hasGridLineOfSight(
   to: WorldPoint,
   tileSize: number,
 ): boolean {
+  if (dungeon.hiddenRoom && blockedAtHole(dungeon, from, to, tileSize)) return false;
+  return clearFloorPath(dungeon, from, to, tileSize);
+}
+export function clearFloorPath(
+  dungeon: DungeonData,
+  from: WorldPoint,
+  to: WorldPoint,
+  tileSize: number,
+) {
   worldToGridInto(dungeon, from, tileSize, start);
   worldToGridInto(dungeon, to, tileSize, end);
   let x = start.x;
@@ -42,4 +52,29 @@ export function hasGridLineOfSight(
     if (dungeon.grid[y]?.[x] !== FLOOR) return false;
   }
   return true;
+}
+
+export function blockedAtHole(
+  dungeon: DungeonData,
+  from: WorldPoint & { y?: number },
+  to: WorldPoint & { y?: number },
+  tile: number,
+) {
+  const h = dungeon.hiddenRoom;
+  const y = from.y ?? 1.2;
+  return (
+    !!h &&
+    breachHit(
+      dungeon,
+      h,
+      tile,
+      from.x,
+      y,
+      from.z,
+      to.x - from.x,
+      (to.y ?? 1.2) - y,
+      to.z - from.z,
+      1,
+    ) <= 1
+  );
 }

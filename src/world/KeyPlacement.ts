@@ -1,3 +1,4 @@
+import { inHiddenRoom } from "../dungeon/HiddenRoom";
 import type { DungeonData, DungeonRoom, GridCell } from "../dungeon/types";
 import { FLOOR, floodFill } from "../dungeon/generateDungeon";
 import { KEY_ORDER, type KeyId } from "../ui/copy";
@@ -122,6 +123,7 @@ function objectiveDistance(dungeon: DungeonData, cell: GridCell): number {
 }
 
 function isReachableObjectiveCell(dungeon: DungeonData, cell: GridCell): boolean {
+  if (dungeon.hiddenRoom && inHiddenRoom(dungeon.hiddenRoom, cell.x, cell.y, true)) return false;
   if (dungeon.grid[cell.y]?.[cell.x] !== FLOOR) return false;
   if (
     (cell.x === dungeon.spawn.x && cell.y === dungeon.spawn.y) ||

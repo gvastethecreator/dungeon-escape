@@ -3846,6 +3846,7 @@ function stepRun(
 ): WorldUpdate | null {
   const gateTime = world.gateTime;
   world.setPlayerTraversalState({
+    slideDepth: player.slideDepth,
     gateDelta,
     jumpHeight: player.jumpHeight,
     forwardFrom: player.intents.includes("forward") ? movementOrigin : undefined,
@@ -4281,7 +4282,9 @@ function frame(now: number): void {
     // Follow the flame in open space and pull the light in before a wall.
     const yaw = flightView?.yaw ?? player.lookYaw;
     torchWall =
-      world.handTorchRemaining > 0 && !world.isShotgunEquipped ? world.torchWall(viewer, yaw) : 0;
+      world.handTorchRemaining > 0 && !world.isShotgunEquipped
+        ? world.torchWall(player.slideDepth ? camera.position : viewer, yaw)
+        : 0;
     handLight.set(
       viewer.x + 0.26 * Math.cos(yaw) - 0.12 * Math.sin(yaw),
       viewer.y + 0.08 - PACE.slide.crouch * player.slideDepth,
@@ -4491,7 +4494,9 @@ function frame(now: number): void {
     shotgunEquipped: world.isShotgunEquipped,
     shotgunLoadRemaining: holdingGun ? 0 : world.shotgunLoadRemaining,
     shotgunWarmth: world.isShotgunEquipped ? world.shotgunWarmth(playerPosition) : 0,
-    shotgunWall: world.isShotgunEquipped ? world.shotgunWall(playerPosition, lanternForward) : 0,
+    shotgunWall: world.isShotgunEquipped
+      ? world.shotgunWall(player.slideDepth ? camera.position : playerPosition, lanternForward)
+      : 0,
     shotgunPumpRemaining: world.shotgunPumpRemaining,
     mobilityBoostRemaining: world.mobilityBoostRemaining,
     hazardKind: runHud.hazardKind,

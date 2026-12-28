@@ -1,3 +1,4 @@
+import { inBreach, wallSide } from "./Breach";
 import { WALL, isFloorCell } from "./generateDungeon";
 import type { DungeonData, GridCell } from "./types";
 
@@ -21,7 +22,7 @@ export interface VerticalCollisionRange {
   maxY: number;
 }
 
-type DungeonGrid = Pick<DungeonData, "width" | "height" | "grid">;
+type DungeonGrid = Pick<DungeonData, "width" | "height" | "grid" | "hiddenRoom">;
 export type CellBlocker = (cell: GridCell) => boolean;
 
 export interface CollisionResult {
@@ -256,6 +257,15 @@ export function canOccupy(
   colliders: readonly WorldCollider[] = [],
   verticalRange?: VerticalCollisionRange,
 ): boolean {
+  const h = dungeon.hiddenRoom;
+  if (h && verticalRange && inBreach(dungeon, h, position, tileSize, radius)) {
+    if (
+      verticalRange.minY < h.sill - 1e-5 ||
+      verticalRange.maxY > h.sill + 1.23 ||
+      Math.abs(wallSide(dungeon, h, position.x, position.z, tileSize)) + radius > 0.71
+    )
+      return false;
+  }
   const diagonal = radius * Math.SQRT1_2;
   const px = position.x;
   const pz = position.z;

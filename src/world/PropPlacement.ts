@@ -1,3 +1,4 @@
+import { inHiddenRoom } from "../dungeon/HiddenRoom";
 import { FLOOR, WALL } from "../dungeon/generateDungeon";
 import type { DungeonData, DungeonRoom, GridCell } from "../dungeon/types";
 import type { CellOccupancyQuery } from "./FloorOccupancyGrid";
@@ -38,6 +39,7 @@ export function isPlacementOccupied(occupancy: PlacementOccupancyQuery, cell: Gr
 }
 
 export function isProtectedTraversalCell(dungeon: DungeonData, cell: GridCell): boolean {
+  if (dungeon.hiddenRoom && inHiddenRoom(dungeon.hiddenRoom, cell.x, cell.y, true)) return true;
   if (
     (cell.x === dungeon.spawn.x && cell.y === dungeon.spawn.y) ||
     (cell.x === dungeon.exit.x && cell.y === dungeon.exit.y)

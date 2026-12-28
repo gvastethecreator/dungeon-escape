@@ -1,3 +1,4 @@
+import { inHiddenRoom } from "../dungeon/HiddenRoom";
 import { planSupplies, SUPPLIES, type Supply } from "../game/ItemRules";
 import { isFloorCell, WALL } from "../dungeon/generateDungeon";
 import { createSeededRandom } from "../core/random";
@@ -128,6 +129,7 @@ export interface ResidentDungeonFreePickupPlan {
       >;
   readonly source:
     | "supply"
+    | "cache"
     | "phoenix"
     | "abandoned-heart"
     | "corridor-flask"
@@ -299,7 +301,10 @@ function planLightFixtures(
       [-1, 0],
     ] as const) {
       const floor = { x: wall.x + dx, y: wall.y + dy };
-      if (isFloorCell(dungeon, floor.x, floor.y)) {
+      if (
+        isFloorCell(dungeon, floor.x, floor.y) &&
+        !(dungeon.hiddenRoom && inHiddenRoom(dungeon.hiddenRoom, floor.x, floor.y, true))
+      ) {
         candidates.push({ wall, floor });
         break;
       }
@@ -436,6 +441,12 @@ function planRewards(
   }
   const first = floorIndex === 0 && (!moodId || moodId === "ancient");
   planSupplies(dungeon.seed, first).forEach((kind, i) => addFreePickup(kind, "supply", i));
+  // Append to preserve the stable IDs of the standard route.
+  if (dungeon.hiddenRoom) {
+    addSlot(dungeon.seedHash & 2 ? "time-freeze" : "mobility", 0.5, 211, "cache");
+    addSlot(dungeon.seedHash & 4 ? "luminous-ward" : "clarity", 0.5, 223, "cache");
+    dungeon.hiddenRoom.shells.forEach((_, i) => addFreePickup("shell", "cache", i));
+  }
   const healthDepths = spreadDepthFractions(loot.healthChests, 0.15, 0.75);
   return {
     slots: Object.freeze(slots),
@@ -898,6 +909,7 @@ export function deserializeResidentDungeonPlan(serialized: string): ResidentDung
       const allowedSources: readonly ResidentDungeonFreePickupPlan["source"][] = [
         "phoenix",
         "supply",
+        "cache",
         "abandoned-heart",
         "corridor-flask",
         "room-flask",

@@ -1,4 +1,5 @@
 import type { GateRhythm } from "./GateRhythm";
+import { blockedAtHole } from "./LightOcclusion";
 import { FOREGROUND_RADIUS, solarSpray } from "./PowerDeath";
 import type { ControllerState } from "../player/FirstPersonController";
 import { ancientBreakSample } from "./AncientItems";
@@ -392,6 +393,8 @@ export class DungeonWorld {
     movementScale: 1,
     traction: 1,
   };
+  private readonly shotEye = new THREE.Vector3();
+  private crouchOffset = 0;
   private readonly shotDirection = new THREE.Vector3();
   private readonly muzzleOffset = new THREE.Vector3();
   private readonly muzzle = new THREE.Vector3();
@@ -973,10 +976,12 @@ export class DungeonWorld {
 
   private gateDelta?: number;
   setPlayerTraversalState(state: {
+    slideDepth?: number;
     jumpHeight: number;
     forwardFrom?: THREE.Vector3Like;
     gateDelta?: number;
   }): void {
+    this.crouchOffset = (state.slideDepth ?? 0) * PACE.slide.crouch;
     this.gateDelta = state.gateDelta;
     this.approachFrom = state.forwardFrom ?? null;
     // Ignore the first few centimeters so ordinary ground jitter cannot
@@ -1442,21 +1447,23 @@ export class DungeonWorld {
         const direction = this.shotDirection;
         if (aim && aimLength > 1e-6) direction.copy(aim).multiplyScalar(1 / aimLength);
         else direction.set(0, 0, -1);
-        const hits = this.applyShotgunBlast(player, direction);
-        const muzzle = shotgunMuzzleWorldOrigin(player, direction, this.muzzleOffset, this.muzzle);
+        const eye = this.shotEye.copy(player);
+        eye.y -= this.crouchOffset;
+        const hits = this.applyShotgunBlast(eye, direction);
+        const muzzle = shotgunMuzzleWorldOrigin(eye, direction, this.muzzleOffset, this.muzzle);
         // Keep the effect on the viewer's side of a wall at point blank range.
         if (this.shotRoom) {
-          const distance = shotSurface(this.shotRoom, player, direction, 0.56, this.shotNormal);
+          const distance = shotSurface(this.shotRoom, eye, direction, 0.56, this.shotNormal);
           if (Number.isFinite(distance)) {
             const scale = Math.max(0, (distance - 0.06) / 0.56);
-            muzzle.x = player.x + (muzzle.x - player.x) * scale;
-            muzzle.y = player.y + (muzzle.y - player.y) * scale;
-            muzzle.z = player.z + (muzzle.z - player.z) * scale;
+            muzzle.x = eye.x + (muzzle.x - eye.x) * scale;
+            muzzle.y = eye.y + (muzzle.y - eye.y) * scale;
+            muzzle.z = eye.z + (muzzle.z - eye.z) * scale;
           }
         }
         // Hitscan already used the aim ray. Converge only the visible trails.
-        direction.multiplyScalar(SHOTGUN_ZERO_DISTANCE).add(player).sub(muzzle).normalize();
-        this.blast.eye = player;
+        direction.multiplyScalar(SHOTGUN_ZERO_DISTANCE).add(eye).sub(muzzle).normalize();
+        this.blast.eye = eye;
         this.blast.reduced = this.reducedMotion;
         this.blast.room = this.shotRoom;
         this.blast.seed = this.elapsed * 17.13 + player.x * 3.1 + player.z;
@@ -1857,6 +1864,11 @@ export class DungeonWorld {
       pose.position.copy(enemy.position);
       pose.position.y += (top - bottom) * enemy.scaleY * 0.5;
       if (!shotgunHitsEnemy(localOrigin, direction, pose)) continue;
+      if (
+        runtime.dungeon.hiddenRoom &&
+        blockedAtHole(runtime.dungeon, localOrigin, pose.position, this.tileSize)
+      )
+        continue;
       if (enemy.pursuer || bodySize(enemy.kind) === "large") this.shotgunFireScratch.bigKill = true;
       if (localOrigin.distanceToSquared(enemy.position) < 16) this.closeShot = true;
       const impact = this.impactPool[hits];
@@ -2066,7 +2078,13 @@ export class DungeonWorld {
         continue;
       }
       const floorVisible = this.activeFloorRuntime?.root.visible === true;
-      const key = pickup.kind === "key" ? `key:${pickup.keyId ?? pickup.id}` : pickup.kind;
+      // The loose heart and the glass flask both heal, but they do not
+      // share geometry or shaders. The flask may first appear through the gap.
+      const key = pickup.abandonedHeart
+        ? "abandoned-heart"
+        : pickup.kind === "key"
+          ? `key:${pickup.keyId ?? pickup.id}`
+          : pickup.kind;
       const representative = floorVisible && !warmupRepresentatives.has(key);
       if (representative) warmupRepresentatives.add(key);
       setPickupDormant(pickup.object, !representative);

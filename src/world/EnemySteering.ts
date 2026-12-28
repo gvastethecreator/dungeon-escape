@@ -1,7 +1,9 @@
+import { clearFloorPath } from "./LightOcclusion";
+import { inBreach, wallSide, wallDepth, BREACH_DEPTH } from "../dungeon/Breach";
 import { canOccupy, type WorldCollider } from "../dungeon/gridCollision";
 import type { DungeonData } from "../dungeon/types";
 import type { EnemySimBody, EnemySimContext } from "./EnemySim";
-import { enemyFootRadius } from "./EnemyArchetypes";
+import { enemyFootRadius, ENEMY_ARCHETYPES } from "./EnemyArchetypes";
 
 function physical(actor: EnemySimBody, other: EnemySimBody): boolean {
   return actor !== other && !other.defeated && other.phaseVisibility >= 0.2 && other.scaleX > 0.001;
@@ -63,6 +65,48 @@ const slideSin = [0, 0.5, 0.8660254, 0.9848078];
 const tempPos = { x: 0, z: 0 };
 const tempSolidColliders: WorldCollider[] = [];
 
+export function fitsBreach(kind: EnemySimBody["kind"]) {
+  const { height, width, lowProfile } = ENEMY_ARCHETYPES[kind];
+  return lowProfile && height <= 1.1 && width <= 1.4;
+}
+
+// Aim for the centre of the gap before resuming flanks and leaps. The
+// ordinary route field only knows the cell, not the narrow opening in it.
+export function followThrough(
+  d: DungeonData,
+  enemy: EnemySimBody,
+  player: EnemySimContext["player"],
+  tile: number,
+  target: { x: number; z: number },
+) {
+  const h = d.hiddenRoom;
+  if (!h || !fitsBreach(enemy.kind)) return false;
+  const p = enemy.position;
+  const t = wallDepth(d, h, p.x, p.z, tile);
+  if (t < -tile * 2 || t > tile * 2.5 || Math.abs(wallSide(d, h, p.x, p.z, tile)) > tile * 0.64)
+    return false;
+  const end = wallDepth(d, h, player.x, player.z, tile);
+  if (
+    end < -tile * 2 ||
+    end > tile * 3 ||
+    Math.abs(wallSide(d, h, player.x, player.z, tile)) > tile * 1.5
+  )
+    return false;
+  const dir = end > t ? 1 : -1;
+  if (dir > 0 ? t > BREACH_DEPTH + 0.4 || end < 0.1 : t < -0.4 || end > BREACH_DEPTH - 0.1)
+    return false;
+  if (!clearFloorPath(d, p, player, tile)) return false;
+  const side = wallSide(d, h, p.x, p.z, tile);
+  // Approach the opening on axis, even if the player turns into a corner.
+  const advance =
+    dir > 0
+      ? Math.min(end, Math.abs(side) > 0.47 ? -0.42 : BREACH_DEPTH + 0.6)
+      : Math.max(end, Math.abs(side) > 0.47 ? BREACH_DEPTH + 0.42 : -0.6);
+  target.x = p.x + (advance - t) * h.dx + side * h.dy;
+  target.z = p.z + (advance - t) * h.dy - side * h.dx;
+  return true;
+}
+
 export function canWalk(
   enemy: EnemySimBody,
   x: number,
@@ -71,9 +115,18 @@ export function canWalk(
   ctx: EnemySimContext,
 ): boolean {
   const radius = enemyFootRadius(enemy.kind);
-  if (ctx.path) return ctx.path.clearance.clear(enemy.position, x, z, radius);
   tempPos.x = x;
   tempPos.z = z;
+  const h = dungeon.hiddenRoom;
+  if (h) {
+    const small = fitsBreach(enemy.kind);
+    if (
+      inBreach(dungeon, h, tempPos, ctx.tileSize, small ? radius : 0.57) &&
+      (!small || Math.abs(wallSide(dungeon, h, x, z, ctx.tileSize)) + radius > 0.7)
+    )
+      return false;
+  }
+  if (ctx.path) return ctx.path.clearance.clear(enemy.position, x, z, radius);
   const nearbyColliders = ctx.solidColliderIndex
     ? ctx.solidColliderIndex.queryAroundInto(tempPos, radius, tempSolidColliders)
     : ctx.solidColliders;

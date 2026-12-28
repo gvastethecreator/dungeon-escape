@@ -1,3 +1,4 @@
+import { breachPrintRadius } from "../dungeon/Breach";
 import { tagOwnedMaterialTextures } from "./ThreeResourceDisposer";
 import type { Flight, Support } from "./ImpactReceivers";
 import * as THREE from "three";
@@ -185,6 +186,10 @@ export class ImpactStains {
       z = Math.floor(j);
     if (!isFloorCell(dungeon, x, z)) return;
     const support = flight?.support;
+    if (!support && dungeon.hiddenRoom) {
+      r = breachPrintRadius(dungeon, dungeon.hiddenRoom, tile, p.x, p.y - floor, p.z, n, r);
+      if (r < 0.002) return;
+    }
     const face = support ? flight!.localNormal : n;
     const wall = face.y === 0;
     const masks = room.props?.liquidKit?.masks;
@@ -379,7 +384,8 @@ export class ImpactStains {
 
   private align(m: ReturnType<typeof mark>) {
     const { face: n, support } = m;
-    m.u.set(n.z + Math.abs(n.y), 0, -n.x);
+    if (n.y && (n.x || n.z)) m.u.set(n.z, 0, -n.x).normalize();
+    else m.u.set(n.z + Math.abs(n.y), 0, -n.x);
     m.v.crossVectors(n, m.u);
     if (!support) return;
     support.sync();

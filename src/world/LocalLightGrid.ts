@@ -17,7 +17,7 @@ import {
   tubeStrength,
 } from "../systems/LivingLight";
 import type { ResidentFloorRuntime } from "./ResidentFloorRuntime";
-import { hasGridLineOfSight } from "./LightOcclusion";
+import { hasGridLineOfSight, clearFloorPath, blockedAtHole } from "./LightOcclusion";
 import { EscapeLight } from "./EscapeLight";
 
 // Pickup meshes become dormant immediately. Keep both the chest pool and
@@ -84,7 +84,7 @@ export class LocalLightGrid {
   private readonly claimed = new Uint8Array(this.pool.length);
   private previousTime = -1;
   private readonly ranks = new Float32Array(this.pool.length);
-  private readonly sample = { x: 0, z: 0 };
+  private readonly sample = { x: 0, y: 0.24, z: 0 };
   private hand?: THREE.Vector3Like;
   private readonly origin = { x: 0, z: 0 };
   private enabled = false;
@@ -239,6 +239,13 @@ export class LocalLightGrid {
     const cy = (p.z - this.transform.y) / STEP - 0.5;
     this.origin.x = p.x;
     this.origin.z = p.z;
+    const hole = dungeon.hiddenRoom;
+    const nearHole =
+      hole &&
+      Math.abs(p.x - (hole.approach.x - dungeon.width / 2 + 0.5 + 0.5 * hole.dx) * tile) <
+        radius + tile &&
+      Math.abs(p.z - (hole.approach.y - dungeon.height / 2 + 0.5 + 0.5 * hole.dy) * tile) <
+        radius + tile;
     const trim = roomViewer ? 1 - distantBounce[this.mood] : 0;
     const originX = roomViewer ? p.x - roomViewer.x : 0;
     const originZ = roomViewer ? p.z - roomViewer.z : 0;
@@ -309,11 +316,17 @@ export class LocalLightGrid {
           if (known) visible = known > 0;
           else {
             this.sample.x = p.x + dx;
-            visible = hasGridLineOfSight(dungeon, this.origin, this.sample, tile);
+            visible = clearFloorPath(dungeon, this.origin, this.sample, tile);
             this.visibility[slot] = visible ? 1 : -1;
           }
         }
         if (!visible) continue;
+        // The light mask caches floor visibility by tile. The aperture
+        // cuts through a tile, so clip the nearby spill per texel.
+        if (nearHole) {
+          this.sample.x = p.x + dx;
+          if (blockedAtHole(dungeon, p, this.sample, tile)) continue;
+        }
         // A freestanding gate has walkable cells behind it. Keep its light
         // on the approach side, including when viewed around a corner.
         if (gate && dx * (p.x - gate.position.x) + dz * (p.z - gate.position.z) < -0.9) continue;
