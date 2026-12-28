@@ -6,7 +6,7 @@ import { collectRoomWallSeats, type WallSeat } from "./PropPlacement";
 import { SceneGeometry } from "./SceneGeometry";
 import { bevelBoxGeometry } from "./ObjectGeometryKit";
 import { CrystalFaces, fault, geode } from "./ObsidianVeins";
-import { furnace, ironTruss } from "./IronFurnace";
+import { furnace, ironTruss, suspendedBasket } from "./IronFurnace";
 
 // The back of each bay is the wall plane. +Z faces into the room. Keep
 // the hot surfaces in one draw separate from the torch-lit structure.
@@ -98,7 +98,8 @@ export function dressBays(
   };
   const roof = (x: number, z: number, yaw: number, width: number, phase: number) => {
     bays.frame.makeRotationY(yaw).setPosition(x, 0, z);
-    if (iron) ironTruss(bays, height, width);
+    if (iron && !width) suspendedBasket(bays, height);
+    else if (iron) ironTruss(bays, height, width);
     else fault(bays, height, width, phase);
     bays.finish(x, z);
     source(x, z, yaw, new THREE.Vector3(x, height - (iron ? 1.1 : 1.54), z), true);
@@ -184,15 +185,25 @@ export function dressBays(
       const wall = (i: number) => !dungeon.grid[cell(i).y]?.[cell(i).x];
       const left = wall(a - 1);
       const right = wall(b + 1);
-      if (b - a > 2 || (iron ? !left || !right : !left && !right)) continue;
-      const { x, z } = gridToWorld(dungeon, cell((a + b) / 2), tile);
+      if (b - a > 2 || (!left && !right)) continue;
+      const pendant = iron && (!left || !right);
+      if (pendant && !previous) continue;
+      const { x, z } = gridToWorld(dungeon, cell(pendant ? 0 : (a + b) / 2), tile);
       if (previous && Math.hypot(x - previous.x, z - previous.z) < tile * 2.8) continue;
-      const width = (b - a + 1) * tile;
+      const width = pendant ? 0 : (b - a + 1) * tile;
       roof(x, z, Math.atan2(dx, dz), width, mouth.edgeIndex + dungeon.seedHash);
       // Wall details stay outside the walking line even where the
       // passage is only two cells wide.
       for (const side of [b, a]) {
         if (side === 0 || (side === b ? !right : !left) || !clear(cell(side))) continue;
+        const p = gridToWorld(dungeon, cell(side), tile);
+        if (
+          iron &&
+          life.corners.some(
+            (c) => c.wall && !c.overhead && Math.hypot(c.site.x - p.x, c.site.z - p.z) < tile * 1.5,
+          )
+        )
+          continue;
         place({ cell: cell(side), intoDx: -dz * Math.sign(side), intoDy: dx * Math.sign(side) });
         if (iron) break;
       }

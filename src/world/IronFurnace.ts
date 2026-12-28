@@ -85,7 +85,23 @@ export function ironTruss(b: WallBays, h: number, width: number) {
     for (const z of [-0.185, 0.185])
       for (const x of [0.41, 0.71, half - 0.21]) b.part(rivet, lip, s * (half - x), h - 0.267, z);
   }
-  const panel = Math.min(width - 1.3, 1.54);
+  coalBasket(b, h, Math.min(width - 1.3, 1.54));
+}
+
+// Use ceiling straps instead of a girder when an existing hanger takes
+// up the last bay beside a wall.
+export function suspendedBasket(b: WallBays, h: number) {
+  b.block(0x705249, 0, h - 0.092, 0, 1.86, 0.222, 0.67);
+  for (const side of [-1, 1]) {
+    b.block(0x8e7362, side * 0.67, h - 0.375, 0, 0.132, 0.53, 0.39);
+    b.part(rivet, 0xe3b997, side * 0.67, h - 0.278, 0.191);
+  }
+  coalBasket(b, h, 1.54);
+}
+
+function coalBasket(b: WallBays, h: number, panel: number) {
+  const plate = 0x978d84,
+    lip = 0xdfbc91;
   b.block(0x39272a, 0, h - 0.613, 0, panel + 0.134, 0.302, 0.45);
   b.block(plate, 0, h - 0.993, 0, panel + 0.025, 0.143, 0.563);
   for (const side of [-1, 1]) {
@@ -139,7 +155,7 @@ export function furnaceSparks(
     if (age <= 0 || age >= 1.03) continue;
     const across = 0.49 * Math.sin(x + i * 8.1) + age * 0.12 * Math.sin(i + age * 5);
     const reach = high ? 0.15 * Math.sin(4 * age + i) : 0.32 + 0.47 * Math.sin(2.62 * age);
-    const h = high ? y + 0.16 - 1.66 * age * age : 1.08 + age * (0.96 + 0.071 * i);
+    const h = high ? y - 0.012 - 1.66 * age * age : 1.08 + age * (0.96 + 0.071 * i);
     const width = (0.009 + 0.005 * Math.cos(i)) * Math.sin(age * 3);
     motes.add(
       "ember",
