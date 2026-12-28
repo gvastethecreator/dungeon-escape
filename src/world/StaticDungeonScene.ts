@@ -4,7 +4,7 @@ import { hiddenCell } from "../dungeon/HiddenRoom";
 import { dressFloor } from "./FloorScenes";
 import { mineralCrown } from "./ObsidianVeins";
 import { forgePlate } from "./IronPost";
-import { fittingGeometry, temperFitting, cleatGeometry } from "./FittingGeometry";
+import { fittingGeometry, temperFitting, cleatGeometry, wallArtworkSlot } from "./FittingGeometry";
 import { livery } from "./Livery";
 import { addPassageLights } from "./PassageLights";
 import { ashOpening } from "./AshBanks";
@@ -3560,7 +3560,7 @@ export class StaticDungeonScene {
           corridor,
           cell: { ...seat.cell },
           surface: "wall",
-          slot: definition.slot,
+          slot: wallArtworkSlot(this.activeMood.id, definition.slot),
           id: definition.id,
         })),
         ...ceilingPlacements.map(({ cell, roomId, corridor, definition }) => ({
@@ -3627,16 +3627,17 @@ export class StaticDungeonScene {
       // The artist already letterboxed each silhouette in a square atlas cell.
       // A second aspect correction squeezed ladders and stretched pipework.
       const size = Math.max(definition.worldSize.width, definition.worldSize.height);
+      const frameSlot = wallArtworkSlot(this.activeMood.id, definition.slot);
       const geometry =
         definition.id === "ceramic-flue-cluster"
           ? ceramicFlues(size)
-          : fittingGeometry(this.activeMood.id, definition.slot, size);
+          : fittingGeometry(this.activeMood.id, frameSlot, size);
       geometry.translate(
         (0.5 - definition.anchor.x) * definition.worldSize.width,
         (definition.anchor.y - 0.5) * definition.worldSize.height,
         0,
       );
-      applyBiomeDecorAtlasUv(geometry, definition.slot);
+      applyBiomeDecorAtlasUv(geometry, frameSlot);
       const batch = new THREE.InstancedMesh(
         geometry,
         this.getBiomeWallDecalMaterial(atlas, catalog.runtime.occlusion.alphaTest),
@@ -3653,7 +3654,7 @@ export class StaticDungeonScene {
       const metadata = {
         biome: this.activeMood.id,
         id: definition.id,
-        slot: definition.slot,
+        slot: frameSlot,
         surface: "wall",
         placement: definition.placement,
         orientation: definition.orientation,
@@ -3685,7 +3686,9 @@ export class StaticDungeonScene {
       const width = definition.worldSize.width * scale;
       const rawHeight = definition.worldSize.height * scale;
       // Hang beneath the ceiling ribs without lowering a piece into the walking lane.
-      const height = Math.min(this.wallHeight - 2.36, Math.max(width, rawHeight) * 1.54);
+      // The broken laths hang from the underside of an Ash crossbeam.
+      const drop = definition.id === "collapsed-roof-lath-comb" ? 0.34 : 0;
+      const height = Math.min(this.wallHeight - 2.36 - drop, Math.max(width, rawHeight) * 1.54);
       const geometry = fittingGeometry(this.activeMood.id, definition.slot, height);
       geometry.translate(
         (0.5 - definition.anchor.x) * width,
@@ -3703,15 +3706,15 @@ export class StaticDungeonScene {
       const baseYaw = corridorFacing?.baseYaw ?? 0;
       const maxWallTurn = corridorFacing?.maxWallTurn;
       const sprite = new THREE.Mesh(geometry, material);
-      sprite.position.set(p.x, this.wallHeight - definition.mount.planeOffset, p.z);
+      sprite.position.set(p.x, this.wallHeight - definition.mount.planeOffset - drop, p.z);
       mount.position.set(p.x, this.wallHeight - 0.009, p.z);
       mount.rotation.set(Math.PI / 2, 0, 0);
       mount.scale.set(width * 1.48, width * 1.48, 1);
       mount.updateMatrix();
       stains.push(mount.matrix.clone());
       mount.rotation.set(0, baseYaw, 0);
-      mount.position.y -= 0.066;
-      mount.scale.set(width * 0.6, 0.22, width * 0.41);
+      mount.position.y -= 0.066 + drop / 2;
+      mount.scale.set(width * 0.6, 0.22 + drop, width * 0.41);
       mount.updateMatrix();
       sockets.push(mount.matrix.clone());
       sprite.rotation.order = "YXZ";

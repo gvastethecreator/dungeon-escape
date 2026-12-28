@@ -17,7 +17,9 @@ for path in sorted((root / "public/assets/sprites/biome-props-v2").glob("*-props
         continue
     coverage = np.asarray(Image.open(path).getchannel("A"))
     relief = np.asarray(Image.open(root / "public/assets/textures/relief" / path.name).getchannel("A"))
-    for slot in [*range(10), *range(20, 28)]:
+    # Verdant reuses six intact floor motifs in place of fragmented wall art.
+    wall = [0, 18, 2, 3, 13, 16, 6, 15, 11, 14] if mood == "verdant" else range(10)
+    for slot in sorted([*wall, *range(20, 28)]):
         x, y = slot % 7 * 256, slot // 7 * 256
         mask = coverage[y:y+256, x:x+256] > 65
         samples = np.arange(256) // 2

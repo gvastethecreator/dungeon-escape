@@ -8,6 +8,14 @@ import { softenCloseLight } from "./CloseLight";
 
 const profiles: Record<string, string> = sections;
 
+// Rehang intact leaves, bundled roots, a honeycomb, pressed foliage,
+// masonry and sap in the six torn-out wall frames. Slot IDs still describe
+// placement and dimensions. Relief and albedo must use the same new cell.
+const verdantFrames = [0, 18, 2, 3, 13, 16, 6, 15, 11, 14];
+export function wallArtworkSlot(mood: DungeonMoodId, slot: number) {
+  return mood === "verdant" ? verdantFrames[slot]! : slot;
+}
+
 // One indexed shell per atlas slot. Both faces meet at a shared rim.
 // The wall face is seated against its cleat. Suspended pieces need the
 // same silhouette from the other end of the passage.
@@ -64,6 +72,12 @@ export function temperFitting(material: BiomeDecorMaterial) {
   material.emissiveMap = material.map;
   material.emissive.setRGB(0.68, 0.72, 0.8);
   material.emissiveIntensity = hung ? 0.55 : 0.46;
+  if (material.userData.biomeMood === "obsidian") {
+    // Deep glass has almost black albedo. Tint the reflected facets only.
+    material.emissive.setRGB(0.78, 0.55, 1);
+    material.emissiveIntensity = hung ? 3.4 : 1.84;
+    material.color.multiplyScalar(1.75);
+  }
   material.normalScale.setScalar(1.19);
   softenCloseLight(material, new THREE.Uniform(0.3));
 }
