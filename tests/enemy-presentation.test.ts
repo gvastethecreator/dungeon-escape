@@ -177,6 +177,26 @@ describe("EnemyPresentation", () => {
     expect(position.z).toBeCloseTo(actor.position.z, 5);
     expect(scale.x).toBeGreaterThan(0);
     expect(scale.y).toBeGreaterThan(0);
+
+    // A fixed camera and a stationary seat used to keep showing the front
+    // throughout a fling. Cross the wrap, then recover through adjacent views.
+    actor.attackPulse = 0;
+    actor.air = 0.5;
+    actor.spinRate = 16;
+    views.clear();
+    for (let i = 0; i < 30; i++) {
+      update();
+      views.add(actor.turnFrame!.view);
+      expect(actor.castBearing).toBe(actor.bearing);
+    }
+    expect(views.size).toBe(8);
+    actor.air = actor.spinRate = 0;
+    for (let i = 0; i < 24; i++) {
+      const previous = actor.turnFrame!.view;
+      update();
+      expect([0, 1, 7]).toContain((actor.turnFrame!.view - previous) & 7);
+    }
+    expect(actor.turnFrame!.view).toBe(0);
   });
 
   test("uploads only changed billboard batches while staggering idle shadows", () => {

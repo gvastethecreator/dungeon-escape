@@ -146,7 +146,8 @@ class Receiver {
         height = projectedHeight;
       }
     }
-    const angle = actor.roll + fx.roll;
+    const angle = actor.roll + fx.roll + fx.turn.bank;
+    if (fx.turn.pitch) height *= Math.cos(fx.turn.pitch);
     const cos = Math.cos(angle),
       sin = Math.sin(angle);
     this.project(x, y, z, width, height, u, v, du, dv, cos, sin, light, alpha, clip, d);

@@ -40,7 +40,10 @@ export interface EnemyPresentationActor {
     visible?: boolean;
     memory?: number;
   };
-  sandalAge?: number;
+  air?: number;
+  airVelocity?: number;
+  stagger?: number;
+  spinRate?: number;
   turnFrame?: TurnFrame;
   castStrip?: TurnFrame[];
   castPose?: number;
@@ -160,7 +163,7 @@ export class EnemyPresentation {
       }
 
       const fx = response(actor);
-      this.euler.set(0, actor.yaw + fx.yaw, actor.roll + fx.roll, "XYZ");
+      this.euler.set(fx.turn.pitch, actor.yaw + fx.yaw, actor.roll + fx.roll + fx.turn.bank, "YXZ");
       this.quaternion.setFromEuler(this.euler);
       const width = viewWidth(actor.turnFrame);
       const height = viewHeight(actor.turnFrame);
@@ -200,7 +203,8 @@ export class EnemyPresentation {
       const billboardY = this.position.y;
       const billboardHeight = this.scale.y;
       const previous = this.actorState.get(actor);
-      const reacting = !!fx.event || fx.squat > 0 || !!fx.offset.y || !!fx.roll || !!fx.yaw;
+      const reacting =
+        !!fx.turn.recover || !!fx.event || fx.squat > 0 || !!fx.offset.y || !!fx.roll || !!fx.yaw;
       const poseChanged =
         reacting ||
         previous?.reacting ||
@@ -340,6 +344,7 @@ export class EnemyPresentation {
       const turns = batch.animation.turns;
       // The billboard faces the lens. Only the illustrated body turns in world space.
       const hunt = actor.hunt;
+      const spin = fx.turn.advance(fx, frame.delta);
       const aim = actor.attackPulse >= 0.5 || !!hunt?.gather;
       const tracking = hunt?.visible && hunt.memory && !hunt.notice;
       const moving = actor.moving && travel > 1e-5;
@@ -353,26 +358,50 @@ export class EnemyPresentation {
         !hunt.locked &&
         (actor.kind === "ratling" || actor.kind === "carrion-stalker") &&
         x * dx + z * dz > 0;
-      if (aim || (tracking && !attacking && (!moving || leading))) actor.targetBearing = actor.yaw;
+      const sidestep = moving && Math.abs(x * dz - z * dx) > Math.abs(x * dx + z * dz);
+      if (fx.turn.recover || aim || (tracking && !attacking && (!moving || (leading && !sidestep))))
+        actor.targetBearing = actor.yaw;
       else if (moving && !hunt?.notice) actor.targetBearing = Math.atan2(x, z);
       else if (!hunt?.memory && !actor.moving && !attacking) {
         // Scan around a fixed heading. Losing sight must not reveal the player through walls.
         actor.targetBearing =
-          actor.phase + 1.1 * Math.sin(frame.animationElapsed * 0.91 + actor.phase);
+          actor.phase +
+          1.42 * Math.sin(frame.animationElapsed * 0.91 + actor.phase) +
+          0.31 * Math.sin(frame.animationElapsed * 2.35 + actor.phase);
       }
-      const gap = (actor.targetBearing ?? current) - current;
+      // A near miss turns the shoulders away from the source. Keep the
+      // attack tell free to reacquire the player before the strike.
+      let target = actor.targetBearing ?? current;
+      if (!aim && fx.event === "flinch" && fx.age >= 0 && !fx.reduced) {
+        const cross = fx.dx * Math.cos(actor.yaw) - fx.dz * Math.sin(actor.yaw);
+        target +=
+          (Math.abs(cross) > 0.1 ? Math.sign(cross) : fx.sign) *
+          Math.sin(Math.PI * Math.min(1, fx.age / 0.42)) *
+          1.46 *
+          fx.weight;
+      }
+      const gap = target - current;
       const angle = Math.atan2(Math.sin(gap), Math.cos(gap));
       const quick = actor.kind === "ratling" || actor.kind === "imp";
       const heavy = actor.kind === "zombie-orc" || actor.kind === "ghost" || actor.kind === "husk";
       const tempo = 0.86 + fx.variation * 0.28;
       // Ease small corrections and cap big reversals. The tell has its own faster
       // turn so even a rear approach reads before the existing strike tick.
-      const rate = aim ? 26 : (quick ? 12 : heavy ? 2.45 : 10) * tempo;
+      const rate = aim
+        ? 26
+        : fx.turn.recover
+          ? heavy
+            ? 7
+            : 12
+          : (quick ? 12 : heavy ? 2.45 : 10) * tempo;
       const lag = quick ? 0.205 : heavy ? 0.4 : 0.285;
       const follow =
-        aim || (actor.moving && !tracking) ? 1 : 1 - Math.exp((-frame.delta * tempo) / lag);
+        aim || fx.turn.recover || fx.event === "flinch" || sidestep || (actor.moving && !tracking)
+          ? 1
+          : 1 - Math.exp((-frame.delta * tempo) / lag);
       const limit = Math.min(Math.PI / 4, frame.delta * rate);
-      actor.bearing = current + THREE.MathUtils.clamp(angle * follow, -limit, limit);
+      actor.bearing =
+        current + (fx.turn.age ? spin : THREE.MathUtils.clamp(angle * follow, -limit, limit));
       const relative = actor.yaw - actor.bearing;
       if (turns) {
         actor.stepPhase ??=
@@ -381,7 +410,11 @@ export class EnemyPresentation {
           actor.stepPhase = (actor.stepPhase + (travel * 6) / turns.stride) % 6;
         }
         const view = viewFromBearing(relative, actor.turnFrame?.view);
-        const hitAge = fx.event === "flinch" ? fx.age : actor.sandalAge;
+        const hitAge = fx.turn.age
+          ? Math.min(0.24, fx.turn.age)
+          : fx.event === "flinch"
+            ? fx.age
+            : undefined;
         const hit = hitAge !== undefined && hitAge >= 0 && hitAge < 0.25;
         const strip = attacking
           ? turns.attack

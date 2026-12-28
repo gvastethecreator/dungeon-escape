@@ -82,6 +82,8 @@ export interface EnemySimBody extends EnemyContactBody {
   /** Launch height above the gait pose, and its vertical speed. */
   air?: number;
   airVelocity?: number;
+  /** Signed body rotation in radians per second, separate from movement. */
+  spinRate?: number;
 }
 
 export interface EnemySimResult {
@@ -299,6 +301,7 @@ function pushEnemy(
   awayX: number,
   awayZ: number,
   source: NonNullable<EnemySimBody["pushSource"]>,
+  lever: number,
 ): void {
   enemy.pushSource = source;
   const length = Math.hypot(awayX, awayZ) || 1;
@@ -308,6 +311,15 @@ function pushEnemy(
   enemy.flingX = (awayX / length) * knockback * weight;
   enemy.flingZ = (awayZ / length) * knockback * weight;
   enemy.airVelocity = lift * weight;
+  // The lever is the signed distance from the line of impact. A hit through
+  // the centre still rolls over one shoulder, but a glancing blow turns faster.
+  const arm = Math.min(1, Math.abs(lever) / PACE.body.playerDistance);
+  const sign = Math.abs(lever) < 0.01 ? (Math.sin(enemy.phase) < 0 ? -1 : 1) : Math.sign(lever);
+  const size = bodySize(enemy.kind);
+  const mobility = size === "large" ? 0.78 : size === "small" ? 1.08 : 1;
+  // A large body bracing against a slide twists in place under ground drag.
+  const impulse = knockback ? knockback * 0.57 + lift * 1.22 : 19;
+  enemy.spinRate = sign * mobility * weight * impulse * (0.84 + 0.41 * arm);
   enemy.air = Math.max(enemy.air ?? 0, PACE.body.minAir);
   enemy.stagger = PACE.body.stagger + knockback * PACE.body.staggerPerSpeed;
   if (enemy.pursuer) notePursuerPushed(enemy.pursuer, enemy.stagger);
@@ -349,6 +361,8 @@ export function stepEnemyFling(
   enemy.stagger = Math.max(0, (enemy.stagger ?? 0) - delta);
   let vx = enemy.flingX ?? 0;
   let vz = enemy.flingZ ?? 0;
+  const initialX = vx,
+    initialZ = vz;
   const previousAir = enemy.air ?? 0;
   let air = previousAir;
   let airVelocity = enemy.airVelocity ?? 0;
@@ -410,20 +424,28 @@ export function stepEnemyFling(
   enemy.air = air;
   enemy.airVelocity = airVelocity;
   const hitWall = wallX !== 0 || wallZ !== 0;
+  if (enemy.spinRate) {
+    // Stone takes angular momentum out of the normal component. A graze
+    // keeps most of it. Ground friction settles the facing during the slide.
+    if (hitWall)
+      enemy.spinRate *= 1 - (0.56 * Math.hypot(wallX * initialX, wallZ * initialZ)) / speed;
+    enemy.spinRate *= Math.exp(-(air > 0 ? 2.18 : 13) * delta);
+    if (!air && !enemy.stagger) enemy.spinRate = 0;
+  }
   if ((hitWall && speed > 2) || (previousAir > 0 && air === 0 && enemy.pushSource !== "sandals"))
     ctx.onBodyImpact?.(enemy, wallX, wallZ);
   if (hitWall) enemy.stagger = Math.max(enemy.stagger ?? 0, PACE.body.wallStagger);
   // An imp's base is at the ceiling. Keep its dive beneath the launch arc.
   const dive =
-    enemy.kind === "imp" && enemy.pushSource === "sandals"
+    enemy.kind === "imp"
       ? impFlightOffset(
           Math.hypot(enemy.position.x - ctx.player.x, enemy.position.z - ctx.player.z),
           ctx.elapsed,
           enemy.phase,
         )
       : 0;
-  enemy.position.y = enemy.baseY + dive + air;
-  enemy.roll = clampScalar(Math.hypot(vx, vz) * 0.06 + air * 0.25, 0, 0.75) * (vx >= 0 ? -1 : 1);
+  enemy.position.y = enemy.baseY + (enemy.kind === "imp" ? Math.min(0, dive + air) : air);
+  enemy.roll = 0;
   if (!speed && !air && enemy.pushSource === "slide" && bodySize(enemy.kind) === "large")
     enemy.roll = 0.16 * Math.sin(((enemy.stagger ?? 0) * Math.PI) / 0.34);
   enemy.scaleX = enemy.baseScale.x;
@@ -517,7 +539,15 @@ export class Neighbours {
             bodySize(body.kind) === "small" &&
             !(sandals && (body.pursuer || body.sandalAge !== undefined))
           ) {
-            pushEnemy(body, 13, 3.2, -this.exitZ, this.exitX, sandals ? "sandals" : "run");
+            pushEnemy(
+              body,
+              13,
+              3.2,
+              -this.exitZ,
+              this.exitX,
+              sandals ? "sandals" : "run",
+              this.exitZ * dx - this.exitX * dz,
+            );
             this.crossed.delete(body);
           } else {
             landing = true;
@@ -573,14 +603,16 @@ export class Neighbours {
               this.exitX * 1.35 - this.exitZ * sign,
               this.exitZ * 1.35 + this.exitX * sign,
               "sandals",
+              -side,
             );
             this.pushImpact = Math.max(this.pushImpact, small ? 0.14 : 0.21);
             continue;
           }
         } else if (push && (push !== "run" || bodySize(body.kind) === "small")) {
           this.pushImpact = Math.max(this.pushImpact, push === "run" ? 0.15 : 0.32);
+          const lever = this.exitZ * dx - this.exitX * dz;
           if (push === "slide" && bodySize(body.kind) === "large") {
-            pushEnemy(body, 0, 0, 0, 0, push);
+            pushEnemy(body, 0, 0, 0, 0, push, lever);
             body.air = 0;
             body.stagger = 0.34;
             continue;
@@ -594,6 +626,7 @@ export class Neighbours {
             dx - dz * side,
             dz + dx * side,
             push,
+            lever,
           );
           continue;
         }
@@ -795,6 +828,7 @@ export function tickEnemySim(
             travelX * forward + sideX * PACE.body.spread,
             travelZ * forward + sideZ * PACE.body.spread,
             enemy.pushSource ?? "dash",
+            (travelZ * sideX - travelX * sideZ) / Math.sqrt(travelSq),
           );
           contacts += 1;
           enemy.bounces = (enemy.bounces ?? 0) + 1;
@@ -1096,7 +1130,8 @@ export function tickEnemySim(
       gait * (lowCrawl ? 0.028 : 0.012) +
       shadowTwitch;
     if (enemy.authoredPose) {
-      enemy.position.y = enemy.baseY;
+      // The atlas supplies the gait. The imp’s descent still determines contact.
+      enemy.position.y = enemy.baseY + flight;
       enemy.scaleX = enemy.baseScale.x;
       enemy.scaleY = enemy.baseScale.y;
       enemy.roll = 0;

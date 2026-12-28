@@ -769,5 +769,18 @@ describe("EnemySim", () => {
     expect(Math.max(...samples)).toBeLessThan(0);
     expect(Math.min(...samples)).toBeLessThan(-0.8);
     expect(Math.max(...samples) - Math.min(...samples)).toBeGreaterThan(0.65);
+
+    const imp = body("imp", 0, 0);
+    imp.authoredPose = true;
+    imp.position.y = imp.baseY = enemyCeilingY("imp", 4.4, 0.38, "ancient");
+    const player = { x: 0.6, y: PLAYER_COMBAT_EYE_HEIGHT, z: 0 };
+    const grid = new Neighbours();
+    tickEnemySim(
+      [imp],
+      { delta: 1 / 60, elapsed: 1, player, dungeon: null, solidColliders: [], tileSize: 2.4 },
+      grid,
+    );
+    grid.constrain(player, { x: 0, z: 0.2 }, "dash", 1 / 60);
+    expect(imp.pushSource).toBe("dash");
   });
 });
