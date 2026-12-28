@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { BiomeId } from "../systems/BiomeIdentity";
+import { salvageMaterial } from "./AbandonedPlaces";
+import { furnishings } from "./GateFurnishings";
 import { gateLanding } from "./GateLanding";
 import { stairElevation } from "../player/GateWalk";
 import { getShaderProgramModeRegistry } from "../systems/ShaderProgramMode";
@@ -12,15 +14,21 @@ function passageMaterial(
   params: THREE.MeshBasicMaterialParameters,
   aperture: THREE.Vector4,
   projection: THREE.Matrix4,
+  weathered?: THREE.MeshStandardMaterial,
 ) {
   if (getShaderProgramModeRegistry().mode === "tsl") {
     return requireTslBuilder<typeof import("./GateTunnel.tsl").passageMaterialTsl>("gate-passage")(
       params,
       aperture,
       projection,
+      weathered,
     );
   }
-  const material = new THREE.MeshBasicMaterial(params);
+  const material = weathered ? weathered.clone() : new THREE.MeshBasicMaterial(params);
+  if (weathered) {
+    material.setValues(params);
+    delete material.userData.sharedDungeonMaterial;
+  }
   // Intersect the ray to each fragment with the gate plane, before compressing
   // depth. Homogeneous coordinates also work at the instant the eye crosses it.
   material.onBeforeCompile = (shader) => {
@@ -32,7 +40,8 @@ function passageMaterial(
       header +
       shader.vertexShader.replace(
         "#include <project_vertex>",
-        `vGate = vec3(position.xy * aperture.z - aperture.xy * position.z, aperture.z - position.z);
+        `#include <project_vertex>
+      vGate = vec3(position.xy * aperture.z - aperture.xy * position.z, aperture.z - position.z);
       gl_Position = projectionMatrix * modelViewMatrix * stairProjection * vec4(position, 1.0);`,
       );
     shader.fragmentShader =
@@ -44,6 +53,17 @@ function passageMaterial(
       if(aperture.w <= 0.0 || vGate.y < 0.0 || vGate.y > aperture.w * vGate.z ||
          dot(arch, arch) > 1.14 * 1.14 * vGate.z * vGate.z) discard;`,
       );
+    if (weathered) {
+      // Light the scanned relief in eye space. The detached stair has no
+      // world lights, and the room's lights must not leak through the portal.
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        `float key = max(0.0, dot(normal, vec3(-0.32,0.54,0.78)));
+         float sheen = pow(max(0.0,normal.z),12.0) * (1.0-roughnessFactor);
+         outgoingLight = diffuseColor.rgb * ambientOcclusion * (0.48 + 2.4*key + sheen);
+         #include <opaque_fragment>`,
+      );
+    }
   };
   return material;
 }
@@ -80,12 +100,12 @@ export function createPassage() {
   // same plane, with different light and UV interpolation on either side.
   for (const side of [-1, 1]) {
     walls.push(
-      new THREE.PlaneGeometry(12, 4.2, 24, 4)
+      new THREE.PlaneGeometry(26, 4.2, 52, 4)
         .rotateY((-side * Math.PI) / 2)
-        .translate(side * 1.18, 1.59, -6),
+        .translate(side * 1.18, 1.59, -13),
     );
   }
-  walls.push(new THREE.PlaneGeometry(2.4, 12, 4, 24).rotateX(Math.PI / 2).translate(0, 3.65, -6));
+  walls.push(new THREE.PlaneGeometry(2.4, 26, 4, 52).rotateX(Math.PI / 2).translate(0, 3.65, -13));
   for (const part of walls) {
     const pos = part.getAttribute("position");
     for (let i = 0; i < pos.count; i++) {
@@ -95,7 +115,7 @@ export function createPassage() {
   // Radial joints, with a narrow reveal between neighbouring stones.
   const angle = Math.PI / 11;
   const lastArch = 7.36;
-  for (const depth of [0.54, 2.65, 4.76, lastArch]) {
+  for (const depth of [0.54, 2.65, 4.76, lastArch, 11.2, 15, 19.6, 24]) {
     const spring = stairElevation(depth) + 2.2;
     for (const side of [-1, 1]) {
       for (let j = 0; j < 6; j++) {
@@ -131,20 +151,9 @@ export function createPassage() {
     vertices.setXYZ(i, x, stairElevation(lastArch) + y, -lastArch);
   }
   walls.push(infill);
-  for (let row = 0; row < 8; row++) {
-    for (let col = -1; col <= 1; col++) {
-      walls.push(
-        box(
-          1.07,
-          0.49,
-          0.46,
-          col * 1.08 + (row % 2 ? 0.25 : -0.22),
-          stairElevation(12) + 0.25 + row * 0.5,
-          -11.93,
-        ),
-      );
-    }
-  }
+  // The passage continues beyond the last drop. Keep its vanishing point
+  // in shadow beyond the visible arches, with no wall across the landing.
+  walls.push(box(2.4, 4.1, 0.1, 0, stairElevation(26) + 1.6, -26));
   for (const side of [-1, 1]) {
     for (let j = 0; j < 8; j++) {
       walls.push(
@@ -178,7 +187,7 @@ export function createPassage() {
       [depth, stairElevation(depth + 0.25), 0.54],
     );
   }
-  profile.push([8, stairElevation(8), 1], [12, stairElevation(12), 1]);
+  for (let d = 8; d <= 26; d++) profile.push([d, stairElevation(d), 1]);
   const columns = 13;
   const stair = new THREE.PlaneGeometry(2.4, 1, columns - 1, profile.length - 1);
   const coords = stair.getAttribute("position");
@@ -190,7 +199,7 @@ export function createPassage() {
   // Match the room shader and the narrower horizontal courses in ResidentShell.
   const repeats = DUNGEON_SURFACE_WORLD_UV_SCALE / WORLD_TILE_SIZE;
   const pavingRepeats = FLOOR_UV_SCALE / WORLD_TILE_SIZE;
-  function surface(geometry: THREE.BufferGeometry, mat: THREE.MeshBasicMaterial) {
+  function surface(geometry: THREE.BufferGeometry, mat: typeof stone) {
     const pos = geometry.getAttribute("position"),
       uv = geometry.getAttribute("uv"),
       normal = geometry.getAttribute("normal");
@@ -222,7 +231,8 @@ export function createPassage() {
         0.38 +
         0.36 * Math.exp(-depth * depth) +
         0.69 * Math.exp(-((depth - 2.7) ** 2) * 0.65) +
-        1.42 * THREE.MathUtils.smoothstep(depth, 3.8, 8.4);
+        0.48 * THREE.MathUtils.smoothstep(depth, 3.8, 8.4) +
+        0.8 * Math.exp(-((depth - 12.6) ** 2) * 0.6);
       // Boots polish the centre of each tread. Leave debris against the jambs.
       const x = pos.getX(i);
       const wear =
@@ -231,7 +241,13 @@ export function createPassage() {
             0.84 *
               THREE.MathUtils.smoothstep(Math.abs(x + 0.095 * Math.sin(depth * 3.1)), 0.29, 1.17)
           : 1;
-      const value = edge * direct * glow * wear * (1 - 0.23 * Math.abs(x));
+      const value =
+        edge *
+        direct *
+        glow *
+        wear *
+        (1 - 0.23 * Math.abs(x)) *
+        (1 - 0.994 * THREE.MathUtils.smoothstep(depth, 12, 23));
       // Carry a little of the warm spill across the bevel into the cooler stair.
       const spill = mat === paving ? (1 - THREE.MathUtils.smoothstep(depth, 0, 1.9)) * wear : 0;
       colors.setXYZ(i, value * (1 + 1.83 * spill), value * (1 + 0.59 * spill), value);
@@ -245,6 +261,9 @@ export function createPassage() {
   landing.name = "Destination";
   landing.frustumCulled = false;
   root.add(landing);
+  let decor: THREE.Mesh<THREE.BufferGeometry, typeof stone> | undefined;
+  let configured: BiomeId | undefined;
+  let escape = false;
   let falling = false;
   let heat = false;
   const air = new THREE.BufferGeometry();
@@ -295,6 +314,7 @@ export function createPassage() {
     paving.color.copy(stone.color);
     veil.color.setScalar(value);
     detail.color.setScalar(value);
+    if (decor) decor.material.color.copy(salvageMaterial.color).multiplyScalar(value);
   }
   function advance(clock: number, reduced: boolean) {
     if (reduced) return;
@@ -360,12 +380,33 @@ export function createPassage() {
       floor: THREE.Texture,
       tint: number,
     ) {
+      if (configured === id && escape === final && stone.map === wall && paving.map === floor)
+        return;
+      configured = id;
+      escape = final;
       stone.map = wall;
+      detail.map = !final && (id === "frost" || id === "obsidian" || id === "fungal") ? wall : null;
       paving.map = floor;
       wall.wrapS = wall.wrapT = floor.wrapS = floor.wrapT = THREE.RepeatWrapping;
+      if (decor) {
+        decor.removeFromParent();
+        decor.geometry.dispose();
+        decor.material.dispose();
+        decor = undefined;
+      }
+      if (!final && (id === "grim" || id === "ancient" || id === "fungal")) {
+        const material = passageMaterial(surfaceParams, aperture, projection, salvageMaterial);
+        decor = new THREE.Mesh(furnishings(id, material), material);
+        decor.frustumCulled = false;
+        root.add(decor);
+      }
       light.setHex(final ? 0xc3e2ff : tint);
       atmosphere(light, final);
-      finish.copy(light).multiplyScalar(0.82).addScalar(0.28);
+      const furnace = id === "molten" || id === "iron";
+      finish
+        .copy(light)
+        .multiplyScalar(furnace ? 0.43 : 0.64)
+        .addScalar(furnace ? 0.19 : 0.27);
       strength = -1;
       illuminate(1);
       heat = final || id === "molten" || id === "grim" || id === "iron";

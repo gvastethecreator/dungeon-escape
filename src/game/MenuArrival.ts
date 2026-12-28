@@ -1,5 +1,6 @@
 import { MathUtils, type PerspectiveCamera } from "three";
 import { advanceStride, footPlanted, sampleWalk } from "../player/WalkCycle";
+import type { InputMapper } from "../input";
 import type { GameAudio } from "../audio/GameAudio";
 import type { DungeonData } from "../dungeon/types";
 import { parseBiomeId } from "../systems/BiomeIdentity";
@@ -29,6 +30,8 @@ export class MenuArrival {
   phase = 0;
   private pending = false;
   private walking = false;
+  private readonly held = new Set<string>();
+  private movement?: AbortController;
   equipment = 0;
 
   constructor(
@@ -46,17 +49,55 @@ export class MenuArrival {
     return !!this.crossing || this.retry;
   }
 
+  // A key can go down in the results passage, before the threshold eats
+  // shortcuts and before the mapper clears menu actions. Track releases too.
+  listenForMovement() {
+    if (this.movement) return;
+    this.movement = new AbortController();
+    const options = { capture: true, signal: this.movement.signal };
+    window.addEventListener(
+      "keydown",
+      (e) => {
+        if (!e.repeat && !e.altKey && !e.metaKey && !e.ctrlKey && /^Key[WASD]$/.test(e.code))
+          this.held.add(e.code);
+      },
+      options,
+    );
+    window.addEventListener("keyup", (e) => this.held.delete(e.code), options);
+    // Moving focus from the results button to the canvas also fires a
+    // capturing blur. Clear physical state only if the window loses focus.
+    window.addEventListener("blur", () => this.held.clear(), { signal: options.signal });
+    document.addEventListener("visibilitychange", () => this.held.clear(), options);
+  }
+
+  restoreMovement(input: InputMapper, playable: boolean) {
+    if (!this.movement) return;
+    if (playable && this.pending && this.held.size) {
+      input.setContext({ menuOpen: false });
+      for (const key of this.held) input.keyDown(key);
+    }
+    this.movement.abort();
+    this.movement = undefined;
+    this.held.clear();
+  }
+
   begin(mood: string, resume: boolean) {
-    menuCorridor.mount();
-    menuCorridor.showLanding();
+    this.listenForMovement();
+    if (!this.veil) menuCorridor.mount();
+    const crossing = menuCorridor.setBiome(parseBiomeId(mood) ?? menuCorridor.lastPlayed);
+    this.crossing = crossing;
     if (this.veil) {
       const cover = this.veil;
-      this.veil = undefined;
-      const opening = cover.animate([{ opacity: 1 }, { opacity: 0 }], {
-        duration: this.motion.matches ? 140 : 550,
+      void crossing.then((ready) => {
+        if (!ready || this.crossing !== crossing || this.veil !== cover) return;
+        menuCorridor.showLanding();
+        this.veil = undefined;
+        const opening = cover.animate([{ opacity: 1 }, { opacity: 0 }], {
+          duration: this.motion.matches ? 140 : 550,
+        });
+        opening.onfinish = () => cover.remove();
       });
-      opening.onfinish = () => cover.remove();
-    }
+    } else menuCorridor.showLanding();
     menuCorridor.setPace("loading");
     this.shell.dataset.arrival = "loading";
     this.pending = this.exposed = false;
@@ -64,7 +105,6 @@ export class MenuArrival {
     const line = document.createElement("div");
     line.className = "arrival-progress";
     holdThreshold(mood).surface.append(line);
-    this.crossing = menuCorridor.setBiome(parseBiomeId(mood) ?? menuCorridor.lastPlayed);
   }
 
   approach(map: DungeonData, world: DungeonWorld) {
@@ -102,6 +142,7 @@ export class MenuArrival {
   }
 
   beginRetry() {
+    this.listenForMovement();
     this.pending = this.exposed = this.resumed = false;
     this.retry = true;
   }
@@ -177,7 +218,7 @@ export class MenuArrival {
     }
     if (!this.exposed) {
       this.exposed = true;
-      menuCorridor.dispose();
+      menuCorridor.park();
     }
     this.darken(1 - smooth(progress, 0, 0.84));
     this.equipment = smooth(progress, 0.23, 0.9);
@@ -213,6 +254,11 @@ export class MenuArrival {
       this.finish();
       this.finish = undefined;
     }
+    if (!this.pending) {
+      this.movement?.abort();
+      this.movement = undefined;
+      this.held.clear();
+    }
     this.veil?.remove();
     this.veil = undefined;
     this.crossing = undefined;
@@ -220,6 +266,6 @@ export class MenuArrival {
     this.exposed = this.pending;
     this.depth = 0;
     delete this.shell.dataset.arrival;
-    menuCorridor.dispose();
+    if (!this.pending) menuCorridor.dispose();
   };
 }

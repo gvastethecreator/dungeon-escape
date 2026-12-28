@@ -164,7 +164,22 @@ export async function corridorSkin(id: BiomeId, signal: AbortSignal) {
     new THREE.Color(resolvePlayerLanternColor(mood.lanternColor)),
     0.16,
   );
-  const fire = new THREE.Color(roomLight[id].fire);
+  // The named corridor is lit by the same shaft as the threshold.
+  const obsidian = id === "obsidian",
+    fungal = id === "fungal";
+  const fire = new THREE.Color(
+    obsidian ? roomLight[id].shaft : fungal ? mood.mistColor : roomLight[id].fire,
+  );
+  if (id === "grim" || id === "verdant" || id === "iron") {
+    // Keep the fire as a local accent in rooms with a contrasting shaft.
+    const air = new THREE.Color(id === "grim" ? roomLight[id].shaft : mood.mistColor);
+    light.lerp(air, 0.62);
+    fire.lerp(air, id === "iron" ? 0.72 : 0.84);
+  }
+  if (obsidian || fungal) {
+    light.lerp(new THREE.Color(mood.hemiSky), 0.52);
+    fire.lerp(new THREE.Color(mood.keyColor), 0.24);
+  }
   const [data, atlas] = await Promise.all([
     pixels(id, signal),
     bitmap(biomeSpriteDecorTextureUrl(id), signal),
@@ -208,15 +223,23 @@ export async function corridorSkin(id: BiomeId, signal: AbortSignal) {
   textures.push(stone);
   const catalog = biomeSpriteDecorCatalog(id).props;
   const fittings = wallRelief(atlas);
-  const lava = id === "molten" || id === "obsidian";
+  const lava = id === "molten";
   const bed = { map: map(data.bed, lava), emissiveMap: data.heat ? map(data.heat, true) : null };
   const channel = channels.pop() ?? new THREE.MeshStandardMaterial();
   channel.setValues({
-    color: lava ? 0x33251e : id === "fungal" ? 0x506719 : id === "frost" ? 0xb8e4ff : 0x326368,
+    color: lava
+      ? 0x33251e
+      : obsidian
+        ? mood.surfaceTint
+        : fungal
+          ? mood.hemiSky
+          : id === "frost"
+            ? 0xb8e4ff
+            : 0x326368,
     map: lava ? bed.map : floor.maps[0],
     normalMap: lava ? floor.maps[1] : bed.map,
     emissiveMap: bed.emissiveMap ?? floor.maps[0],
-    emissive: lava ? 0xffb05d : id === "fungal" ? 0x435212 : 0x0b2530,
+    emissive: lava ? 0xffb05d : obsidian ? mood.hemiSky : fungal ? mood.fog : 0x0b2530,
     roughness: lava ? 0.88 : 0.26,
     metalness: 0.15,
     transparent: true,
@@ -231,7 +254,7 @@ export async function corridorSkin(id: BiomeId, signal: AbortSignal) {
   );
   const p = water.getAttribute("position"),
     colors = water.getAttribute("color");
-  const wide = id === "sunken" || id === "fungal" || lava || id === "frost";
+  const wide = obsidian || id === "sunken" || id === "fungal" || lava || id === "frost";
   const wet = wide || id === "verdant" || id === "grim" || id === "ancient";
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i);

@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { bracket as shelf } from "./FungalColony";
+import { ridge } from "./FrozenMasonry";
 import { flameStrength, tubeStrength } from "../systems/LivingLight";
 import { type CorridorSkin, blendAt } from "./MenuCorridorSkin";
 import { createNoiseFlame, noiseFlameHandles, tickNoiseFlame } from "./ProceduralFlameVfx";
@@ -171,6 +173,24 @@ export function makeBays(scene: THREE.Scene, webgpu: boolean, first: CorridorSki
     map: torchModel.material.map,
   });
   const niches = [nicheGeometry(false), nicheGeometry(true)];
+  // Reuse the alcove draws for the outcrops that line the stair.
+  const fans = mergeGeometries(
+    [0, 1, 2, 3, 4].map((i) => {
+      const scale = 0.31 + 0.17 * Math.cos(i * 5);
+      return shelf()
+        .scale(scale, scale, scale)
+        .rotateZ(Math.sin(i) * 0.27)
+        .translate(Math.sin(i * 3.7) * 0.28, i * 0.18 - 0.42, 0);
+    }),
+  );
+  const glass = ridge(1.9, 29).scale(1.58, 1.85, 0.54);
+  glass.setAttribute(
+    "color",
+    new THREE.BufferAttribute(
+      new Float32Array(glass.getAttribute("position").count * 3).fill(1),
+      3,
+    ),
+  );
   const count = 8;
   const bays = Array.from({ length: count }, (_, index) => {
     const light = new THREE.PointLight(0xffffff, 1, 7, 1.92);
@@ -265,10 +285,21 @@ export function makeBays(scene: THREE.Scene, webgpu: boolean, first: CorridorSki
       );
       const gain = smooth(d, -6, -2) * (1 - smooth(d, 24, 33));
       const flameGain = (1 - back) * gain;
-      bay.niche.material.map = b && mix > 0.5 ? b.stone : a.stone;
+      const skin = b && mix > 0.5 ? b : a;
+      const fungus = skin.id === "fungal",
+        obsidian = skin.id === "obsidian";
+      bay.niche.material.map = skin.stone;
+      bay.niche.geometry = fungus ? fans : obsidian ? glass : niches[i % 2];
+
+      bay.niche.material.color.setScalar(fungus ? 4.8 : 1);
+      if (obsidian) bay.niche.material.color.setHex(skin.mood.surfaceTint);
       bay.niche.visible = flameGain > 0.005;
       bay.niche.material.opacity = flameGain;
-      bay.niche.position.set(-side * (half - 0.022), 1.49, bay.z);
+      bay.niche.position.set(
+        -side * (half - 0.022),
+        obsidian ? 0.18 : 1.49 + (fungus ? 0.64 * Math.sin(serial * 2.42) : 0),
+        bay.z,
+      );
       bay.niche.rotation.y = (side * Math.PI) / 2;
       const flutter = flameStrength(time, serial, reduced);
       const tube = tubeStrength(time, Math.abs(serial), reduced);

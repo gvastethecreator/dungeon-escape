@@ -5,8 +5,9 @@ import type { createCorridorScene } from "./MenuCorridorScene";
 type Command =
   | { surface: OffscreenCanvas; frame: CorridorFrame; webgpu: boolean }
   | { width: number; height: number; reduced: boolean }
-  | { id: BiomeId; revision: number }
+  | { id: BiomeId; revision: number; hidden: boolean }
   | { speed: number; arrival: boolean; motion: number }
+  | { parked: boolean }
   | { dt: number };
 
 let scene: Awaited<ReturnType<typeof createCorridorScene>> | undefined;
@@ -47,10 +48,21 @@ function draw(dt: number) {
   self.postMessage(report);
 }
 
+let parked = false;
+let scheduled = false;
+
+function schedule() {
+  if (scheduled || !scene || parked) return;
+  scheduled = true;
+  requestAnimationFrame(tick);
+}
+
 function tick(time: number) {
+  scheduled = false;
+  if (parked) return;
   draw(Math.max(0, Math.min(0.08, (time - last) * 0.001)));
   last = time;
-  requestAnimationFrame(tick);
+  schedule();
 }
 
 // Own the presentation clock here. The host can be busy parsing the level or
@@ -67,17 +79,23 @@ self.onmessage = ({ data }: MessageEvent<Command>) => {
         scene.resize(width, height);
         scene.select(target);
         last = performance.now();
-        requestAnimationFrame(tick);
+        schedule();
       })
       .catch((error) => {
         setTimeout(() => {
           throw error;
         }, 0);
       });
+  } else if ("parked" in data) {
+    parked = data.parked;
+    if (!parked) {
+      last = performance.now();
+      schedule();
+    }
   } else if ("id" in data) {
     target = data.id;
     revision = data.revision;
-    scene?.select(target);
+    scene?.select(target, data.hidden);
   } else if ("width" in data) {
     width = data.width;
     height = data.height;

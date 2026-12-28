@@ -61,7 +61,7 @@ import {
 import { isLocalDevToolsEnabled, readLocalDevToolsEnv } from "./game/LocalDevTools";
 import { createLaunchHistory, parseLaunchConfiguration } from "./launch/LaunchConfiguration";
 import { FirstPersonController } from "./player/FirstPersonController";
-import { AtmosphereSystem } from "./systems/AtmosphereSystem";
+import { AtmosphereSystem, fogVolumeColor, SOFT_FOG_DENSITY } from "./systems/AtmosphereSystem";
 import {
   getDungeonMood,
   parseDungeonMoodId,
@@ -735,6 +735,9 @@ if (welcomeGraphics) {
     await yieldMapLoadFrame();
     slice = performance.now();
   });
+  // Compile with the actual map bindings even when the menu reuses this floor.
+  const destination = (map.floor?.count ?? 1) > 1 ? first : nextBiomeId(first);
+  world.setDestination(!destination, destination ?? first);
   atmosphere.setDungeon(map, mood);
   controller.setDungeon(map);
   progress("lights");
@@ -1053,7 +1056,7 @@ function showWelcomeHome(): void {
 }
 
 function renderBiomePicker(): void {
-  if (!elements.welcomeBiomePicker.hidden) {
+  if (!elements.welcomeScreen.hidden && !elements.welcomeBiomePicker.hidden) {
     fillBiomePicker(elements.biomePickerGrid, playerProfile, startNewGameWithBiome);
   }
 }
@@ -1308,6 +1311,7 @@ const runIntroDirector = new RunIntroDirector({
     const { quest } = playRuntime.state();
     if (quest.isRunning && !quest.gateOpen) showRunHint();
     const inputEnabled = canEnablePlayController();
+    arrival.restoreMovement(mapper, inputEnabled);
     controller.setEnabled(inputEnabled);
     if (!runHasStarted) {
       runHasStarted = true;
@@ -1905,6 +1909,7 @@ async function rebuildDungeonCovered(
         else setActiveBiomeMusic();
       }
       playInput.finishRebuild();
+      arrival.restoreMovement(mapper, canEnablePlayController());
       controller.setEnabled(canEnablePlayController());
     }
   }
@@ -2585,6 +2590,7 @@ async function activateDungeon(
   if (trace && !dungeonLoadTraces.isActive(trace)) return getRuntimeState();
   controller.setDungeon(dungeon, arrival.approach(dungeon, world));
   world.setDestination(openGateLeadsToEscape(), destinationMood());
+  if (!openGateLeadsToEscape()) menuCorridor.stage(destinationMood());
   audio.prepareGate(openGateLeadsToEscape() ? null : destinationMood());
   controller.setBlockedCells([]);
   trace?.begin("colliderIndex");
@@ -2835,6 +2841,7 @@ function selectEditorSpawn(cell: { x: number; y: number }): void {
   atmosphere.setDungeon(dungeon, mood);
   controller.setDungeon(dungeon);
   world.setDestination(openGateLeadsToEscape(), destinationMood());
+  if (!openGateLeadsToEscape()) menuCorridor.stage(destinationMood());
   audio.prepareGate(openGateLeadsToEscape() ? null : destinationMood());
   controller.setBlockedCells([]);
   controller.setSolidColliders(world.getSolidColliders());
@@ -2884,7 +2891,7 @@ function setEngineMode(
   resize();
   const external = nextMode !== "play";
   if (external) {
-    audio.stopWorldAmbience();
+    audio.stopWorldAmbience(arrival.active);
     if (!welcomeOpen && !descending()) setMusicBed(null);
   }
   elements.shell.dataset.engineMode = nextMode;
@@ -2952,7 +2959,10 @@ function setEngineMode(
   const runtimeState = playRuntime.state();
   if (runtimeState.runMode === "playing") closeEndOverlay();
   else showEndOverlay(runtimeState.runMode);
-  audio.setPaused(nextMode !== "play" || (!controller.getState().locked && !pause.pointerFree));
+  audio.setPaused(
+    !arrival.active &&
+      (nextMode !== "play" || (!controller.getState().locked && !pause.pointerFree)),
+  );
   setStatus(
     nextMode === "play"
       ? COPY.status.enterPlay(controls.actionLabel)
@@ -3631,6 +3641,7 @@ function crossed(final: boolean) {
       });
       // Keep the gate checkpoint until activation can save a complete new map.
       runHasStarted = false;
+      arrival.listenForMovement();
       walk.leaveLanding(() => {
         releasePassage();
         forcedPlayMoodId = mood;
@@ -4188,6 +4199,15 @@ function frame(now: number): void {
     if (!passage && (walk.final ? t >= 0.2 : walk.depth >= -0.08)) {
       passage = world.enterPassage();
       if (itemBreaks.breakAge) playView.mountShotgun(passage.worldSpace);
+      if (!walk.final) {
+        // The old room no longer contributes shafts or fog past the sill.
+        const mood = getDungeonMood(destinationMood());
+        const tint = fogVolumeColor(mood);
+        povPost.setMood(mood.id);
+        const volume = povPost.power.volume;
+        volume.begin(mood.id);
+        volume.fog.set(tint.r, tint.g, tint.b, SOFT_FOG_DENSITY * mood.volumeFogMul);
+      }
     }
     if (passage) {
       if (walk.final) playView.runner.exit(passage.scene, t, reducedMotion, held);

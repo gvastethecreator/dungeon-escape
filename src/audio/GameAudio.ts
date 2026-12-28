@@ -1249,7 +1249,9 @@ export class GameAudio {
     this.beyondGate = undefined;
   }
 
-  stopWorldAmbience(): void {
+  stopWorldAmbience(entering = false): void {
+    const arriving = entering ? this.gateBed : undefined;
+    if (arriving) this.gateBed = undefined;
     this.stopGate();
     this.cancelFirstPump();
     this.sustained.clear();
@@ -1278,6 +1280,14 @@ export class GameAudio {
     this.ambienceGain?.disconnect();
     this.ambienceGain = null;
     this.ambienceAssetId = null;
+    // Move the preview out of the old room's panner. The first sync of the
+    // new room crossfades this same loop into its full two-layer soundscape.
+    if (arriving) {
+      arriving.source.disconnect();
+      arriving.source.connect(arriving.gain);
+      this.ambienceSource = arriving.source;
+      this.ambienceGain = arriving.gain;
+    }
   }
 
   syncWorld(frame: DungeonAudioFrame): void {

@@ -56,7 +56,7 @@ async function decode(id: BiomeId, signal: AbortSignal) {
     surface("floor"),
     surface("ceiling"),
   ]);
-  const lava = id === "obsidian" || id === "molten" ? createLavaMaps() : undefined;
+  const lava = id === "molten" ? createLavaMaps() : undefined;
   const bed = (lava?.map ?? createLiquidBed(id)).image;
   const heat = lava?.emissiveMap.image;
   signal.throwIfAborted();
