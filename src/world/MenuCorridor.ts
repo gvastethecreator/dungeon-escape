@@ -3,7 +3,7 @@ import { parseBiomeId, type BiomeId } from "../systems/BiomeIdentity";
 import { WORLD_TILE_SIZE, WORLD_WALL_HEIGHT } from "./WorldMetrics";
 
 const storageKey = "dungeon-escape.last-played";
-const pace = { menu: 0.94, loading: 1.65, arrival: 3.5 };
+const pace = { menu: 0.94, loading: 1.65, arrival: 2.85 };
 type Pace = keyof typeof pace | number;
 
 function savedBiome() {
@@ -114,11 +114,16 @@ export class MenuCorridor {
     this.choose();
   }
 
-  // Warm behind the running hero. The gate walk controls the dissolve until
-  // the results dialog takes over, including the first frame from the worker.
-  revealAtGate(amount: number) {
-    if (amount === 0) this.mount();
-    this.canvas?.style.setProperty("opacity", amount === 1 ? "" : String(amount), "important");
+  // Build the destination directly while the player descends. The landing
+  // stays visible until Continue, even if the worker paints early.
+  prepareLanding(id: BiomeId) {
+    this.target = id;
+    this.mount();
+    if (this.canvas) this.canvas.style.opacity = "0";
+  }
+
+  showLanding() {
+    if (this.canvas) this.canvas.style.opacity = "";
   }
 
   private resize = () => {
@@ -174,11 +179,12 @@ export class MenuCorridor {
     return result;
   }
 
-  setPace(value: Pace) {
+  setPace(value: Pace, motion = 0) {
     this.pace = value;
     this.worker?.postMessage({
       speed: typeof value === "number" ? value : pace[value],
       arrival: value === "arrival",
+      motion,
     });
   }
 

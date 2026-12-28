@@ -22,6 +22,12 @@ describe("new-game corridor", () => {
     const next = findRoomEntrance(dungeon, [], [{ position }]);
     expect(next.yaw).not.toBe(first.yaw);
     expect(next.depth).toBeGreaterThan(0);
+    // Held movement after the handoff should lead into an open aisle.
+    const forwardX = Math.round(Math.sin(next.lookYaw));
+    const forwardZ = Math.round(Math.cos(next.lookYaw));
+    expect(
+      isFloorCell(dungeon, dungeon.spawn.x - 2 * forwardX, dungeon.spawn.y - 2 * forwardZ),
+    ).toBe(true);
     const x = Math.round(Math.sin(next.yaw));
     const z = Math.round(Math.cos(next.yaw));
     expect(isFloorCell(dungeon, dungeon.spawn.x + 2 * x, dungeon.spawn.y + 2 * z)).toBe(false);

@@ -485,22 +485,16 @@ export class DungeonWorld {
     const surfaces = this.assets.getPassageMaps(id);
     const tunnel: ReturnType<typeof import("./GateTunnel").createPassage> =
       this.gateRoot.userData.tunnel;
-    tunnel.configure(final, surfaces.wall, surfaces.floor, roomLight[id].shaft);
+    // In the living halls and ironworks the small shaft is an accent.
+    // The colour of the air outside the arch belongs to the larger room.
+    const tint =
+      id === "fungal" || id === "verdant" || id === "iron"
+        ? getDungeonMood(id).mistColor
+        : roomLight[id].shaft;
+    tunnel.configure(id, final, surfaces.wall, surfaces.floor, tint);
     if (this.gateBeam)
       tintVolumetricBeamColor(this.gateBeam.material as THREE.Material, tunnel.light, 1);
   }
-  // Keep the gate in the lit room for the rear view of a map exit.
-  closePassage(t: number, reduced: boolean, camera: THREE.PerspectiveCamera) {
-    const gate = this.gateRoot!;
-    closeGate(gate, t - 0.54);
-    this.updateSight(camera);
-    this.updateGateBeam(gate.userData.opening);
-    if (this.localLight.volume) this.localLight.volume.threshold.w = gate.userData.opening / 3.19;
-    const tunnel: ReturnType<typeof import("./GateTunnel").createPassage> = gate.userData.tunnel;
-    tunnel.advance(this.elapsed + t, reduced);
-    return tunnel.projection;
-  }
-
   private updateGateBeam(opening: number) {
     if (!this.gateBeam) return;
     const height = Math.min(opening, 2.88);
