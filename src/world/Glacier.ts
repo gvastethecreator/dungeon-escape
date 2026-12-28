@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { gridToWorld } from "../dungeon/gridCollision";
 import type { ColdVault } from "./ColdVault";
 
 // Rough facets share a buried root, then split along the line of the ice.
@@ -80,5 +81,30 @@ export function glacier(v: ColdVault) {
     // Offset the pool to one spring point, away from the travel line.
     v.light(-side * 0.82, 2.78, 0.52, entry ? 13 : 7.5);
   });
+  // The first four-way crossing sits under a single shattered dome.
+  // The tall outer breaks are visible from spawn, the inner teeth on return.
+  const centre = gridToWorld(v.dungeon, v.dungeon.spawn, v.tile);
+  const hall = v.dungeon.rooms.find((room) => room.id === v.dungeon.entranceRoomId)!;
+  const reach = Math.min(5.25, Math.min(hall.width, hall.height) * v.tile * 0.39);
+  for (let i = 0; i < 13; i++) {
+    const angle = (i * Math.PI * 2) / 13;
+    v.at(centre.x, centre.z, angle);
+    const extent = reach * (0.91 + 0.087 * Math.cos(i * 4.12));
+    for (let j = 0; j < 8; j++) {
+      const u = j / 7;
+      const h = 0.26 + 0.19 * Math.sin(i * 3 + j) + u * u * (1.18 + 0.48 * Math.cos(i * 2.41));
+      const x = 0.22 * Math.sin(i + j * 0.72);
+      tooth(
+        i + j,
+        x,
+        extent * (0.49 + 0.51 * u),
+        0.28 + 0.23 * u,
+        h,
+        (0.18 - u * 0.32) * Math.sin(j + i),
+      );
+      if (j > 4) tooth(2 * i + j, x + 0.6, extent * u, 0.14, h * 0.76, 0.16);
+    }
+  }
+  v.finish();
   for (const g of ice) g.dispose();
 }
