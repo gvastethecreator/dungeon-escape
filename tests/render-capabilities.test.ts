@@ -195,10 +195,13 @@ describe("render capabilities", () => {
 
   test("main renders one live warmup frame with bounded pickup representatives", () => {
     const source = readFileSync("src/main.ts", "utf8");
-    const start = source.indexOf("function startRendererWarmup(");
+    const start = source.indexOf("async function preparePlayDraw(");
     const end = source.indexOf("\nfunction clearObjectiveBannerTimers", start);
     const warmup = source.slice(start, end);
 
+    expect(warmup).toContain(
+      "await preparePlayDraw(() => isCurrentRendererWarmup(sequence, trace))",
+    );
     expect(warmup).not.toContain("compileRendererWarmupBatches()");
     expect(warmup).toContain("world.prepareVisibleZone(camera.position)");
     expect(warmup).toContain("world.setPickupEffectsWarmupVisible(true)");
