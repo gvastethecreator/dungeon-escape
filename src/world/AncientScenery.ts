@@ -12,7 +12,6 @@ const [room, { chestEye }] = await Promise.all([
 const footprints = {
   bookshelf: [1.026662, -0.3162, 0.340845],
   "ossuary-cabinet": [0.610398, -0.387324, 0.456],
-  box: [0.691, -0.454373, 0.55],
   pedestal: [0.6232, -0.6232, 0.6232],
 } as const;
 
@@ -167,7 +166,7 @@ export function attachEye(chest: ChestKit, seed = 0) {
     },
     // Counter the hinge so the watcher keeps sight of the player over the lid.
     followLid(openness: number) {
-      eye.rotation.x = -0.49 + 1.43 * openness;
+      eye.rotation.x = -0.49 + 1.87 * openness;
       eye.position.y = 0.095 - 0.14 * openness;
       eye.position.z = front + 0.033 + 0.105 * openness;
     },

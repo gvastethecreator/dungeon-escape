@@ -1,0 +1,102 @@
+import * as THREE from "three";
+import type { DungeonMaterials } from "./MaterialLibrary";
+import type { ChestKit } from "./RoomPropFactory";
+import {
+  bevelBoxGeometry,
+  mergePlaced,
+  objectMaterialVariant,
+  studGeometry,
+  type PlacedGeometry,
+} from "./ObjectGeometryKit";
+
+// The Ancient lid is timber all the way to the lock. The forged one has a projecting collar.
+function pinZ(kit: ChestKit) {
+  return kit.root.userData.ancientChest ? 0.86 : 0.91;
+}
+
+const pinY = 0.087;
+
+export function addChestHardware(kit: ChestKit, materials: DungeonMaterials) {
+  const oak = kit.root.userData.ancientChest;
+  const z = pinZ(kit);
+  const straps: PlacedGeometry[] = [];
+  const hinge: PlacedGeometry[] = [];
+  const clasp: PlacedGeometry[] = [
+    {
+      geometry: new THREE.CylinderGeometry(0.034, 0.034, 0.19, 8),
+      position: [0, pinY, z],
+      rotation: [0, 0, Math.PI / 2],
+    },
+    { geometry: new THREE.TorusGeometry(0.103, 0.024, 5, 8), position: [0, -0.044, z + 0.007] },
+    { geometry: bevelBoxGeometry([0.076, 0.098, 0.034], 0.012), position: [0, -0.175, z] },
+    { geometry: studGeometry(0.04), position: [0, -0.186, z + 0.022] },
+  ];
+  for (const sign of [-1, 1]) {
+    const x = sign * (oak ? 0.34 : 0.3);
+    // Anchor each rear hinge with a long strap and two visible peened heads.
+    straps.push({
+      geometry: bevelBoxGeometry([0.106, 0.36, 0.074], 0.014),
+      position: [x, 0.407, kit.lid.position.z + 0.019],
+    });
+    for (const y of [0.291, 0.49])
+      straps.push({ geometry: studGeometry(0.029), position: [x, y, kit.lid.position.z - 0.021] });
+    hinge.push(
+      {
+        geometry: new THREE.CylinderGeometry(0.051, 0.051, 0.19, 8),
+        position: [x, 0, -0.027],
+        rotation: [0, 0, Math.PI / 2],
+      },
+      {
+        geometry: bevelBoxGeometry([0.061, 0.071, 0.143], 0.012),
+        position: [0.112 * sign, pinY, z - 0.048],
+      },
+    );
+    if (oak) {
+      straps.push(
+        {
+          geometry: new THREE.TorusGeometry(0.102, 0.019, 5, 10),
+          position: [sign * 0.591, 0.314, 0],
+          rotation: [0, Math.PI / 2, 0],
+        },
+        {
+          geometry: bevelBoxGeometry([0.084, 0.118, 0.13], 0.018),
+          position: [sign * 0.575, 0.433, 0],
+        },
+      );
+    } else {
+      straps.push({
+        geometry: bevelBoxGeometry([0.084, 0.393, 0.047], 0.012),
+        position: [x, 0.34, 0.338],
+        rotation: [0.093, 0, 0],
+      });
+      for (const y of [0.21, 0.343, 0.47])
+        straps.push({ geometry: studGeometry(0.026), position: [x, y, 0.364 + (y - 0.34) * 0.09] });
+    }
+    clasp.push({ geometry: studGeometry(0.025), position: [0.1 * sign, -0.044, z + 0.028] });
+  }
+  const brass = objectMaterialVariant(materials.brass, "chest-hasp", (m) => {
+    m.name = "Worn chest hasp";
+    m.userData.chestHasp = true;
+    m.emissive.setHex(0xf5ae58);
+    m.emissiveMap = m.map;
+    m.emissiveIntensity = 0.59;
+  });
+  for (const [parent, parts, material] of [
+    [kit.root, straps, materials.iron],
+    [kit.lid, hinge, materials.iron],
+    [kit.lid, clasp, brass],
+  ] as const) {
+    const mesh = new THREE.Mesh(mergePlaced(parts), material);
+    mesh.castShadow = mesh.receiveShadow = true;
+    parent.add(mesh);
+  }
+}
+
+// The hasp is baked in lid space. Pivot it around its own pin before applying the lid matrix.
+export function swingHasp(target: THREE.Matrix4, kit: ChestKit, release: number) {
+  const z = pinZ(kit);
+  const angle = -1.24 * release;
+  const c = Math.cos(angle),
+    s = Math.sin(angle);
+  return target.makeRotationX(angle).setPosition(0, pinY * (1 - c) + s * z, z * (1 - c) - s * pinY);
+}

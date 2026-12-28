@@ -204,6 +204,7 @@ import { biomeScreenArtSrc, mainScreenBiomeForPlayer } from "./systems/BiomeScre
 import { closeThreshold, holdThreshold, turnMap } from "./ui/Threshold";
 import { renderBiomePicker as fillBiomePicker } from "./ui/BiomePicker";
 import { uploadEnemyAtlas } from "./world/EnemyAtlasUpload";
+import { restoreBesideChest } from "./world/ChestPlacement";
 import { DungeonWorld, type WorldUpdate } from "./world/DungeonWorld";
 import { FEEL, PACE } from "./game/PaceTuning";
 import { WORLD_TILE_SIZE, WORLD_WALL_HEIGHT } from "./world/WorldMetrics";
@@ -756,8 +757,10 @@ function applyRunResumePlan(plan: RunResumeActivationPlan, allowStart = true): v
   } else if (allowStart) {
     floorExploration.start(dungeon, dungeon.spawn);
   }
-  if (plan.playerPose) controller.restorePose(plan.playerPose);
-  else if (plan.distanceAtSpawn !== undefined) {
+  if (plan.playerPose) {
+    if (!controller.restorePose(plan.playerPose))
+      restoreBesideChest(controller, plan.playerPose, world.getActiveFloorRuntime()?.chests ?? []);
+  } else if (plan.distanceAtSpawn !== undefined) {
     const spawn = controller.getState();
     controller.restorePose({
       ...spawn.position,

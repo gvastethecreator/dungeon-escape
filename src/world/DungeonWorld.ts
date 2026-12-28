@@ -1353,7 +1353,7 @@ export class DungeonWorld {
             chest.eye.watch(player, delta, handTorchActive, this.reducedMotion);
         }
         if (canInteractWithChest(distance, chest.opened, verticalDelta)) {
-          const score = interactionScore(player, aim, chestPosition, 0.55, distance);
+          const score = interactionScore(player, aim, chestPosition, 0.72, distance);
           if (score > bestScore) {
             bestScore = score;
             targetChest = chest;
@@ -1660,6 +1660,7 @@ export class DungeonWorld {
       foot.y = 0;
       const depth = Math.abs(targetChest.lid.position.z);
       foot.multiplyScalar(Math.min(1, 0.62 / Math.abs(foot.x), depth / Math.abs(foot.z)));
+      foot.y = 0.24;
       out.interactionAnchor = targetChest.root.localToWorld(foot);
     } else if (interactionPrompt === "take-torch" && targetTorch) {
       // The cage and handle hang out from the wall. Ignore their small idle lift.

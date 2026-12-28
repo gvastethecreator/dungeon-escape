@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
+import { swingHasp } from "./ChestHardware";
 import type { ChestKit } from "./RoomPropFactory";
 import { normalizeGeometryForMerge } from "./MergeGeometryNormalize";
 
@@ -13,7 +14,7 @@ export interface RuntimeChestBatchStats {
 export interface RuntimeChestInstanceHandle {
   /** The resident-owned root that contains this chest's instance batches. */
   readonly root: THREE.Group;
-  updateLidMatrix(): void;
+  updateLidMatrix(release?: number): void;
 }
 
 export interface RuntimeChestBatchResult {
@@ -307,7 +308,7 @@ function relativeMatrix(
 }
 
 /**
- * Render one resident floor's interactive chests through five shared instance
+ * Render one resident floor's interactive chests through shared instance
  * batches while keeping each authored root, hinge, socket, collision, and reward anchor.
  */
 export function batchChestsForRuntime(
@@ -365,6 +366,10 @@ export function batchChestsForRuntime(
 
   const bodyBatches = createInstances(bodyTemplates, (kit) => kit.root, false);
   const lidBatches = createInstances(lidTemplates, (kit) => kit.lid, true);
+  const hasp = lidBatches.find(
+    ({ material }) => !Array.isArray(material) && material.userData.chestHasp,
+  );
+  const pivot = new THREE.Matrix4();
   const seam = lidBatches.find(
     ({ material }) => !Array.isArray(material) && material.userData.chestSeam,
   );
@@ -374,9 +379,15 @@ export function batchChestsForRuntime(
 
   const handles = kits.map((kit, instance): RuntimeChestInstanceHandle => ({
     root,
-    updateLidMatrix(): void {
+    updateLidMatrix(release = 0): void {
       relativeMatrix(kit.lid, root, matrix);
+      if (hasp) swingHasp(pivot, kit, release).premultiply(matrix);
       for (const batch of lidBatches) {
+        if (batch === hasp) {
+          batch.setMatrixAt(instance, pivot);
+          batch.instanceMatrix.needsUpdate = true;
+          continue;
+        }
         // The luminous keyhole faces upward as the lid swings. Extinguish
         // only this insert, leaving the iron collar and other chests intact.
         batch.setMatrixAt(instance, batch === seam && kit.lid.rotation.x < -0.1 ? hidden : matrix);

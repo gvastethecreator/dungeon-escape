@@ -1,6 +1,35 @@
+import type { ControllerPose, FirstPersonController } from "../player/FirstPersonController";
+import type { StaticChestActor } from "./StaticDungeonActorTypes";
 import { FLOOR } from "../dungeon/generateDungeon";
 import type { DungeonData, DungeonRoom, GridCell } from "../dungeon/types";
 import { keepsNeighboursJoined, isProtectedTraversalCell, pickSpreadSeats } from "./PropPlacement";
+
+/** A saved position beside the old case may now be inside the wood. Keep the same side and view. */
+export function restoreBesideChest(
+  controller: Pick<FirstPersonController, "restorePose">,
+  pose: ControllerPose,
+  chests: readonly StaticChestActor[],
+) {
+  for (const { root } of chests) {
+    const dx = pose.x - root.position.x;
+    const dz = pose.z - root.position.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance > 1.16) continue;
+    const yaw = distance > 0 ? Math.atan2(dx, dz) : pose.yaw;
+    for (const turn of [0, Math.PI / 4, -Math.PI / 4]) {
+      for (let r = distance + 0.05; r <= 1.2; r += 0.05) {
+        if (
+          controller.restorePose({
+            ...pose,
+            x: root.position.x + r * Math.sin(yaw + turn),
+            z: root.position.z + r * Math.cos(yaw + turn),
+          })
+        )
+          return;
+      }
+    }
+  }
+}
 
 /** A treasure room of this many cells has space for a pair of chests. */
 const LARGE_TREASURE_CELLS = 36;
@@ -40,7 +69,7 @@ export class ChestSeatPlanner {
     for (const item of dungeon.decoration ?? []) {
       if (item.kind !== "chest") continue;
       const room = dungeon.rooms.find((room) => room.id === item.roomId);
-      if (room)
+      if (room && !isProtectedTraversalCell(dungeon, item))
         this.mapped.set(room.id, { room, cell: { x: item.x, y: item.y }, rotation: item.rot });
     }
     const distance = (room: DungeonRoom): number =>
