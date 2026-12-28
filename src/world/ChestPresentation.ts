@@ -19,6 +19,11 @@ export const CHEST_REWARD_RISE = 0.8;
 /** Small enough for the tallest reward to stay under the closed lid. It grows as it rises. */
 export const CHEST_REWARD_START_SCALE = 0.2;
 
+// A dormant mimic can still be the safe first chest. Follow its visible eye.
+export function chestLight(chest: StaticChestActor): number {
+  return chest.eye?.eye.visible || chest.reward.kind.endsWith("-curse") ? 0xff467b : 0xffb754;
+}
+
 /** Heavy lid: starts slowly, goes a little past the stop and settles there. */
 export function chestLidSwing(openness: number): number {
   const eased = openness * openness * (3 - 2 * openness);

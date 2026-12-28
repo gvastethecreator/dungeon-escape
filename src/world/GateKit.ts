@@ -1,6 +1,7 @@
 import { livingEyes, part } from "./LivingEye";
 import * as THREE from "three";
 import { createPassage } from "./GateTunnel";
+import { KEY_ORDER, type KeyId } from "../ui/copy";
 
 import type { BiomeId } from "../systems/BiomeIdentity";
 import type { DungeonMaterials } from "./MaterialLibrary";
@@ -68,10 +69,22 @@ export function createGate(
     for (let j = 0; j < 3; j++)
       stone.push(box(0.83, 0.198, 1.72, side * (1.62 + 0.17 * j), 3.75 + j * 0.2, -0.29));
   }
-  // Map each voussoir to a different patch of the wall. A worn corner and
-  // slightly different courses keep the radial joints visible in torchlight.
-  for (const [index, block] of arch.entries()) {
-    block.computeBoundingSphere();
+  // Sample different patches of the room stone at the same scale, even
+  // across the thin projecting courses and the deep reveals of the arch.
+  const blocks = [...arch, ...stone];
+  const edge = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  const size = new THREE.Vector3();
+  for (const [index, block] of blocks.entries()) {
+    block.computeBoundingBox();
+    const bounds = block.boundingBox!;
+    bounds.getCenter(center);
+    bounds.getSize(size);
+    // The backing slab fills a whole tile. Limit the patch offset before
+    // reducing the texel density of a block too large to fit in one tile.
+    const scale = Math.min(0.39, 1 / size.x, 1 / size.y);
+    const offsetX = Math.min(0.56 * scale, (1 - size.x * scale) / 2) * Math.cos(index);
+    const offsetY = Math.min(0.036, (1 - size.y * scale) / 2) * Math.sin(index);
     const uv = block.getAttribute("uv");
     const pos = block.getAttribute("position");
     const normal = block.getAttribute("normal");
@@ -79,21 +92,24 @@ export function createGate(
       const x = pos.getX(j),
         y = pos.getY(j),
         z = pos.getZ(j);
-      pos.setZ(j, z + 0.027 * Math.sin(x * 19 + y * 8));
+      if (index < arch.length) pos.setZ(j, z + 0.027 * Math.sin(x * 19 + y * 8));
+      // Round the shading towards the worn edges. Each block still owns
+      // its joint, so a grazing source picks out the separate courses.
+      if (normal.getZ(j) > 0.99) {
+        edge.set(x - center.x, y - center.y, 0).normalize();
+        normal.setXYZ(j, edge.x * 0.48, edge.y * 0.48, 0.877);
+      }
       // Use metres on both axes, including the long inside face of a wedge.
       const side = Math.abs(normal.getX(j)) > 0.707;
       const cap = Math.abs(normal.getY(j)) > 0.707;
       uv.setXY(
         j,
-        0.5 +
-          0.39 * (side ? z + 0.21 : x - block.boundingSphere!.center.x + 0.56 * Math.cos(index)),
-        0.5 +
-          0.39 * (cap ? z + 0.21 : y - block.boundingSphere!.center.y) +
-          0.036 * Math.sin(index),
+        0.5 + (side ? scale * (z + 0.21) : scale * (x - center.x) + offsetX),
+        0.5 + scale * (cap ? z + 0.21 : y - center.y) + offsetY,
       );
     }
   }
-  const frame = batch([...stone, ...arch], wall ?? m.stone);
+  const frame = batch(blocks, wall ?? m.stone);
   // The gate uses local stone UVs with the same shader as tiled room walls.
   if (wall) {
     const count = frame.geometry.getAttribute("position").count;
@@ -187,6 +203,9 @@ export function createGate(
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.56, 0.4), 2);
   leaf.add(mechanism);
   const v = new THREE.Vector3();
+  const seated = new Float32Array(KEY_ORDER.length);
+  root.userData.seated = seated;
+  root.userData.keyCharge = 0;
   function pose(t: number, travel: number, calm: boolean) {
     leaf.position.y = 3.19 * travel;
     root.userData.opening = leaf.position.y;
@@ -196,16 +215,19 @@ export function createGate(
       const turn = (ease(age, 0.21, 0.38) - 0.22) * Math.PI * 0.5;
       const c = Math.cos(turn),
         s = Math.sin(turn);
-      const scale = ease(age, 0, 0.09);
+      // Each bow stays in its own lock, regardless of pickup order. The
+      // staggered turns still follow the bolt sounds when the set is complete.
+      const seat = seated[i]!;
+      const scale = ease(seat, 0, 0.38);
       const x = side * 0.54,
         y = i < 2 ? 2.02 : 1.1;
-      const z = 0.54 + (calm ? 0 : 0.58) * (1 - ease(age, 0, 0.23));
-      const pulse = Math.max(0, 1 - Math.abs(age - 0.31) * 6);
+      const z = 0.54 + 0.58 * (1 - ease(seat, 0, 0.82));
+      const pulse = calm ? 0 : Math.max(0, 1 - Math.abs(age - 0.31) * 6);
       mount.makeRotationZ(side < 0 ? Math.PI : 0);
       mount.setPosition(x - side * 0.14 * ease(age, 0.28, 0.5), y, 0.165);
       bolts.setMatrixAt(i, mount);
       for (let j = offsets[i]!; j < offsets[i + 1]!; j++) {
-        colors.setXYZ(j, 1.8 + pulse * 46, 1.2 + pulse * 21, 0.8 + pulse * 6);
+        colors.setXYZ(j, 10 + pulse * 36, 5.6 + pulse * 18, 1.8 + pulse * 5);
         v.fromBufferAttribute(original, j);
         positions.setXYZ(
           j,
@@ -235,11 +257,23 @@ export function updateGate(
   calm = false,
   head?: THREE.Vector3Like,
   torch = false,
+  keys?: ReadonlySet<KeyId>,
 ) {
   const data = root.userData;
   const t = THREE.MathUtils.clamp(data.travel + (data.open ? dt : -dt), 0, 2.85);
   if (dt > 0 && head) data.look(dt, head, torch, calm, t);
-  if (t === data.travel) return;
+  const seated: Float32Array = data.seated;
+  let charge = 0;
+  let changed = false;
+  for (let i = 0; i < seated.length; i++) {
+    const found = data.open || keys?.has(KEY_ORDER[i]!);
+    const last = seated[i]!;
+    seated[i] = found ? (calm ? 1 : Math.min(1, last + dt * 4)) : 0;
+    if (last !== seated[i]) changed = true;
+    charge += ease(seated[i]!, 0, 1);
+  }
+  if (t === data.travel && !changed) return;
+  data.keyCharge = charge;
   data.travel = t;
   const gap = ease(t, 1.56, 2.77);
   data.pose(

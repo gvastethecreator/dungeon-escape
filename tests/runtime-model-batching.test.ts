@@ -150,6 +150,14 @@ describe("runtime model batching", () => {
     const unchanged = new THREE.Matrix4();
     lidBatch.getMatrixAt(0, unchanged);
     expect(unchanged.equals(unchangedBefore)).toBe(true);
+    const seam = result.root.children.find(
+      (mesh) =>
+        mesh instanceof THREE.InstancedMesh && mesh.material.name === "Shared chest seam light",
+    ) as THREE.InstancedMesh;
+    seam.getMatrixAt(1, after);
+    seam.getMatrixAt(0, unchanged);
+    expect(after.getMaxScaleOnAxis()).toBe(0);
+    expect(unchanged.getMaxScaleOnAxis()).toBeGreaterThan(0);
     expect(closedBounds[0]!.isEmpty()).toBe(false);
     expect(kits[0]!.lid.userData.hinge.axis).toEqual([1, 0, 0]);
   });
