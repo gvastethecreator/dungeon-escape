@@ -23,6 +23,7 @@ import { frostRime } from "./FrostDetail";
 import { galleryRims } from "./ColdOpenings";
 import { stainTimber, washedEdge } from "./SunkenDetail";
 import { strandDebris } from "./SunkenBanks";
+import { BurntHalls } from "./BurntHalls";
 
 interface Floor {
   materials: DungeonMaterials;
@@ -48,6 +49,7 @@ type Stone = { x: number; z: number; index: number; dx: number; dz: number; age:
 
 export class FloorScenes {
   growth?: LivingGrowth;
+  heat?: BurntHalls["heat"];
   private readonly batches: { around: (x: number, z: number) => void }[] = [];
   private lastX = Infinity;
   private lastZ = Infinity;
@@ -591,6 +593,11 @@ export function* dressFloor(floor: Floor) {
   if (effects.growth) {
     effects.growth.gate(dungeon, tile, props, floor.site);
     floor.add(effects.growth.build());
+  }
+  if (mood === "molten" && staged) {
+    const halls = new BurntHalls(props, floor.height);
+    halls.entrance(dungeon, tile);
+    effects.heat = halls.heat;
   }
   if (mood === "sunken") strandDebris(dungeon, tile, occupancy, props, debris);
   if (mood === "frost" || mood === "sunken") galleryRims(dungeon, tile, floor.rim);

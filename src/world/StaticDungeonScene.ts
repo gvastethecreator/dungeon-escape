@@ -932,6 +932,7 @@ export class StaticDungeonScene {
           floorBuild.occupancy,
           life.sites,
           this.wallHeight,
+          floorBuild.runtime.fixedSceneEffects.floorScenes?.heat,
         );
       this.commitStaticContactShadows();
       yield;

@@ -54,7 +54,7 @@ export function moltenSeam(
 // The visible aperture and its contribution to the local light grid share a seat.
 export class FireTraces {
   readonly sources: {
-    kind: "grate" | "cinders" | "vault" | "fissure" | "flue";
+    kind: "grate" | "cinders" | "vault" | "fissure" | "flue" | "kiln";
     x: number;
     y: number;
     z: number;
@@ -73,7 +73,9 @@ export class FireTraces {
     occupancy: FloorOccupancyGrid,
     sites: readonly ScenePlace[],
     ceiling: number,
+    fixtures?: FireTraces["sources"],
   ) {
+    if (fixtures) this.sources.push(...fixtures);
     const molten = mood === "molten";
     for (const cell of cells) {
       const { x, y } = cell;
@@ -242,7 +244,9 @@ export class FireTraces {
       // Reduced motion builds a single batch for the entire floor.
       const gain = reduced ? 0.84 : p.gain;
       if (!gain) continue;
-      if (p.kind === "flue") {
+      if (p.kind === "kiln") {
+        motes.add("vent", p.x, p.y, p.z, 0.28, 0.36, p.yaw, Math.PI / 2, 0xffbd64, gain);
+      } else if (p.kind === "flue") {
         motes.add("vent", p.x, p.y, p.z, 0.51, 0.29, p.yaw, Math.PI / 2, 0xff8d37, gain);
       } else if (p.kind === "fissure") {
         motes.add(
