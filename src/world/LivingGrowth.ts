@@ -7,6 +7,7 @@ import type { SceneGeometry } from "./SceneGeometry";
 import type { ScenePlace } from "./ScenePlaces";
 import { trailingIvy } from "./TrailingIvy";
 import { RootVault } from "./RootVault";
+import { pendantFungus } from "./PendantFungus";
 
 const { sin, cos } = Math;
 
@@ -80,6 +81,8 @@ export class LivingGrowth {
   readonly roots = new RootVault();
   readonly lights: { position: THREE.Vector3; tint: number; power: number }[] = [];
   private readonly poses: THREE.Matrix4[] = [];
+  private readonly caps: THREE.Matrix4[] = [];
+  private pendant?: THREE.InstancedMesh;
 
   private shelves(frame: THREE.Matrix4, size: number, count: number) {
     const pose = new THREE.Object3D();
@@ -150,6 +153,22 @@ export class LivingGrowth {
 
   constructor(private readonly mood: "verdant" | "fungal") {}
 
+  private cap(
+    frame: THREE.Matrix4,
+    x: number,
+    z: number,
+    drop: number,
+    radius: number,
+    tilt: number,
+  ) {
+    const pose = new THREE.Object3D();
+    pose.rotation.set(0.1 * sin(x * 5), z * 2, tilt);
+    pose.scale.set(radius, drop, radius * 0.87);
+    pose.position.set(x, -drop, z);
+    pose.updateMatrix();
+    this.caps.push(pose.matrix.premultiply(frame));
+  }
+
   // The entrance opens towards the exit. The crossing roots hang entirely
   // above the lane and disappear back into the roof on both sides.
   entrance(dungeon: DungeonData, tile: number, height: number) {
@@ -159,7 +178,22 @@ export class LivingGrowth {
     const frame = new THREE.Matrix4()
       .makeRotationY(yaw)
       .setPosition(origin.x - 6.8 * sin(yaw), height, origin.z - 6.8 * cos(yaw));
-    if (this.mood !== "verdant") return;
+    if (this.mood === "fungal") {
+      // One broad fruit and two younger clusters on either side of the opening.
+      this.cap(frame, -0.86, 0.26, 1.51, 1.16, 0.16);
+      this.cap(frame, -2.16, 0.63, 1.09, 0.69, -0.13);
+      this.cap(frame, -1.97, 1.31, 1.68, 0.38, -0.16);
+      this.cap(frame, 0.42, -0.28, 0.88, 0.56, 0.04);
+      this.cap(frame, 1.76, -0.23, 1.34, 0.83, -0.13);
+      this.cap(frame, 1.18, 0.52, 1.8, 0.34, 0.19);
+      this.cap(frame, 2.54, 0.54, 1.59, 0.43, -0.15);
+      this.lights.push({
+        position: new THREE.Vector3(-0.86, -1.76, 0.26).applyMatrix4(frame),
+        tint: 0xd5ed72,
+        power: 11,
+      });
+      return;
+    }
     for (const side of [-1, 1]) {
       const arch = frame
         .clone()
@@ -360,10 +394,13 @@ export class LivingGrowth {
   // The floor refreshes its nearby sets every three metres. Keep the full
   // floor sphere for frustum tests, and send only nearby transforms.
   around(x: number, z: number) {
-    const mesh = this.mesh;
-    if (!mesh) return;
+    if (this.mesh) this.nearby(this.mesh, this.poses, x, z);
+    if (this.pendant) this.nearby(this.pendant, this.caps, x, z);
+  }
+
+  private nearby(mesh: THREE.InstancedMesh, poses: THREE.Matrix4[], x: number, z: number) {
     mesh.count = 0;
-    for (const pose of this.poses) {
+    for (const pose of poses) {
       const e = pose.elements;
       if ((e[12] - x) ** 2 + (e[14] - z) ** 2 < 17 ** 2) mesh.setMatrixAt(mesh.count++, pose);
     }
@@ -374,7 +411,7 @@ export class LivingGrowth {
     }
   }
 
-  build() {
+  build(add: (mesh: THREE.Mesh) => void) {
     const vine = this.mood === "verdant";
     const mesh = new THREE.InstancedMesh(
       vine ? trailingIvy() : bracket(),
@@ -388,10 +425,18 @@ export class LivingGrowth {
       this.poses.length,
     );
     mesh.name = vine ? "Trailing ivy" : "Luminous bracket fungi";
-    for (const [i, pose] of this.poses.entries()) mesh.setMatrixAt(i, pose);
-    mesh.computeBoundingSphere();
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    function register(batch: THREE.InstancedMesh, poses: THREE.Matrix4[]) {
+      for (const [i, pose] of poses.entries()) batch.setMatrixAt(i, pose);
+      batch.computeBoundingSphere();
+      batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      add(batch);
+    }
     this.mesh = mesh;
-    return mesh;
+    register(mesh, this.poses);
+    if (this.caps.length) {
+      this.pendant = new THREE.InstancedMesh(pendantFungus(), mesh.material, this.caps.length);
+      this.pendant.name = "Hanging fruiting bodies";
+      register(this.pendant, this.caps);
+    }
   }
 }

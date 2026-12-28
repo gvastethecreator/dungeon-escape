@@ -599,7 +599,7 @@ export function* dressFloor(floor: Floor) {
         floor,
       );
     effects.growth.gate(dungeon, tile, props, floor.site);
-    floor.add(effects.growth.build());
+    effects.growth.build(floor.add);
   }
   if (mood === "sunken") strandDebris(dungeon, tile, occupancy, props, debris);
   if (mood === "frost" || mood === "sunken") galleryRims(dungeon, tile, floor.rim);
