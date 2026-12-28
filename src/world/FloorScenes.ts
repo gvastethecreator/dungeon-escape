@@ -9,6 +9,7 @@ import { FloorOccupancyBit as Bit, type FloorOccupancyGrid } from "./FloorOccupa
 import { isProtectedTraversalCell, keepsNeighboursJoined } from "./PropPlacement";
 import { FloorLitter } from "./FloorLitter";
 import { LivingGrowth } from "./LivingGrowth";
+import { getReadableRootMaterial } from "./LocalModelMaterials";
 import { SceneGeometry } from "./SceneGeometry";
 import { scenePlaces, type ScenePlace } from "./ScenePlaces";
 import { deposit } from "./SurfaceWear";
@@ -589,6 +590,14 @@ export function* dressFloor(floor: Floor) {
   if (mood === "grim" && staged) grimVigils(dungeon, tile, props, occupancy, debris, floor.site);
   if (mood === "obsidian") chippedFeet(props, dungeon, tile);
   if (effects.growth) {
+    effects.growth.entrance(dungeon, tile, floor.height);
+    if (mood === "verdant")
+      effects.batch(
+        effects.growth.roots,
+        getReadableRootMaterial(floor.materials),
+        "Vault roots",
+        floor,
+      );
     effects.growth.gate(dungeon, tile, props, floor.site);
     floor.add(effects.growth.build());
   }

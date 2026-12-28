@@ -6,6 +6,7 @@ import { salvagePart } from "./AbandonedPlaces";
 import type { SceneGeometry } from "./SceneGeometry";
 import type { ScenePlace } from "./ScenePlaces";
 import { trailingIvy } from "./TrailingIvy";
+import { RootVault } from "./RootVault";
 
 const { sin, cos } = Math;
 
@@ -76,6 +77,7 @@ function gateVotives(
 }
 
 export class LivingGrowth {
+  readonly roots = new RootVault();
   readonly lights: { position: THREE.Vector3; tint: number; power: number }[] = [];
   private readonly poses: THREE.Matrix4[] = [];
 
@@ -147,6 +149,61 @@ export class LivingGrowth {
   }
 
   constructor(private readonly mood: "verdant" | "fungal") {}
+
+  // The entrance opens towards the exit. The crossing roots hang entirely
+  // above the lane and disappear back into the roof on both sides.
+  entrance(dungeon: DungeonData, tile: number, height: number) {
+    const { spawn, exit } = dungeon;
+    const yaw = Math.atan2(spawn.x - exit.x, spawn.y - exit.y);
+    const origin = gridToWorld(dungeon, spawn, tile);
+    const frame = new THREE.Matrix4()
+      .makeRotationY(yaw)
+      .setPosition(origin.x - 6.8 * sin(yaw), height, origin.z - 6.8 * cos(yaw));
+    if (this.mood !== "verdant") return;
+    for (const side of [-1, 1]) {
+      const arch = frame
+        .clone()
+        .multiply(new THREE.Matrix4().makeRotationY(side < 0 ? Math.PI : 0));
+      this.roots.branch(arch, [
+        [-3.6, 0.24, 0.61, 0.57],
+        [-2.61, -0.81, 0.36, 0.43],
+        [-1.98, -1.11, 0.42, 0.34],
+        [-0.67, -0.48, 0.11, 0.25],
+        [0.17, -0.54, 0.15, 0.18],
+        [1.23, 0.21, 0.91, 0.11],
+      ]);
+      this.roots.branch(arch, [
+        [-2.6, -0.81, 0.36, 0.25],
+        [-1.96, -0.96, 0.87, 0.21],
+        [-1.18, -0.71, 1.14, 0.14],
+        [-0.61, 0.12, 2.05, 0.076],
+      ]);
+      this.roots.branch(arch, [
+        [-2.4, -0.93, 0.4, 0.17],
+        [-2.83, -1.19, -0.2, 0.16],
+        [-3.53, -0.89, -1.07, 0.14],
+        [-4.05, 0.2, -2.02, 0.08],
+      ]);
+      for (let i = 0; i < 10; i++) {
+        const x = -2.55 + i * 0.18;
+        const y = -1.02 + Math.max(0, x + 2) * 0.49;
+        const shoot = new THREE.Matrix4()
+          .makeTranslation(x, y, 0.43 - 0.25 * Math.max(0, x + 2))
+          .premultiply(arch);
+        this.ivy(
+          shoot,
+          0.51 + 0.39 * sin(i * 2.71 + side) + 0.2 * Math.abs(x / 2.5),
+          0.45 * cos(i * 2.13),
+        );
+      }
+    }
+    this.roots.endCell(frame.elements[12], frame.elements[14]);
+    this.lights.push({
+      position: new THREE.Vector3(-0.38, -1.32, 0.66).applyMatrix4(frame),
+      power: 12,
+      tint: 0xf1efaa,
+    });
+  }
 
   private ivy(frame: THREE.Matrix4, length: number, lean: number, pitch = 0) {
     const pose = new THREE.Object3D();
