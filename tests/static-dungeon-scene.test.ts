@@ -650,7 +650,7 @@ describe("StaticDungeonScene", () => {
         lights: 12,
         props: 176,
       });
-      expect(backrooms.fireEffects.filter((fire) => fire.takeable)).toHaveLength(4);
+      expect(backrooms.fireEffects.filter((fire) => fire.takeable)).toHaveLength(3);
       expect(backrooms.solidCells.size).toBe(29);
       expect(backrooms.solidColliders).toHaveLength(32);
       expect(backrooms.keyPlacements.map((placement) => placement.keyId)).toEqual([...KEY_ORDER]);
@@ -768,7 +768,10 @@ describe("StaticDungeonScene", () => {
     world.setDecorDensity(0.72);
     try {
       world.setDungeon(dungeon, getDungeonMood("ash"));
-      const torch = world.getActiveFloorRuntime()!.fires.find((fire) => fire.takeable)!;
+      const torches = world.getActiveFloorRuntime()!.fires.filter((fire) => fire.takeable);
+      expect(torches).toHaveLength(5);
+      const torch = torches[0]!;
+      const replacement = Math.round(world.handTorchDuration / 3);
       const player = torch.root.position
         .clone()
         .add(new THREE.Vector3(0, 0, 1.2).applyQuaternion(torch.root.quaternion));
@@ -779,7 +782,8 @@ describe("StaticDungeonScene", () => {
         player,
       );
       expect(world.update(0.016, player, false).collectedPickup?.kind).toBe("hand-torch");
-      expect(world.handTorchRemaining).toBe(world.handTorchDuration);
+      expect(world.handTorchRemaining).toBe(replacement);
+      expect(world.handTorchDuration).toBe(replacement);
       expect(torch.taken).toBe(true);
       const items = world.itemProgress;
       const first = collectMapBatches(scene);
@@ -815,6 +819,7 @@ describe("StaticDungeonScene", () => {
       const restored = world.getActiveFloorRuntime()!.fires.find((fire) => fire.takeable)!;
       expect(restored.taken).toBe(false);
       world.restoreRuntimeProgress({ difficultyElapsed: 0, items, handTorchRemaining: 0 }, player);
+      expect(world.handTorchDuration).toBe(replacement);
       expect(restored.flame.visible).toBe(false);
       expect(restored.audio).toBe(false);
       world.update(0.016, player, false);

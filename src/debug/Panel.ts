@@ -186,8 +186,8 @@ export class Panel {
       el(
         "span",
         t(
-          "At 25% or less, walk past a wall torch to take it automatically.",
-          "Con 25 % o menos, pasá junto a una antorcha de pared para recogerla automáticamente.",
+          "At 25% or less, pass a wall torch to take it. One third of the starting time, no protection. Caged lamps stay fixed.",
+          "Con un 25 % o menos, recogés antorchas al pasar. Duran un tercio de la inicial, sin protección. Los faroles con rejas son fijos.",
         ),
       ),
     );

@@ -44,6 +44,13 @@ describe("hand torch fuel", () => {
     tickRunPowerRuntime(state, 30);
     expect(torchRepels(state)).toBe(false);
     expect(isHandTorchOn(state)).toBe(true);
+    restoreRunPowerRuntime(state, {
+      handTorchRemaining: 59,
+      items: { spare: 0, load: 0, bitten: [], collected: ["torch:12:34"] },
+    });
+    expect(state.handTorchDuration).toBe(60);
+    expect(state.handTorchSeconds).toBe(59);
+    expect(torchRepels(state)).toBe(false);
     expect(tickHandTorch(15, 4)).toBeCloseTo(11);
     expect(tickHandTorch(0.4, 1)).toBe(0);
     expect(isHandTorchActive(0)).toBe(false);

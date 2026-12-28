@@ -65,6 +65,7 @@ export interface RunPowerRuntimeState {
   luminousWardSeconds: number;
   mobilityBoostSeconds: number;
   fogClearSeconds: number;
+  mapTorchDuration: number;
   handTorchDuration: number;
   handTorchSeconds: number;
   slowCurseSeconds: number;
@@ -112,6 +113,7 @@ export function createRunPowerRuntime(): RunPowerRuntimeState {
     luminousWardSeconds: 0,
     mobilityBoostSeconds: 0,
     fogClearSeconds: 0,
+    mapTorchDuration: 0,
     handTorchDuration: 0,
     handTorchSeconds: 0,
     slowCurseSeconds: 0,
@@ -137,7 +139,8 @@ export function resetRunPowerRuntime(
   state.luminousWardSeconds = 0;
   state.mobilityBoostSeconds = 0;
   state.fogClearSeconds = 0;
-  state.handTorchDuration = options.torchDuration ?? 0;
+  state.mapTorchDuration = options.torchDuration ?? 0;
+  state.handTorchDuration = state.mapTorchDuration;
   state.handTorchSeconds = state.handTorchDuration;
   state.slowCurseSeconds = 0;
   state.frenzyCurseSeconds = 0;
@@ -184,6 +187,10 @@ export function restoreRunPowerRuntime(
   state.mapRevealed = progress.mapRevealed === true;
   state.mobilityBoostSeconds = Math.max(0, progress.mobilityBoostRemaining ?? 0);
   state.fogClearSeconds = Math.max(0, progress.fogClearRemaining ?? 0);
+  // Every replacement on this floor has the same life, even across a save.
+  state.handTorchDuration = progress.items?.collected.some((id) => id.startsWith("torch:"))
+    ? wallTorchDuration(state)
+    : state.mapTorchDuration;
   state.handTorchSeconds = Math.min(
     state.handTorchDuration,
     Math.max(0, progress.handTorchRemaining ?? state.handTorchDuration),
@@ -293,8 +300,13 @@ export function isHandTorchOn(state: RunPowerRuntimeState): boolean {
   return isHandTorchActive(state.handTorchSeconds);
 }
 
+export function wallTorchDuration(state: RunPowerRuntimeState): number {
+  return Math.round(state.mapTorchDuration / 3);
+}
+
 export function torchRepels(state: RunPowerRuntimeState): boolean {
   return (
+    state.handTorchDuration === state.mapTorchDuration &&
     isHandTorchOn(state) &&
     state.handTorchDuration - state.handTorchSeconds < HAND_TORCH_REPEL_SECONDS
   );

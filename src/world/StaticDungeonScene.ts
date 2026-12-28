@@ -2480,7 +2480,14 @@ export class StaticDungeonScene {
       : floorPlan?.light.mode === "classic"
         ? floorPlan.light.torchTarget
         : Math.max(10, Math.round((12 + dungeon.rooms.length * 0.7) * this.decorDensity));
-    const torches = selectTorchSeats(candidates, floorPlan?.objectives ?? [], target);
+    const takeable = office ? 3 : 5;
+    const torches = selectTorchSeats(
+      dungeon,
+      candidates,
+      floorPlan?.objectives ?? [],
+      target,
+      takeable,
+    );
 
     for (const [index, candidate] of torches.entries()) {
       const wall = gridToWorld(dungeon, candidate.wall, this.tileSize);
@@ -2492,7 +2499,7 @@ export class StaticDungeonScene {
       );
       this.reserveWallObjectCell(candidate.floor);
       soot.mark(candidate.wall, candidate.floor);
-      this.addTorch(position, index * 1.73, direction, index < 4);
+      this.addTorch(position, index * 1.73, direction, index < takeable);
       yield;
     }
 
@@ -2604,9 +2611,9 @@ export class StaticDungeonScene {
     position: THREE.Vector3,
     phase: number,
     facing: THREE.Vector3,
-    route: boolean,
+    takeable: boolean,
   ): void {
-    const fixtureKind = !route && Math.floor(phase * 10) % 4 === 0 ? "lantern" : "torch";
+    const fixtureKind = takeable ? "torch" : "lantern";
     const torch =
       fixtureKind === "lantern"
         ? createWallLantern(position, facing, true, this.materials)
@@ -2627,8 +2634,7 @@ export class StaticDungeonScene {
       phase,
       losOpen: true,
       losAge: deterministicLosAge(phase),
-      // Lit wall sconces are grab targets; empty mounts stay decor-only.
-      takeable: fixtureKind === "torch",
+      takeable,
       taken: false,
     };
     torch.root.userData.wallTorchTakeable = true;

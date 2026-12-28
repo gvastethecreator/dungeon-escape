@@ -1,5 +1,6 @@
 import type { DungeonData, GridCell } from "../dungeon/types";
-import type { RunPowerRuntimeState } from "../game/RunPowerRuntime";
+import { floodFill } from "../dungeon/generateDungeon";
+import { wallTorchDuration, type RunPowerRuntimeState } from "../game/RunPowerRuntime";
 import type { Vector3 } from "three";
 import { hasGridLineOfSight } from "./LightOcclusion";
 import { WORLD_TILE_SIZE } from "./WorldMetrics";
@@ -86,18 +87,21 @@ export function takeNearbyTorch(
   }
   if (!best) return;
   extinguishTakenWallTorch(best);
+  powers.handTorchDuration = wallTorchDuration(powers);
   powers.handTorchSeconds = powers.handTorchDuration;
   return best;
 }
 
 type WallSeat = { wall: GridCell; floor: GridCell };
 
-// Claim four separated approaches before filling the existing fixture budget.
+// Prefer reachable walls near the objectives. The remaining seats hold caged lamps.
 // The candidate list already excludes blocked cells and is shuffled by floor seed.
 export function selectTorchSeats(
+  dungeon: DungeonData,
   candidates: WallSeat[],
   keys: readonly { cell: GridCell }[],
   target: number,
+  takeable: number,
 ) {
   const seats: WallSeat[] = [];
   const clear = (wall: GridCell, gap: number) => {
@@ -107,14 +111,22 @@ export function selectTorchSeats(
     }
     return true;
   };
-  for (const { cell } of keys) {
+  const index = (cell: GridCell) => cell.y * dungeon.width + cell.x;
+  const gate = floodFill(dungeon.grid, dungeon.exit).distances;
+  const approaches = keys.map(({ cell }) => cell);
+  if (takeable < keys.length + 1) {
+    // Backrooms has only two key approaches. Space them out along the return route.
+    approaches.sort((a, b) => gate[index(b)]! - gate[index(a)]!);
+    approaches.splice(1, 1);
+  }
+  for (const cell of [dungeon.exit, ...approaches]) {
+    if (seats.length >= takeable) break;
+    const distances = cell === dungeon.exit ? gate : floodFill(dungeon.grid, cell).distances;
     let best = Infinity;
     let seat;
     for (const candidate of candidates) {
-      const x = candidate.floor.x - cell.x,
-        y = candidate.floor.y - cell.y;
-      const d = x * x + y * y;
-      if (d < best && clear(candidate.wall, 5)) {
+      const d = distances[index(candidate.floor)]!;
+      if (d >= 0 && d < best && clear(candidate.wall, 5)) {
         best = d;
         seat = candidate;
       }

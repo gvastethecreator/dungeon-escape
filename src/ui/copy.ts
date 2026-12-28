@@ -184,8 +184,8 @@ export const COPY = {
     clarity: `Fog thins for ${FOG_CLEAR_DURATION_SECONDS} seconds.`,
     get handTorch() {
       return mapLanguage === "es"
-        ? "Cuando quede un cuarto de luz o se apague, pasá junto a una antorcha de pared para tomarla."
-        : "When a quarter of the light remains or the flame goes out, walk past a wall torch to take it.";
+        ? "Con un 25 % o menos, recogés antorchas de pared al pasar. Duran un tercio de la inicial y no repelen enemigos."
+        : "At 25% or less, take wall torches by walking past. They last a third as long as your first torch and do not repel enemies.";
     },
     swarmCurse: "The dungeon swarms. Monster pressure doubles on this floor.",
     slowCurse: `Your limbs are heavy for ${SLOW_CURSE_DURATION_SECONDS} seconds.`,
