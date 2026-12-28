@@ -164,7 +164,7 @@ export function* dressFloor(floor: Floor) {
   const props = new SceneGeometry();
   const groups = new RoomGroups(floor.materials, mood, floor.height);
   const staged = dungeon.options.circuit === "campaign";
-  const halls = staged && floor.joinery ? new BurntHalls(props, floor.height) : undefined;
+  const halls = floor.joinery ? new BurntHalls(props, floor.height) : undefined;
   const marks = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(),
     new THREE.MeshBasicMaterial({
@@ -601,12 +601,12 @@ export function* dressFloor(floor: Floor) {
     floor.add(effects.growth.build());
   }
   if (floor.joinery && halls) {
-    halls.entrance(dungeon, tile, mood === "molten");
+    if (staged) halls.entrance(dungeon, tile, mood === "molten");
     if (mood === "molten") halls.keyRooms(dungeon, tile, occupancy);
     else halls.gallery(dungeon, tile);
     halls.passages(dungeon, tile, occupancy, mood === "molten");
     effects.batch(halls.fittings, floor.joinery, "Burnt hall fittings", floor);
-    if (mood === "molten")
+    if (halls.fittings.hot)
       effects.batch(
         halls.fittings.hot,
         new THREE.MeshBasicMaterial({ vertexColors: true }),

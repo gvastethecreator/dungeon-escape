@@ -227,6 +227,7 @@ export class BurntHalls {
         const { x, z } = gridToWorld(dungeon, pier, tile);
         const dx = Math.sign(room.center.x - pier.x),
           dz = Math.sign(room.center.y - pier.y);
+        if (!dx || !dz) continue;
         this.face(x, z, Math.atan2(0, dz));
         const top = this.height - 0.12;
         // A mortised post ties each surviving capital into the rafters.

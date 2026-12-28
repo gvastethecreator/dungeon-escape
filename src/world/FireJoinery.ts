@@ -59,7 +59,7 @@ export function ceramicFlues(size: number) {
 
 // One culled batch of dressed oak in Ash, wrought iron in Molten.
 export class FireJoinery extends SceneGeometry {
-  readonly hot = new SceneGeometry();
+  hot?: SceneGeometry;
 
   // Narrow gaps between the dark iron ribs expose the orange refractory
   // lining. Build it on the same radii as the outer shell, visible from below.
@@ -73,6 +73,7 @@ export class FireJoinery extends SceneGeometry {
     tint: number,
     ribs: number,
   ) {
+    this.hot ??= new SceneGeometry();
     const step = (2 * Math.PI) / ribs;
     const matrix = frame.clone().multiply(pose);
     for (let i = 0; i < ribs; i++) {
@@ -90,7 +91,7 @@ export class FireJoinery extends SceneGeometry {
 
   override endCell(x: number, z: number) {
     super.endCell(x, z);
-    this.hot.endCell(x, z);
+    this.hot?.endCell(x, z);
   }
   beam(
     frame: Matrix4,

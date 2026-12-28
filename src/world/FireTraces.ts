@@ -86,7 +86,6 @@ export class FireTraces {
     ceiling: number,
     fixtures?: FireTraces["sources"],
   ) {
-    if (fixtures) this.sources.push(...fixtures);
     const molten = mood === "molten";
     for (const cell of cells) {
       const { x, y } = cell;
@@ -124,6 +123,7 @@ export class FireTraces {
         break;
       }
     }
+    if (fixtures) this.sources.push(...fixtures);
     if (!molten) {
       for (const { x, z, yaw, kind } of sites) {
         if (kind !== "workshop" && kind !== "store" && kind !== "archive" && kind !== "workbench")
