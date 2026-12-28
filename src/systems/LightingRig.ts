@@ -273,7 +273,12 @@ export class LightingRig {
   private readonly rewardTint = new THREE.Color(0xffc161);
   private readonly healTint = new THREE.Color(0xff6954);
 
-  flashShotgun(power: number, eye: THREE.Vector3, direction: THREE.Vector3) {
+  flashShotgun(
+    power: number,
+    eye: THREE.Vector3,
+    direction: THREE.Vector3,
+    bounce?: { point: THREE.Vector3; gain: number },
+  ) {
     this.saveLantern();
     const fill = this.playerFill,
       beam = this.playerBeam;
@@ -294,8 +299,18 @@ export class LightingRig {
     beam.distance = 12;
     beam.angle = 1.06;
     fill.intensity += 56 * power;
+    // Hand the existing fill to the struck body as the muzzle falls away.
+    // It never follows the camera around a corner or adds a second pulse.
+    if (bounce) {
+      const carry = 1 - THREE.MathUtils.smoothstep(power, 0.17, 0.93);
+      fill.position.lerp(bounce.point, carry);
+      fill.distance = THREE.MathUtils.lerp(fill.distance, 3.55, carry);
+      fill.color.lerp(this.reboundTint, carry);
+      fill.intensity = Math.max(fill.intensity, 14.5 * bounce.gain);
+    }
     beam.intensity += 210 * power;
   }
+  private readonly reboundTint = new THREE.Color(0xffddb7);
   private readonly shotTint = new THREE.Color(0xffa34e);
 
   update(

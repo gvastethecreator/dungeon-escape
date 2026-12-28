@@ -47,7 +47,6 @@ export interface EnemyPresentationActor {
   castBearing?: number;
   castLightX?: number;
   castLightZ?: number;
-  deathFrame?: TurnFrame;
   bearing?: number;
   targetBearing?: number;
   projectedWidth?: number;
@@ -292,7 +291,7 @@ export class EnemyPresentation {
     });
     this.position.set(actor.position.x + offset.x, layout.y, actor.position.z + offset.z);
     this.shadowRotation.setFromEuler(this.euler.set(-Math.PI / 2, actor.yaw, 0, "YXZ"));
-    this.scale.set(layout.width * 1.52, layout.depth * 0.82, 1);
+    this.scale.set(layout.width * 1.73, layout.depth * 1.05, 1);
     actor.shadowBatch.setMatrixAt(
       actor.shadowInstanceIndex,
       this.matrix.compose(this.position, this.shadowRotation, this.scale),
@@ -407,7 +406,6 @@ export class EnemyPresentation {
         actor.castPose = pose;
         actor.castBearing = actor.bearing;
         actor.turnFrame = strip[pose * 8 + view];
-        actor.deathFrame = turns.death[view];
         actor.projectedWidth = viewWidth(strip[pose * 8]);
       } else {
         // Single-angle sheets keep their own skin. Bank the plane into the

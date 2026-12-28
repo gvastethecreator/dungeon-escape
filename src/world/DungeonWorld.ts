@@ -1718,6 +1718,26 @@ export class DungeonWorld {
   windSpeed = 0;
   readonly spinCenter = new THREE.Vector2();
   readonly windDirection = new THREE.Vector2(0, 1);
+  /** Floor-local wound and outward direction. Force and amount are multipliers. */
+  fluidImpact(
+    kind: EnemyActor["kind"],
+    point: THREE.Vector3Like,
+    direction: THREE.Vector3Like,
+    force = 1,
+    amount = 1,
+  ) {
+    if (this.shotRoom)
+      this.shotgunBlastVfx?.fluidImpact(
+        kind,
+        point,
+        direction,
+        force,
+        amount,
+        this.shotRoom,
+        this.reducedMotion,
+      );
+  }
+
   private powerStrike(actor: EnemyActor, origin?: THREE.Vector3Like, pushed = false) {
     if (!this.shotRoom) return;
     const fx = response(actor);
@@ -1889,8 +1909,9 @@ export class DungeonWorld {
       delta,
       viewer,
       frameDelta,
-      this.shotgunBlastVfx.root.visible ? this.shotgunWarmth(this.warmthEye.copy(viewer)) : 0,
+      this.shotgunBlastVfx.moving ? this.shotgunWarmth(this.warmthEye.copy(viewer)) : 0,
       shellPort,
+      camera,
     );
     const runtime = this.activeFloorRuntime;
     // Gameplay and decorative state advance only on the active slab. Nearby
@@ -2109,6 +2130,16 @@ export class DungeonWorld {
       dt,
       this.activeEnemyRuntime?.floorSlabY ?? 0,
     );
+  }
+  get shotSpray() {
+    return this.shotgunBlastVfx?.backsplash;
+  }
+  takeFluidContact() {
+    return this.shotgunBlastVfx?.takeContact();
+  }
+  get shotBounce() {
+    const bounce = this.shotgunBlastVfx?.bounce;
+    return bounce?.gain && !this.reducedMotion && !this.handTorchBurn ? bounce : undefined;
   }
   get shotgunFlash() {
     return this.shotgunBlastVfx?.illumination ?? 0;

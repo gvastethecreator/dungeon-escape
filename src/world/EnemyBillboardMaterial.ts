@@ -456,13 +456,13 @@ export function createEnemyContactShadowMaterial(
       const ny = ((y + 0.5) / size) * 2 - 1;
       // Two pressure points merge under the belly, with a narrow toe edge.
       const toe = Math.hypot((Math.abs(nx) - 0.54) * 1.7, ny * 1.06);
-      const belly = Math.hypot(nx, ny * 1.45);
-      const alpha = Math.max(0, 1 - toe, 0.92 - belly * 0.92);
+      const belly = Math.hypot(nx, ny * 1.7);
+      const alpha = Math.max(0, 1 - toe, 0.96 - belly * 0.98);
       const offset = (y * size + x) * 4;
       data[offset] = 8;
       data[offset + 1] = 7;
       data[offset + 2] = 6;
-      data[offset + 3] = Math.round(alpha * alpha * (3 - 2 * alpha) * 215);
+      data[offset + 3] = Math.round(alpha * alpha * (3 - 2 * alpha) * 255);
     }
   }
   const map = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);

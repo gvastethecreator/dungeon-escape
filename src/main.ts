@@ -3917,7 +3917,10 @@ function stepRun(
       for (const mark of [0.32, 0.63, 0.94, 1.25, 1.49])
         if (gateTime < mark && world.gateTime >= mark) audio.play("metal", world.gatePosition);
     }
+    const contact = world.takeFluidContact();
+    if (contact) audio.fluidContact(contact);
     const shot = worldUpdate.shotgunFire;
+    if (shot?.hits && world.shotSpray) hurt.splash(world.shotSpray);
     if (shot?.hits)
       audio.shotgunKill(shot.hits, shot.bigKill, shot.shells === 0 && world.spareShells === 0);
     audio.hushForSun(world.sunCharging);
@@ -4101,7 +4104,9 @@ function lightView(delta: number): number {
         (0.83 + 0.14 * hurt.tick + (world.reducedMotion ? 0 : 0.09 * Math.sin(hurt.clock * 17))),
       playerPosition,
     );
-  if (world.shotgunFlash) lighting.flashShotgun(world.shotgunFlash, playerPosition, lanternForward);
+  const bounce = world.shotBounce;
+  if (world.shotgunFlash || bounce)
+    lighting.flashShotgun(world.shotgunFlash, playerPosition, lanternForward, bounce);
   else if (playView.feedback.light > 0.02 && !hurt.fire)
     lighting.rewardLight(playView.feedback.light, playView.feedback.heal);
   return lanternMul;

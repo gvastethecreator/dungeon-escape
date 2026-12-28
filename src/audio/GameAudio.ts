@@ -388,6 +388,33 @@ export class GameAudio {
     this.rescueTone(at + 0.025, 1261, 1255, 0.16, 0.57);
   }
 
+  fluidContact({
+    position,
+    wall,
+    wood,
+    hard,
+  }: {
+    position: AudioPosition;
+    wall: boolean;
+    wood: boolean;
+    hard: boolean;
+  }) {
+    if (!this.context || this.muted || this.paused) return;
+    const id = hard ? "ice-tick" : "hurt-slime";
+    if (this.buffers.has(id)) {
+      const impact = this.playAsset(id, position, wall ? 0.71 : 0.44);
+      if (impact) impact.playbackRate.value = hard ? 0.81 : 0.72;
+    }
+    if (wall && this.buffers.has("land")) {
+      const thud = this.playAsset("land", position, 0.62, 0.012);
+      if (thud) thud.playbackRate.value = wood ? 0.93 : 0.62;
+    }
+    if (!hard && this.buffers.has("step-water-b")) {
+      const drip = this.playAsset("step-water-b", position, 0.44, wall ? 0.43 : 0.19);
+      if (drip) drip.playbackRate.value = wall ? 1.23 : 0.79;
+    }
+  }
+
   shotgunKill(hits: number, big: boolean, last: boolean) {
     if (!this.context || this.muted || this.paused) return;
     if (hits) this.rescueTone(this.context.currentTime + 0.073, big ? 154 : 195, 54, 0.17, 0.105);
