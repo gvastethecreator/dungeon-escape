@@ -1743,7 +1743,8 @@ export class StaticDungeonScene {
       doorwaysByRoom.set(doorway.roomId, roomDoorways);
     }
     const placements = new Map<string, Array<{ cell: GridCell; matrix: THREE.Matrix4 }>>();
-    let iceIndex = 0;
+    let iceIndex = 0,
+      bannerIndex = 0;
     const classicWallArtPlacements = new Map<
       number,
       Array<{ cell: GridCell; matrix: THREE.Matrix4 }>
@@ -1874,13 +1875,22 @@ export class StaticDungeonScene {
         const pier =
           kind === "pillar" &&
           ["ancient", "molten", "frost", "ash", "verdant"].includes(this.activeMood.id);
-        const shape = pier
-          ? this.activeMood.id + "-pier"
-          : ice
-            ? kind + variant
-            : broken
-              ? "broken-pier"
-              : kind;
+        const badge =
+          kind !== "banner"
+            ? undefined
+            : this.activeMood.id === "backrooms"
+              ? 2
+              : (bannerIndex++ + dungeon.seedHash) & 1;
+        const shape =
+          badge !== undefined
+            ? "banner" + badge
+            : pier
+              ? this.activeMood.id + "-pier"
+              : ice
+                ? kind + variant
+                : broken
+                  ? "broken-pier"
+                  : kind;
         const key = `${this.activeMood.id}:${shape}`;
         let prop = this.mapProps.get(key);
         if (!prop) {
@@ -1903,7 +1913,11 @@ export class StaticDungeonScene {
                   ? ancientFurniture(kind)
                   : (reclaimed(fluted ? "obsidian-pillar" : kind, grimCoffin, this.activeMood.id) ??
                     createRoomProp(
-                      ice ? { ...cell, v: variant } : cell,
+                      badge !== undefined
+                        ? { ...cell, v: badge }
+                        : ice
+                          ? { ...cell, v: variant }
+                          : cell,
                       this.materials,
                       this.textureSink,
                     ));

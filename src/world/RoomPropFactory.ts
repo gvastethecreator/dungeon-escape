@@ -1,3 +1,4 @@
+import { standard, glaze } from "./Livery";
 import { oakGrain } from "./OakFurniture";
 import * as THREE from "three";
 
@@ -1671,62 +1672,6 @@ function pillar(materials: DungeonMaterials): THREE.Group {
   return root;
 }
 
-function banner(materials: DungeonMaterials): THREE.Group {
-  const root = new THREE.Group();
-  root.name = "Wall banner";
-  const rail = mesh(
-    new THREE.CylinderGeometry(0.035, 0.035, 1.25, 6),
-    materials.iron,
-    "Banner rail",
-  );
-  rail.rotation.z = Math.PI / 2;
-  rail.position.y = 1.82;
-  // Keep the cloth on the rail. The folds deepen into an uneven hem.
-  const fabric = new THREE.PlaneGeometry(1.05, 1.6, 24, 12);
-  const p = fabric.getAttribute("position");
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i),
-      y = p.getY(i),
-      drop = (0.8 - y) / 1.6;
-    const fold = Math.sin(x * 22 + drop * 0.81) + 0.35 * Math.sin(x * 37 - drop);
-    p.setZ(i, drop * (0.088 + 0.056 * fold));
-    p.setX(i, x * (1 - 0.15 * drop));
-    p.setY(i, y + drop ** 7 * (0.052 * fold + (i % 7 === 0 ? 0.14 : 0)));
-  }
-  fabric.computeVertexNormals();
-  // Carry the stitching over the same folds and tears as the fabric.
-  const stitching = fabric.clone();
-  const threads = stitching.getAttribute("position");
-  const triangles: number[] = [];
-  for (let row = 0; row < 12; row++)
-    for (let col = 0; col < 24; col++) {
-      const dx = Math.abs(col - 11.5),
-        dy = Math.abs(row - 4);
-      const edge = dx === 10.5 || row === 1;
-      const crest = (dx < 1 && row < 9 && row > 1) || (row === 4 && dx < 4) || dx + dy * 2 === 5.5;
-      if (!edge && !crest) continue;
-      const i = row * 25 + col;
-      triangles.push(i, i + 25, i + 1, i + 25, i + 26, i + 1);
-    }
-  for (let i = 0; i < threads.count; i++) threads.setZ(i, threads.getZ(i) + 0.004);
-  stitching.setIndex(triangles);
-  const cloth = mesh(fabric, materials.cloth, "Torn heraldic banner");
-  cloth.add(mesh(stitching, materials.brass, "Worn brocade border and cross"));
-  cloth.position.set(0, 1, 0.04);
-  const tabs: PlacedGeometry[] = [];
-  for (const side of [-1, 1]) {
-    tabs.push({ geometry: new THREE.OctahedronGeometry(0.072), position: [side * 0.611, 1.82, 0] });
-    for (const u of [0.155, 0.457])
-      tabs.push({
-        geometry: new THREE.TorusGeometry(0.051, 0.014, 5, 12),
-        rotation: [0, Math.PI / 2, 0],
-        position: [side * u, 1.819, 0],
-      });
-  }
-  root.add(rail, cloth, mesh(mergePlaced(tabs), materials.iron, "Banner rings and finials"));
-  return root;
-}
-
 function groundDetail(kind: string, materials: DungeonMaterials, variant = 0): THREE.Group {
   if (kind === "bones") return createImageSculptedAmbient("bone-pile", materials, variant);
   if (kind === "roots") return createImageSculptedAmbient("ground-root-tangle", materials, variant);
@@ -1901,6 +1846,7 @@ export function createRoomProp(
   if (prop.kind === "grave") return graveMarker(materials, textureSink);
   if (IMAGE_SCULPTED_FAMILIES.has(prop.kind as ImageSculptedPropFamily))
     return createImageSculptedProp(prop.kind as ImageSculptedPropFamily, materials);
+  if (prop.kind === "urns") return glaze(createDungeonProp("urns", materials, prop.v));
   if (prop.kind === "sarco") return createDungeonProp("coffin", materials, prop.v);
   if (
     [
@@ -1911,7 +1857,6 @@ export function createRoomProp(
       "crates",
       "barrels",
       "coffin",
-      "urns",
       "weapon-rack",
       "lectern",
       "reliquary",
@@ -1923,7 +1868,7 @@ export function createRoomProp(
       prop.v,
     );
   }
-  if (prop.kind === "banner") return banner(materials);
+  if (prop.kind === "banner") return standard(prop.v ?? 0);
   if (prop.kind === "ring") {
     const root = new THREE.Group();
     root.name = "Entrance ring";

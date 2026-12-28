@@ -1,0 +1,158 @@
+import * as T from "three";
+import { bevelBoxGeometry, mergePlaced, type PlacedGeometry } from "./ObjectGeometryKit";
+
+// the-textures 90b8e91. Top row, worn twill (weave-knit/linen, 225387)
+// with two embroidered badges and a faded printed sheet. Bottom row,
+// marble/black-gold, grunge/scratched-metal and wood/oak. The height
+// channel is packed into occlusion, with the stitching in the normals.
+const loader = new T.TextureLoader();
+const load = (suffix: string) =>
+  typeof Bun === "undefined"
+    ? loader.loadAsync("/assets/models/livery" + suffix + ".webp")
+    : new T.Texture();
+const [map, normalMap, orm] = await Promise.all([load(""), load("-normal"), load("-orm")]);
+map.colorSpace = T.SRGBColorSpace;
+map.magFilter = T.NearestFilter;
+for (const t of [map, normalMap, orm]) t.anisotropy = 4;
+export const livery = new T.MeshStandardMaterial({
+  name: "Weathered fittings and brocade",
+  map,
+  normalMap,
+  aoMap: orm,
+  roughnessMap: orm,
+  metalnessMap: orm,
+  roughness: 1,
+  metalness: 0.65,
+  normalScale: new T.Vector2(0.78, 0.78),
+  emissiveMap: map,
+  emissive: 0x706965,
+  emissiveIntensity: 0.58,
+});
+livery.userData.sharedDungeonMaterial = true;
+
+// UVs stay inside an eight-pixel gutter even on the turned edges.
+export function swatch(g: T.BufferGeometry, slot: number) {
+  const uv = g.getAttribute("uv");
+  for (let i = 0; i < uv.count; i++)
+    uv.setXY(
+      i,
+      ((slot % 3) * 256 + 8 + 240 * uv.getX(i)) / 768,
+      ((slot < 3 ? 256 : 0) + 8 + 240 * uv.getY(i)) / 512,
+    );
+  return g;
+}
+
+export function standard(variant: number) {
+  const root = new T.Group();
+  const paper = variant === 2;
+  root.name = paper ? "Pinned safety bulletin" : "Wall banner";
+  const parts: PlacedGeometry[] = [];
+  const fabric = new T.PlaneGeometry(paper ? 0.85 : 1.02, paper ? 1.21 : 1.62, 32, 24);
+  const p = fabric.getAttribute("position"),
+    uv = fabric.getAttribute("uv");
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      drop = 1 - uv.getY(i),
+      hem = drop ** 7;
+    const fold = Math.sin(x * 22 + drop * 0.92) + 0.41 * Math.cos(x * 36 - drop * 1.8);
+    const cut = paper
+      ? 0.12 * Math.sin(x * 6)
+      : variant === 1
+        ? 0.47 * Math.abs(x)
+        : 0.29 * Math.exp(-x * x * 50);
+    p.setXYZ(
+      i,
+      x * (1 - drop * (paper ? 0.01 : 0.087)),
+      1.82 - drop * (paper ? 1.21 : 1.62) + hem * (cut + 0.04 * fold + (i % 7 === 0 ? 0.092 : 0)),
+      0.048 +
+        drop * ((paper ? 0.024 : 0.093) + (paper ? 0.014 : 0.06) * fold) +
+        hem * (paper ? 0.077 : 0.028),
+    );
+  }
+  fabric.computeVertexNormals();
+  parts.push({ geometry: swatch(fabric, variant) });
+  if (!paper) {
+    parts.push({
+      geometry: swatch(new T.CylinderGeometry(0.032, 0.032, 1.25, 8), 4),
+      position: [0, 1.82, 0],
+      rotation: [0, 0, Math.PI / 2],
+    });
+    for (const s of [-1, 1]) {
+      parts.push({
+        geometry: swatch(new T.SphereGeometry(0.065, 8, 5), 4),
+        position: [s * 0.613, 1.82, 0],
+        scale: [1.2, 1, 1],
+      });
+      for (const x of [0.15, 0.43])
+        parts.push({
+          geometry: swatch(new T.TorusGeometry(0.054, 0.015, 5, 12), 4),
+          position: [x * s, 1.82, 0],
+          rotation: [0, Math.PI / 2, 0],
+        });
+    }
+  } else {
+    parts.push({
+      geometry: swatch(bevelBoxGeometry([0.96, 0.08, 0.075], 0.012), 4),
+      position: [0, 1.81, 0.004],
+    });
+    for (const x of [-0.34, 0.33])
+      parts.push({
+        geometry: swatch(new T.SphereGeometry(0.026, 7, 5), 4),
+        position: [x, 1.78, 0.051],
+      });
+  }
+  const mesh = new T.Mesh(mergePlaced(parts), livery);
+  mesh.name = root.name;
+  mesh.castShadow = mesh.receiveShadow = true;
+  root.add(mesh);
+  return root;
+}
+
+// A deep lip, two hammered collars and a fluted foot catch the torch
+// even when the player looks down almost vertically at an urn.
+export function glaze(root: T.Group) {
+  root.traverse((part) => {
+    if (!(part instanceof T.Mesh)) return;
+    const g = part.geometry as T.BufferGeometry,
+      uv = g.getAttribute("uv");
+    const body = part.name.includes("lathed body"),
+      pot = part.material.userData.finish?.startsWith("black fired");
+    for (let i = 0; i < uv.count; i++) {
+      const u = uv.getX(i),
+        v = uv.getY(i);
+      uv.setXY(
+        i,
+        body ? u * 0.5 : T.MathUtils.clamp(u, 0, 1),
+        body
+          ? T.MathUtils.clamp((g.getAttribute("position").getY(i) - 0.2) / 1.11, 0, 1)
+          : T.MathUtils.clamp(v, 0, 1),
+      );
+    }
+    part.geometry = swatch(g, pot ? 3 : 4);
+    part.material = livery;
+  });
+  const bands: PlacedGeometry[] = [];
+  for (const [r, y] of [
+    [0.427, 0.413],
+    [0.47, 0.94],
+    [0.257, 1.28],
+    [0.295, 0.218],
+  ] as const)
+    bands.push({
+      geometry: swatch(new T.TorusGeometry(r, 0.035, 5, 24), 4),
+      position: [0, y, 0],
+      rotation: [Math.PI / 2, 0, 0],
+    });
+  for (let i = 0; i < 16; i++) {
+    const a = (i * Math.PI) / 8;
+    bands.push({
+      geometry: swatch(new T.SphereGeometry(0.046, 5, 4), 4),
+      position: [Math.sin(a) * 0.462, 0.894, Math.cos(a) * 0.462],
+      scale: [1, 1.8, 1],
+    });
+  }
+  const trim = new T.Mesh(mergePlaced(bands), livery);
+  trim.castShadow = trim.receiveShadow = true;
+  root.add(trim);
+  return root;
+}
