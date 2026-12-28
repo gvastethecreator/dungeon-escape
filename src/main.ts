@@ -4442,7 +4442,6 @@ function frame(now: number): void {
     torchWall,
     lantern: lanternMul,
     shotgunEquipped: world.isShotgunEquipped || jam,
-    shotgunBreakAge: 0,
     shotgunLoadRemaining: jam ? 0 : world.shotgunLoadRemaining,
     shotgunWarmth: world.isShotgunEquipped ? world.shotgunWarmth(playerPosition) : 0,
     shotgunWall: world.isShotgunEquipped ? world.shotgunWall(playerPosition, lanternForward) : 0,

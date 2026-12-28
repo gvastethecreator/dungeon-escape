@@ -209,7 +209,6 @@ export class Panel {
             "Curación",
             "Cartucho",
             "Caja",
-            "Aceite",
           ]
         : undefined,
     );
