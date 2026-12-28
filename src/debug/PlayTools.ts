@@ -1,3 +1,4 @@
+import { hiddenCell } from "../dungeon/HiddenRoom";
 import { WORLD_TILE_SIZE } from "../world/WorldMetrics";
 import { Vector3 } from "three";
 import { gridToWorld } from "../dungeon/gridCollision";
@@ -44,7 +45,7 @@ function heartPriority(p: { available: boolean; abandonedHeart?: boolean }) {
   return p.abandonedHeart ? 2 : Number(p.available);
 }
 
-type Target = "gate" | "room" | "chest" | "key" | "heart";
+type Target = "hole" | "cache" | "gate" | "room" | "chest" | "key" | "heart";
 interface Bookmark {
   map: BiomeId;
   seed: string;
@@ -187,7 +188,7 @@ export class PlayTools {
           if (params.get("keys") === "1") api.keys();
           if (params.get("pause") === "1") api.pause();
           const target = params.get("jump");
-          if (target && ["gate", "heart", "room", "key", "chest"].includes(target))
+          if (target && ["gate", "heart", "room", "key", "chest", "hole", "cache"].includes(target))
             api.jump(target as Target, Number(params.get("index") ?? 0));
           if (mode === "fly" || mode === "free") api.flight(mode);
           const spawn = params.get("spawn");
@@ -307,6 +308,23 @@ export class PlayTools {
     if (!d || !f) throw Error("× map");
     this.used = true;
     this.sandbox.mode("walk");
+    if (target === "hole" || target === "cache") {
+      const h = d.hiddenRoom;
+      if (!h) throw Error("× " + target);
+      const p = gridToWorld(d, hiddenCell(h, target === "hole" ? -1 : 2), WORLD_TILE_SIZE);
+      if (
+        !controller.restorePose({
+          x: p.x,
+          z: p.z,
+          y: PLAYER_COMBAT_EYE_HEIGHT,
+          yaw: Math.atan2(-h.dx, -h.dy),
+          pitch: target === "hole" && h.sill ? -0.08 : -0.22,
+          distanceTravelled: controller.getState().distanceTravelled,
+        })
+      )
+        throw Error("× XYZ");
+      return;
+    }
     const room = d.rooms[index];
     const pickups = f.pickups.filter((p) => p.kind === (target === "heart" ? "resolve" : "key"));
     if (target === "heart") pickups.sort((a, b) => heartPriority(b) - heartPriority(a));
