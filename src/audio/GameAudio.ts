@@ -730,6 +730,18 @@ export class GameAudio {
     this.rescueTone(at + 0.17, 117, 55, gain * 0.59, 0.115);
   }
 
+  // A short low thud leaves the identifying sound (lock, glass, shell) in front.
+  impactAccent(power: number, streak: number) {
+    if (this.muted || this.paused || this.context?.state !== "running") return;
+    const lift = Math.min(3, Math.max(0, streak - 1));
+    this.rescueTone(this.context.currentTime, 125 + 24 * lift, 46 + 6 * lift, 0.23 * power, 0.14);
+  }
+
+  dodge() {
+    const air = this.playAsset("dash", undefined, 0.47);
+    if (air) air.playbackRate.value = 1.52;
+  }
+
   charge(ready: boolean) {
     if (this.muted || this.paused || this.context?.state !== "running") return;
     if (!ready) this.playHurt("breath", 0.29);

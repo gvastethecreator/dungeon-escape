@@ -5,6 +5,7 @@ import type { HurtState } from "../systems/HurtState";
  */
 import { MIRROR_CURSE_DURATION_SECONDS } from "../game/MirrorCurse";
 import { Runner } from "./Runner";
+import { ActionFeedback } from "./ActionFeedback";
 import * as THREE from "three";
 import type { DungeonMood, DungeonMoodId } from "../systems/DungeonMood";
 import { computeBiomeLensFeel } from "../systems/BiomeLensFeel";
@@ -67,6 +68,7 @@ function recoil(age: number) {
 export class PlayView {
   private flameTime = 0;
   readonly runner: Runner;
+  readonly feedback = new ActionFeedback();
   private readonly torch = createFirstPersonTorch();
   private readonly shotgun = createFirstPersonShotgun();
   // Borrow the existing meshes, material and warmup from the shotgun. The
@@ -149,6 +151,7 @@ export class PlayView {
     this.exhaustionTrauma = 0;
     this.shotgun.reset();
     this.runner.reset();
+    this.feedback.reset();
     this.feel.reset();
   }
 
@@ -202,7 +205,8 @@ export class PlayView {
     const yaw = this.motion.swayYaw;
     const kick = handsActive && !frame.reducedMotion ? frame.hurt.kick : 0;
     this.motion.swayYaw += frame.hurt.source.x * kick * 0.28;
-    this.motion.landingDip += kick * 0.107;
+    this.motion.landingDip += kick * 0.107 + this.feedback.dip * 0.115;
+    this.motion.swayYaw += this.feedback.bank * 0.085;
     if (!frame.reducedMotion) this.motion.landingDip += dip;
     const spin = this.ports.povPost.power.afflictions.elements[15]!;
     const gust =
@@ -272,6 +276,10 @@ export class PlayView {
       reducedMotion,
     });
     const feel = this.feel.apply(target, frame.delta);
+    if (active && !reducedMotion && this.feedback.dip) {
+      camera.position.y -= this.feedback.dip * 0.091 * frame.player.cameraMotion;
+      camera.rotateZ(this.feedback.bank * 0.046 * frame.player.cameraMotion);
+    }
     const shock = povPost.power.impacts.elements[11]!;
     if (active && !reducedMotion && shock >= 0)
       camera.position.y += 0.113 * Math.sin(38 * shock) * Math.exp(-shock * 8);

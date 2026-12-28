@@ -90,6 +90,7 @@ export interface EnemySimResult {
   knockZ: number;
   knockHits: number;
   attacker: EnemySimBody | null;
+  nearMiss?: EnemySimBody;
 }
 
 /** Idle combat receipt. Callers may mutate `nearestThreat` on a private copy. */
@@ -433,7 +434,7 @@ type Point = { x: number; z: number };
 
 /** Fixed spatial grid of active bodies. Each body occurs once. */
 export class Neighbours {
-  sandalImpact = 0;
+  pushImpact = 0;
   // Keep a crossing until the two footprints separate, even on the way down.
   private readonly crossed = new Set<EnemySimBody>();
   private exitX = 1;
@@ -476,7 +477,7 @@ export class Neighbours {
     eyeHeight = PLAYER_COMBAT_EYE_HEIGHT,
     sandals = false,
   ): boolean {
-    this.sandalImpact = 0;
+    this.pushImpact = 0;
     const radius = PACE.body.playerDistance;
     const travel = Math.hypot(end.x - start.x, end.z - start.z);
     if (travel > 0) {
@@ -566,10 +567,11 @@ export class Neighbours {
               this.exitZ * 1.35 + this.exitX * sign,
               "sandals",
             );
-            this.sandalImpact = Math.max(this.sandalImpact, small ? 0.14 : 0.21);
+            this.pushImpact = Math.max(this.pushImpact, small ? 0.14 : 0.21);
             continue;
           }
         } else if (push && (push !== "run" || bodySize(body.kind) === "small")) {
+          this.pushImpact = Math.max(this.pushImpact, push === "run" ? 0.15 : 0.32);
           if (push === "slide" && bodySize(body.kind) === "large") {
             pushEnemy(body, 0, 0, 0, 0, push);
             body.air = 0;
@@ -703,6 +705,7 @@ export function tickEnemySim(
   let knockZ = 0;
   let knockHits = 0;
   let attacker: EnemySimBody | null = null;
+  let nearMiss: EnemySimBody | undefined;
   let attackerDistance = Number.POSITIVE_INFINITY;
   const { delta, elapsed, player, dungeon, solidColliders, tileSize } = ctx;
   const repelRadius = Math.max(0, ctx.repelRadius ?? 0);
@@ -1107,11 +1110,9 @@ export function tickEnemySim(
       (!dungeon || hasGridLineOfSight(dungeon, enemy.position, player, tileSize)) &&
       (!ctx.path || ctx.path.clearance.clear(enemy.position, player.x, player.z, 0));
     // The first half of the attack is a committed windup; the second is recovery.
-    if (
-      previousAttackPulse > ATTACK_STRIKE_PULSE &&
-      enemy.attackPulse <= ATTACK_STRIKE_PULSE &&
-      canStrike
-    ) {
+    const strike =
+      previousAttackPulse > ATTACK_STRIKE_PULSE && enemy.attackPulse <= ATTACK_STRIKE_PULSE;
+    if (strike && canStrike) {
       damage += archetype.damage;
       const push = knockbackAwayFrom(player.x, player.z, enemy.position.x, enemy.position.z);
       knockX += push.x;
@@ -1121,6 +1122,17 @@ export function tickEnemySim(
         attacker = enemy;
         attackerDistance = distance;
       }
+    } else if (
+      strike &&
+      !repelActive &&
+      enemy.phaseVisibility >= 0.82 &&
+      distance < archetype.attackRange + 0.88 &&
+      (distance >= archetype.attackRange ||
+        !enemyStrikesPlayerVertically(player.y, enemy, eyeHeight)) &&
+      (!dungeon || hasGridLineOfSight(dungeon, enemy.position, player, tileSize)) &&
+      (!ctx.path || ctx.path.clearance.clear(enemy.position, player.x, player.z, 0))
+    ) {
+      nearMiss = enemy;
     }
     if (previousAttackPulse === 0 && enemy.hitCooldown === 0 && canStrike) {
       enemy.hitCooldown = archetype.attackCooldown;
@@ -1130,5 +1142,5 @@ export function tickEnemySim(
     }
   }
 
-  return { damage, nearestThreat, knockX, knockZ, knockHits, attacker };
+  return { damage, nearestThreat, knockX, knockZ, knockHits, attacker, nearMiss };
 }

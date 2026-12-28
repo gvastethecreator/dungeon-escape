@@ -728,7 +728,7 @@ export class FirstPersonController {
       this.landingDip = wallJump.jumped ? -0.094 : -0.051;
       if (wallJump.jumped) {
         const { usedNormalX, usedNormalZ } = this.wallJumpState;
-        const side = usedNormalX * this.right.x + usedNormalZ * this.right.z;
+        const side = usedNormalX * Math.cos(this.lookYaw) - usedNormalZ * Math.sin(this.lookYaw);
         this.strafeLean = side * 0.062 * this.cameraMotion;
       }
     }

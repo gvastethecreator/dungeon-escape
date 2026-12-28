@@ -255,7 +255,7 @@ export class LightingRig {
   }
   // Reuse the two real receiving lights. Keep the normal damped pose independent
   // so the flash never trails behind a moving player or changes light counts.
-  flashShotgun(power: number, eye: THREE.Vector3, direction: THREE.Vector3) {
+  private saveLantern() {
     const rest = this.lanternRest,
       fill = this.playerFill,
       beam = this.playerBeam;
@@ -270,6 +270,22 @@ export class LightingRig {
     rest.range = fill.distance;
     rest.reach = beam.distance;
     rest.angle = beam.angle;
+  }
+
+  rewardLight(power: number, heal: boolean) {
+    this.saveLantern();
+    const fill = this.playerFill;
+    fill.intensity += power * 13;
+    fill.color.lerp(heal ? this.healTint : this.rewardTint, power * 0.85);
+    fill.position.y -= power * 0.36;
+  }
+  private readonly rewardTint = new THREE.Color(0xffc161);
+  private readonly healTint = new THREE.Color(0xff6954);
+
+  flashShotgun(power: number, eye: THREE.Vector3, direction: THREE.Vector3) {
+    this.saveLantern();
+    const fill = this.playerFill,
+      beam = this.playerBeam;
     // As the pulse fades, carry the existing fill up the corridor.
     const travel = 1 - THREE.MathUtils.smoothstep(power, 0.12, 0.98);
     // Start off-axis so the barrel catches the flash without putting the light inside the hands.

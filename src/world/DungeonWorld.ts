@@ -160,6 +160,7 @@ export { knockbackAwayFrom } from "./knockback";
 type EnemyActor = ResidentEnemyActor;
 
 export interface WorldUpdate {
+  nearMissSide?: number;
   collectedKeyId: KeyId | null;
   /** Every key bound in this simulation update; prevents world/quest count drift. */
   collectedKeyIds: readonly KeyId[];
@@ -1632,6 +1633,11 @@ export class DungeonWorld {
     out.collectedKeyId = collectedKeyId;
     out.collectedKeyIds = collectedKeyIds;
     out.gateCharged = gateCharged;
+    const dodge = this.dashGuard && sim.damage ? sim.attacker : sim.nearMiss;
+    out.nearMissSide =
+      dodge && aim && !damage && !gateDescent
+        ? Math.sign((dodge.position.z - player.z) * aim.x - (dodge.position.x - player.x) * aim.z)
+        : undefined;
     out.collectedPickup = collectedPickup;
     out.timeFreezeRemaining = this.powers.timeFreezeSeconds;
     out.luminousWardRemaining = this.powers.luminousWardSeconds;
