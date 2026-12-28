@@ -180,13 +180,16 @@ export function advanceBite(chest: StaticChestActor, delta: number, reduced: boo
   const t = eye.age;
   const hit = !eye.bitten && t >= ITEM_RULES.biteAt;
   if (hit) eye.bitten = true;
-  eye.reveal(t > 0.108 && !eye.bitten);
+  eye.reveal(t > 0.063 && !eye.bitten);
   if (hit) eye.shut();
   const ease = THREE.MathUtils.smoothstep;
-  chest.openness =
-    (reduced ? 0.35 : 0.72) * ease(t, 0.105, 0.203) * (1 - ease(t, 0.27, ITEM_RULES.biteAt));
+  // Lead with the eye, hold the jaws wide, then rebound off the rim.
+  const bite = ease(t, 0.046, 0.16) * (1 - ease(t, 0.255, ITEM_RULES.biteAt));
+  const bounce = Math.sin(Math.PI * ease(t, ITEM_RULES.biteAt, ITEM_RULES.rewardAt));
+  chest.openness = reduced ? 0.35 * bite : 0.68 * bite + 0.052 * bounce;
+  eye.followLid(chest.openness);
   chest.lid.rotation.x = CHEST_LID_OPEN_RADIANS * chest.openness;
-  chest.runtimeBatch?.updateLidMatrix();
+  chest.runtimeBatch?.updateLidMatrix(reduced ? 0 : bite);
   if (t >= ITEM_RULES.rewardAt) {
     eye.age = -1;
     eye.snapOpen();

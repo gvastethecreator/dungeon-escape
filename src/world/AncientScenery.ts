@@ -119,7 +119,7 @@ export function ancientChest(): ChestKit {
 }
 
 export function attachEye(chest: ChestKit, seed = 0) {
-  const watcher = chestEye(0.3, seed);
+  const watcher = chestEye(0.34, seed);
   const eye = watcher.root;
   const front = -2 * chest.lid.position.z;
   // Seat the eye above the raised lock collar, following the curve of the lid.
@@ -136,23 +136,23 @@ export function attachEye(chest: ChestKit, seed = 0) {
     surface.color.setRGB(0.31, 0.55, 0.69);
     surface.roughness = 0.8;
     surface.emissiveMap = surface.map;
-    surface.emissive.setScalar(mesh.name === "Eyeball" ? 0.55 : 0.11);
+    surface.emissive.setScalar(mesh.name === "Eyeball" ? 3.8 : 0.25);
     mesh.material = surface;
   });
   const fangs = new THREE.Group();
-  const upper = part("jaw", 0.235, 0.98, 0.06);
+  const upper = part("jaw", 0.312, 0.98, 0.075);
   upper.rotation.z = Math.PI;
   upper.position.set(0, 0.036, front - 0.102);
   const lining = part("lining", 0.53, 0.28, 0.17);
   lining.position.set(-0.08, -0.41, 0.59);
   fangs.add(upper, lining);
   chest.lid.add(eye, fangs);
-  const lower = part("jaw", 0.215, 0.9, 0.055);
+  const lower = part("jaw", 0.268, 0.9, 0.068);
   // Keep both rows readable after the chest light dies away.
   const enamel = upper.material.clone();
   enamel.userData.sharedDungeonMaterial = false;
   enamel.emissiveMap = enamel.map;
-  enamel.emissive.setScalar(0.21);
+  enamel.emissive.setRGB(2.55, 2.08, 1.64);
   upper.material = lower.material = enamel;
   lower.position.set(0.012, rim - 0.036, 0.33);
   chest.root.add(lower);
