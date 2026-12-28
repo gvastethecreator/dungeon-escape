@@ -2913,6 +2913,10 @@ function resize(): void {
   const width = window.innerWidth;
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
+  if (walk.active) {
+    walk.camera.aspect = camera.aspect;
+    walk.camera.updateProjectionMatrix();
+  }
   // Play draws the scene plus a full-screen lens pass. Keep its buffer at 1x
   // so a first run does not silently retain the editor's higher DPR.
   const dpr = sizeRenderer(width, height, engineMode === "play" || shellDescent());

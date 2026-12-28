@@ -12,6 +12,9 @@ export class GateWalk {
   readonly forward = new THREE.Vector3();
   private readonly initial = new THREE.Quaternion();
   private readonly target = new THREE.Quaternion();
+  private initialFov = 0;
+  private framed = false;
+  yaw = 0;
   private seen = false;
   active = false;
   final = false;
@@ -23,23 +26,17 @@ export class GateWalk {
   begin(camera: THREE.PerspectiveCamera, gate: THREE.Vector3Like, yaw: number, final: boolean) {
     this.active = true;
     this.final = final;
+    this.framed = false;
     this.t = 0;
     this.gate.copy(gate);
     this.forward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
     this.camera.copy(camera, false);
-    if (!final) {
-      // Frame the real arch from its approach tile. Keep the camera still while
-      // the runner passes through the grille and the next corridor comes into view.
-      this.camera.fov = 62;
-      this.camera.updateProjectionMatrix();
-      this.camera.position.copy(this.gate).addScaledVector(this.forward, -3.12);
-      this.camera.position.y += 1.92;
-      this.camera.rotation.set(-0.22, yaw, 0, "YXZ");
-      return;
-    }
     this.start.copy(camera.position);
     this.initial.copy(camera.quaternion);
-    this.target.setFromEuler(new THREE.Euler(-0.21, yaw, 0, "YXZ"));
+    this.initialFov = camera.fov;
+    this.yaw = yaw;
+    this.target.setFromEuler(new THREE.Euler(final ? -0.21 : -0.22, yaw, 0, "YXZ"));
+    if (!final) return;
     try {
       this.seen = localStorage.getItem("dungeon.escape.seen") === "1";
     } catch {
@@ -60,7 +57,21 @@ export class GateWalk {
       Math.floor((before + 0.08) / 0.44) !== Math.floor((t + 0.08) / 0.44);
     const close = this.final ? 1.67 : 2.21;
     this.shut = before < close && t >= close;
-    if (!this.final) return;
+    if (!this.final) {
+      if (this.framed) return;
+      // Lift clear of the hood before pulling back to the approach tile.
+      const camera = this.camera;
+      const pull = reduced ? 1 : smooth(t, 0.09, 0.62);
+      const rise = reduced ? 1 : smooth(t, 0, 0.19);
+      camera.position.copy(this.gate).addScaledVector(this.forward, -3.12);
+      camera.position.lerp(this.start, 1 - pull);
+      camera.position.y = THREE.MathUtils.lerp(this.start.y, this.gate.y + 2.28, rise) - 0.36 * pull;
+      camera.quaternion.slerpQuaternions(this.initial, this.target, pull);
+      camera.fov = THREE.MathUtils.lerp(this.initialFov, 62, pull);
+      camera.updateProjectionMatrix();
+      this.framed = pull === 1;
+      return;
+    }
 
     const enter = smooth(t, 0, 0.36);
     const depth = (6.8 * Math.max(0, t - 0.16)) / (duration - 0.16);

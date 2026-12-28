@@ -170,6 +170,10 @@ export class Runner {
     dt: number,
     held: "torch" | "shotgun" | "empty",
   ) {
+    if (walk.t < 0.13) {
+      this.root.visible = false;
+      return;
+    }
     this.show(this.scene, true);
     // One tread per footfall. The runner clears the bars before they descend.
     const depth = (0.5 / 0.44) * walk.t - 0.58;
@@ -185,7 +189,7 @@ export class Runner {
     position.copy(walk.gate).addScaledVector(walk.forward, distance);
     position.y += height;
     this.root.scale.setScalar(scale);
-    this.root.rotation.y = Math.PI + walk.camera.rotation.y;
+    this.root.rotation.y = Math.PI + walk.yaw;
     this.sample("walk", walk.t, dt, (walk.t / 0.88) % 1);
     this.torch.visible = held === "torch";
     this.gun.visible = held === "shotgun";
