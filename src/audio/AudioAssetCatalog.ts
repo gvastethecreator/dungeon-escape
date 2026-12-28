@@ -305,6 +305,7 @@ const AUDIO_ASSETS: Readonly<Record<AudioAssetId, AudioAssetDefinition>> = {
   "key-iron": pickupAsset("key-iron.opus", 0.49),
   "key-eye": pickupAsset("key-eye.opus", 0.49),
   "key-crown": pickupAsset("key-crown.opus", 0.49),
+  "sickle-cut": pickupAsset("sickle-cut.opus", 0.88),
   "release-luminous-ward": pickupAsset("release-luminous-ward.opus", 0.49),
   "release-annihilation-pulse": pickupAsset("release-annihilation-pulse.opus", 0.49),
   "release-cull-brand": pickupAsset("release-cull-brand.opus", 0.49),
