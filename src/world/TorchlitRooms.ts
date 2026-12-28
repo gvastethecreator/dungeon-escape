@@ -308,11 +308,13 @@ export function* torchlitRooms(
       b.carved("rocks", 0xb15d39, 0.76, -0.064, 0.32, 0.89, 0.36, 0.72, -0.23);
       b.carved("shards", 0xffb264, 1.13, -0.023, 0.66, 0.72, 0.17, 0.63, 0.65);
     } else if (mood === "ash") {
-      if (heat)
-        charredBeam(heat, frame, -0.54 * side, 0.05, 0.19 * side, 1.57, 0.36, 0.39, true, true);
-      if (heat)
-        charredBeam(heat, frame, -0.91 * side, 1.15, 0.77 * side, 0.29, 0.62, 0.24, true, true);
-      ember(0.19 * side, 1.5, 0.51, yaw, 9);
+      // Keep the high break inside the solid core. Only the low chips
+      // extend towards the viewer's hand as they round the corner.
+      if (heat) {
+        charredBeam(heat, frame, -0.31 * side, 0.05, -0.02 * side, 1.33, 0, 0.32, true, true);
+        charredBeam(heat, frame, -0.48 * side, 0.98, 0.64 * side, 0.23, 0.23, 0.21, true, true);
+      }
+      ember(-0.02 * side, 1.29, 0.14, yaw, 9);
       for (let i = 0; i < 7; i++) {
         const a = i * 2.39;
         b.carved(
@@ -328,9 +330,9 @@ export function* torchlitRooms(
         );
       }
       b.carved("planks", 0xffe1a5, 0.44 * side, -0.02, 0.72, 0.65, 0.24, 1.61, -0.51 * side);
-      b.carved("planks", 0xf0ab75, -0.47 * side, 0.39, 0, 0.76, 1.29, 0.59, 0.41, 0.37 * side);
+      b.carved("planks", 0xf0ab75, -0.26 * side, 0.24, -0.09, 0.51, 0.86, 0.46, 0.24, 0.13 * side);
       if (heat) charredBeam(heat, frame, -0.91, height + 0.16, 1.06, 2.58, 0, 0.36, true);
-      b.carved("planks", 0xffcd94, -0.1, 0.46, -0.1, 2.24, 0.44, 0.92, 0.08, -0.49);
+      b.carved("planks", 0xffcd94, -0.1, 0.36, -0.1, 1.67, 0.34, 0.71, 0.08, -0.33);
       b.carved("planks", 0x977359, -0.52, 0.18, 0.16, 1.49, 0.51, 1.16, -0.38, -0.26);
       b.carved("rocks", 0x9b8d82, -0.57, -0.05, -0.14, 1.42, 0.65, 1.13);
       b.carved("planks", 0xffc095, 0.27, -0.06, 0.25, 1.87, 0.38, 1.16, -0.83);
