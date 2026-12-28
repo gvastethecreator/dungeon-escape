@@ -5,6 +5,7 @@ import { RELICS } from "./game/ItemRules";
 import { ItemBreaks } from "./ui/ItemBreaks";
 import { recordMapBest } from "./game/MapBest";
 import { mapResults, showMapResults } from "./ui/MapResults";
+import { GATE_STRIKE } from "./world/GateKit";
 import { GateWalk } from "./player/GateWalk";
 import { runMetal, showMetal } from "./ui/Patina";
 import { MenuArrival } from "./game/MenuArrival";
@@ -3838,7 +3839,7 @@ function stepRun(
   });
   const { worldUpdate, effects, state } = step;
   if (worldUpdate) {
-    playView.feedback.resolve(worldUpdate, result, audio, world.closeShot);
+    playView.feedback.resolve(worldUpdate, result, audio, world);
     // A nearby chest can open while the introductory hint still occupies
     // the reward's landing position. Keep the gate announcement independent.
     if (worldUpdate.chestSound && elements.playObjective.dataset.state === "hunt")
@@ -3889,10 +3890,14 @@ function stepRun(
       camera.position.distanceTo(world.gatePosition) < 10
     ) {
       announcedGate = true;
-      if (gateTime < PACE.gateOpen) playView.feedback.impact(0.92, 0.061);
       audio.playerMoment("gate");
     }
     if (world.gateTime !== gateTime && camera.position.distanceTo(world.gatePosition) < 10) {
+      if (gateTime < GATE_STRIKE && world.gateTime >= GATE_STRIKE) {
+        world.gateBeat(false);
+        audio.gateStop(world.gatePosition);
+        playView.feedback.impact(0.92, 0.061);
+      }
       for (const mark of [0.32, 0.63, 0.94, 1.25, 1.49])
         if (gateTime < mark && world.gateTime >= mark) audio.play("metal", world.gatePosition);
     }
@@ -4144,7 +4149,9 @@ function frame(now: number): void {
     }
     return;
   }
-  if (walk.active) {
+  // Only the completion beat holds the player camera. The barrel splits
+  // in the moving shot, without adding a second wait for the shotgun.
+  if (walk.active && !playView.feedback.completing) {
     const running =
       !pause.open && !document.hidden && (!!inputFrame || !!tools?.open || !!tools?.used);
     const skip = !!(inputFrame?.actions.jump.pressed || inputFrame?.actions.interact.pressed);
@@ -4152,6 +4159,7 @@ function frame(now: number): void {
     heart.mount.mesh.visible = false;
     walk.step(dt, reducedMotion, running && skip);
     const { t, cover, stepSound, shut } = walk;
+    if (t - dt < 0.45) world.finishGateSparks(dt, walk.camera.position);
     const held = world.isShotgunEquipped ? "empty" : world.heldItem;
     if (stepSound && !shut)
       audio.playFootstep(walk.final || !passage ? slideFloor : biomeFloor(destinationMood()), 0.81);
@@ -4399,17 +4407,26 @@ function frame(now: number): void {
     hurt.age < 1 && hurt.strength >= 0.7,
   );
   runHud.status.updateShotFeedback(delta, handsActive);
-  powerMoment.step(camera, world, steppedUpdate, handsActive ? delta : 0, reducedMotion, inWorld);
-  itemBreaks.frame(frameDelta, world, handsActive, crossing);
+  if (crossing) powerMoment.reset();
+  else
+    powerMoment.step(camera, world, steppedUpdate, handsActive ? delta : 0, reducedMotion, inWorld);
+  if (!crossing) itemBreaks.frame(frameDelta, world, handsActive, false);
   itemBreaks.present(scene, camera);
-  if (simulationActive) playView.feedback.advance(frameDelta, reducedMotion, mapper, audio);
+  if (crossing) {
+    if (!pause.open && !document.hidden) {
+      playView.feedback.advance(frameDelta, reducedMotion, mapper, audio, world);
+      world.completionLight = playView.feedback.completing ? playView.feedback.light : 0;
+      world.finishGateSparks(frameDelta, camera.position);
+    }
+  } else if (simulationActive)
+    playView.feedback.advance(frameDelta, reducedMotion, mapper, audio, world);
   else playView.feedback.reset();
   const lanternMul = lightView(delta);
   const jam = crossing && itemBreaks.breakAge > 0;
   playView.update({
     delta,
     seconds: now * 0.001,
-    active: simulationActive || jam,
+    active: simulationActive || crossing,
     handsActive: handsActive || jam || arrival.entering,
     equipmentDrop: arrival.entering ? 1 - arrival.equipment : 0,
     reducedMotion,
@@ -4422,7 +4439,7 @@ function frame(now: number): void {
     torchWall,
     lantern: lanternMul,
     shotgunEquipped: world.isShotgunEquipped || jam,
-    shotgunBreakAge: jam ? itemBreaks.breakAge : 0,
+    shotgunBreakAge: 0,
     shotgunLoadRemaining: jam ? 0 : world.shotgunLoadRemaining,
     shotgunWarmth: world.isShotgunEquipped ? world.shotgunWarmth(playerPosition) : 0,
     shotgunWall: world.isShotgunEquipped ? world.shotgunWall(playerPosition, lanternForward) : 0,

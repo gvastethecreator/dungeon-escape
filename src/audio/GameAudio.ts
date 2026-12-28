@@ -348,6 +348,46 @@ export class GameAudio {
     return !!this.speaking;
   };
 
+  finishKill(streak: number) {
+    if (this.muted || this.paused || this.context?.state !== "running") return;
+    // Cut through the pump with a dry crack, then a heavy, descending body sound.
+    const at = this.context.currentTime + 0.29;
+    const crack = this.playAsset("land", undefined, 1.42, 0.25);
+    if (crack) crack.playbackRate.value = 1.56;
+    this.rescueTone(at, 276, 52, 0.61, 0.24);
+    this.rescueTone(at, 1040, 296, 0.18, 0.095);
+    if (streak > 1) {
+      this.rescueTone(at + 0.16, 361, 87, 0.56, 0.37);
+      this.rescueTone(at + 0.16, 1620, 1040, 0.13, 0.25);
+    }
+  }
+
+  gateStop(position: AudioPosition) {
+    if (this.muted || this.paused || this.context?.state !== "running") return;
+    const at = this.context.currentTime;
+    const slam = this.playAsset("land", position, 2.1);
+    if (slam) slam.playbackRate.value = 0.73;
+    this.rescueTone(at, 162, 34, 0.87, 0.63);
+    this.rescueTone(at, 814, 590, 0.23, 0.33);
+    this.rescueTone(at + 0.127, 204, 50, 0.41, 0.27);
+  }
+
+  lastKey() {
+    if (this.muted || this.paused || this.context?.state !== "running") return;
+    const at = this.context.currentTime;
+    this.rescueTone(at, 58, 244, 0.44, 0.51);
+    this.rescueTone(at + 0.28, 428, 137, 0.49, 0.46);
+    this.rescueTone(at + 0.28, 1368, 1244, 0.12, 0.65);
+  }
+
+  completeMap() {
+    if (this.muted || this.paused || this.context?.state !== "running") return;
+    const at = this.context.currentTime;
+    this.rescueTone(at, 102, 47, 0.79, 0.42);
+    this.rescueTone(at, 527, 502, 0.34, 0.61);
+    this.rescueTone(at + 0.025, 1261, 1255, 0.16, 0.57);
+  }
+
   shotgunKill(hits: number, big: boolean, last: boolean) {
     if (!this.context || this.muted || this.paused) return;
     if (hits) this.rescueTone(this.context.currentTime + 0.073, big ? 154 : 195, 54, 0.17, 0.105);

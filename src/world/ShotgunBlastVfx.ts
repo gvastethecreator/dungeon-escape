@@ -110,6 +110,8 @@ type Kind =
   | "stone"
   | "powder"
   | "ember"
+  | "spark"
+  | "collapse"
   | "mark"
   | "scar"
   | "smoke"
@@ -491,6 +493,96 @@ export class ShotgunBlastVfx {
         z * lateral - x * forward,
       );
       this.emit("chip", position, normal, (wet ? 0.033 : 0.016) * force, color, wet ? 0.34 : 0.18);
+    }
+    this.root.visible = true;
+  }
+
+  /** A delayed inward snap at the victim, independent of frozen tissue and muzzle light. */
+  confirm(impacts: readonly ShotgunImpact[], streak: number, room?: ShotgunRoom) {
+    const count = Math.min(4, impacts.length);
+    for (let j = 0; j < count; j++) {
+      const at = impacts[j]!;
+      // A pellet can kill behind a prop. Draw the confirmation on the visible
+      // side of that surface, preserving the victim's projected size.
+      const ray = this.outward.copy(at).sub(this.viewer);
+      const depth = ray.length();
+      ray.normalize();
+      const hit = room ? shotScenery(room, this.viewer, ray, depth, normal) : depth;
+      const front = Math.max(0.18, hit - 0.24);
+      position.copy(this.viewer).addScaledVector(ray, front);
+      const perspective = front / Math.max(2.6, depth);
+      const size = perspective * Math.min(1.36, Math.max(0.74, (at.actor?.scaleY ?? 1) * 0.68));
+      const rays = 9 + streak * 3;
+      for (let i = 0; i < rays; i++) {
+        const a = i * 2.4 + Math.sin(i * 11) * 0.12;
+        const radius = size * (0.48 + (i % 3) * 0.095 + streak * 0.08);
+        normal.copy(this.right).multiplyScalar(Math.cos(a) * radius);
+        normal.y += Math.sin(a) * radius;
+        this.emit(
+          "collapse",
+          position,
+          normal,
+          0.033 * size * (0.75 + 0.14 * (i % 5)),
+          0xffcb66,
+          0.23,
+          0.09 + (i % 3) * 0.018,
+        );
+        normal.multiplyScalar(2.9);
+        normal.y += 0.96 * perspective;
+        this.emit("spark", position, normal, 0.019 * size, i % 3 ? 0xff9523 : 0xffefaa, 0.41, 0.29);
+      }
+      if (streak > 1) {
+        // A second, taller fan rises out of the first burst.
+        for (let i = -5; i <= 5; i++) {
+          normal.copy(this.right).multiplyScalar(i * 0.58 * perspective);
+          normal.y = (5.9 - Math.abs(i) * 0.56 + Math.sin(7 * i)) * perspective;
+          this.emit(
+            "spark",
+            position,
+            normal,
+            0.04 * perspective,
+            0xffbd4c,
+            0.61,
+            0.41 + (i + 5) * 0.008,
+          );
+        }
+      }
+    }
+    this.root.visible = true;
+  }
+
+  gateBeat(at: Point, yaw: number, exit: boolean) {
+    const x = Math.cos(yaw),
+      z = -Math.sin(yaw);
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 24; i++) {
+        const f = i / 23;
+        // Passage depth is projected behind the threshold. Cast from the
+        // near face of the arch so the stair cannot hide the crossing sparks.
+        const offset = side * (exit ? 0.36 + f * 0.16 : 0.95);
+        const depth = exit ? -0.085 : -0.43;
+        position.set(
+          at.x + offset * x + depth * z,
+          at.y + (exit ? 1.22 + 0.51 * f : 2.58),
+          at.z + offset * z - depth * x,
+        );
+        const spread = -side * (0.15 + Math.random() * 1.38);
+        if (exit) normal.set(x * spread * 0.42, 2.1 + f, z * spread * 0.42);
+        else normal.set(x * spread - z * f, -f * 3.7, z * spread + x * f);
+        this.emit(
+          "spark",
+          position,
+          normal,
+          exit ? 0.006 + 0.005 * f : 0.021 + 0.016 * f,
+          i % 2 ? 0xffbc4a : 0xffedac,
+          exit ? 0.29 : 0.56,
+          exit ? f * 0.09 : 0,
+        );
+        if (!exit && i % 4 === 0) {
+          this.emit("chip", position, normal, 0.046, 0x886645, 0.58);
+          this.emit("dust", position, normal, 0.5, 0xb79467, 0.52);
+        }
+      }
     }
     this.root.visible = true;
   }
@@ -890,6 +982,19 @@ export class ShotgunBlastVfx {
       box.position.copy(bit.start);
       box.rotation.set(0, 0, 0);
       switch (kind) {
+        case "collapse":
+          box.position.addScaledVector(speed, 1 - f * f);
+          box.lookAt(position.copy(bit.start).addScaledVector(speed, 2));
+          box.scale.set(size, size, size * (3 + 8 * f));
+          break;
+        case "spark":
+          box.position.addScaledVector(speed, t);
+          box.position.y -= 4.905 * t * t;
+          position.copy(box.position).add(speed);
+          position.y -= 9.81 * t;
+          box.lookAt(position);
+          box.scale.set(size * (1 - f), size * (1 - f), size * 7 * (1 - f));
+          break;
         case "shadow":
           box.position.addScaledVector(speed, size * 0.54);
           box.rotation.set(-Math.PI / 2, Math.atan2(speed.x, speed.z), 0, "YXZ");
@@ -999,6 +1104,8 @@ export class ShotgunBlastVfx {
       box.updateMatrix();
       mesh.setMatrixAt(mesh.count, box.matrix);
       tint.set(bit.color);
+      if (kind === "collapse" || kind === "spark")
+        tint.multiplyScalar(kind === "collapse" ? 3 + f * 7 : 7 - 6 * f);
       if (kind === "ember")
         tint
           .setRGB(1, 0.76, 0.32)

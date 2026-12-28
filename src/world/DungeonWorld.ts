@@ -2063,6 +2063,23 @@ export class DungeonWorld {
     return isCullBrandOn(this.powers);
   }
 
+  confirmKill(streak: number) {
+    if (!this.reducedMotion)
+      this.shotgunBlastVfx?.confirm(this.shotgunImpactsScratch, streak, this.shotRoom);
+  }
+
+  set completionLight(amount: number) {
+    if (this.gateRoot) this.gateRoot.userData.completionLight = amount;
+  }
+
+  finishGateSparks(dt: number, viewer: THREE.Vector3) {
+    this.shotgunBlastVfx?.update(0, viewer, dt);
+  }
+
+  gateBeat(exit: boolean) {
+    if (!this.reducedMotion) this.shotgunBlastVfx?.gateBeat(this.gatePosition, this.gateYaw, exit);
+  }
+
   footfall(
     eye: THREE.Vector3,
     yaw: number,

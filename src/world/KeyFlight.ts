@@ -125,10 +125,11 @@ export function holdKey(
   body.quaternion.copy(rotation);
   if (!reduced) {
     body.rotateZ(-0.53 * swing + 0.13 * Math.sin(t * 11) * draw - cast * 0.48);
-    body.rotateY(-1.45 * Math.sin(Math.PI * swing) + 0.12 * swing);
+    // The last key turns face-on with the second beat instead of vanishing edge-on.
+    body.rotateY((final ? -0.52 : -1.45) * Math.sin(Math.PI * swing) + 0.12 * swing);
     body.rotateX(-0.18 * draw);
   }
-  const height = T.MathUtils.lerp(0.32 + 0.014 * rank, 0.235, urgency);
+  const height = T.MathUtils.lerp(final && !reduced ? 0.46 : 0.32 + 0.014 * rank, 0.235, urgency);
   const scale = (depth * half * height * 2) / 0.84;
   body.scale.setScalar(
     T.MathUtils.lerp(behind ? 0.01 : Math.min(1, startDepth * 1.22), scale, draw) *
@@ -139,13 +140,14 @@ export function holdKey(
   glow.scale.y = 0.01 * (1 - 0.99 * smooth(t, 0.09, 0.35));
   glow.visible = t < 0.33;
   finish.emissiveIntensity =
-    1.85 + draw * 0.95 + (reduced ? 0 : (0.9 + strength) * catchLight + cast * 1.7);
+    1.85 + draw * 0.95 + (reduced ? 0 : (final ? 6 : 0.9 + strength) * catchLight + cast * 1.7);
   light.position
     .set(0, 1.16, 0)
     .lerp(point, draw)
     .addScaledVector(side, (-0.44 + swing * 0.77) * depth * (1 - cast))
     .addScaledVector(forward, -0.42 * depth * (1 - cast));
-  light.intensity = key.baseLightIntensity + (reduced ? 0 : strength + catchLight * 0.47);
+  light.intensity =
+    key.baseLightIntensity + (reduced ? 0 : strength + catchLight * (final ? 3.8 : 0.47));
   burst.play(t + 0.33 * smooth(t, 0.26, 0.67), rank, point, reduced);
   return reduced ? 0 : pull;
 }
