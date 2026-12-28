@@ -22,23 +22,28 @@ export function keyboardSlots(profile: InputProfile): Bindings {
       interact: "KeyF",
       fire: "KeyG",
       snapTurnLeft: "KeyQ",
-      snapTurnRight: "KeyE",
+      snapTurnRight: "snapTurnRight",
     };
   if (profile === "trackpad") return { ...keySlots, fire: "KeyG" };
   return keySlots;
 }
+// E is Interact in pointer profiles and a separate turn action in keyboard-only.
+export function defaultCode(slot: string) {
+  return slot === "snapTurnRight" ? "KeyE" : slot;
+}
 export const allowedKey =
   /^(Key[A-KM-Z]|Digit[04-9]|Space|ShiftLeft|CapsLock|Backquote|Minus|Equal|BracketLeft|BracketRight|Comma|Period|Slash|Semicolon|Quote|Backslash)$/;
-// Q, E, F and G change function across keyboard layouts. Reserve their
-// inactive positions too, so switching profile never shadows another action.
+// Validate every layout that uses this slot, including inactive layouts
+// for shared keys such as reload. Disjoint actions may reuse a key.
 export function bindingConflict(slots: Bindings, bindings: Bindings, slot: string, code: string) {
-  const all = slot.startsWith("Pad")
-    ? slots
-    : { ...keyboardSlots("keyboard-only"), ...slots, keyboardInteract: "KeyF" };
-  for (const [action, other] of Object.entries(all)) {
-    if (other === slot) continue;
-    const assigned = bindings[other] ?? other;
-    if (assigned === code) return action === "keyboardInteract" ? "interact" : action;
+  const layouts = slot.startsWith("Pad")
+    ? [slots]
+    : [slots, keyboardSlots("keyboard-only"), keyboardSlots("trackpad")];
+  for (const layout of layouts) {
+    if (!Object.values(layout).includes(slot)) continue;
+    for (const [action, other] of Object.entries(layout)) {
+      if (other !== slot && (bindings[other] ?? defaultCode(other)) === code) return action;
+    }
   }
   return undefined;
 }
@@ -46,9 +51,9 @@ export function validBindings(value: unknown): Bindings {
   if (!value || typeof value !== "object") return {};
   const result: Record<string, string> = {};
   for (const [slot, key] of Object.entries(value)) {
-    if (typeof key !== "string" || slot === key) continue;
+    if (typeof key !== "string" || defaultCode(slot) === key) continue;
     if (
-      (allowedKey.test(slot) && allowedKey.test(key)) ||
+      (allowedKey.test(defaultCode(slot)) && allowedKey.test(key)) ||
       (/^Pad[0123478]$/.test(slot) && /^Pad([0-8]|1[1-5])$/.test(key))
     )
       result[slot] = key;
@@ -98,6 +103,6 @@ export function mappedLabel(
   if (pad) return name === "run" ? label.split(" / ")[0] + " / " + key : key;
   return label
     .split(" / ")
-    .map((part) => (part === keyName(slot) ? key : part))
+    .map((part) => (part === keyName(defaultCode(slot)) ? key : part))
     .join(" / ");
 }
