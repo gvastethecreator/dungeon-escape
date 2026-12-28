@@ -570,15 +570,15 @@ function doorParityBaseline(fixture: string, handles: ReturnType<StaticDungeonSc
 const SCENE_CLASSIC_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
   fixture: "classic:RDL05-CLASSIC-PARITY:rooms10:ash:decor0.72",
-  renderableObjects: 23,
-  renderableInstances: 189,
+  renderableObjects: 24,
+  renderableInstances: 198,
   familyVariants: [
     "Map pillar|7|11",
     "Map sarco|2|2",
     "Room wall artwork 1|3|3",
     "Room wall artwork 3|1|1",
     "Runtime chest body|2|18",
-    "Runtime chest lid|3|27",
+    "Runtime chest lid|4|36",
     "Runtime door frame|2|44",
     "Runtime left door leaf|1|22",
     "Runtime right door leaf|1|22",
@@ -589,8 +589,8 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
   solid: 33,
   wallSprite: 67,
   colliders: 38,
-  reservationsFingerprint: "fnv1a-124ed08a",
-  fingerprint: "fnv1a-7ab9961c",
+  reservationsFingerprint: "fnv1a-6abb4e1b",
+  fingerprint: "fnv1a-d93ac5f7",
 });
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
@@ -885,7 +885,7 @@ describe("RDL-05 rigid prop catalog", () => {
         // participate in the same exact-once disposal checks below.
         assetTextures: 28,
         // Carved leaf hardware and the batched stone courses share their finishes.
-        catalogGeometries: 91,
+        catalogGeometries: 92,
         doorGeometries: 4,
         materials: 42,
       });

@@ -4,7 +4,7 @@
  */
 
 /** Chest open prompt and interact radius. */
-export const CHEST_INTERACTION_DISTANCE = 1.68;
+export const CHEST_INTERACTION_DISTANCE = 1.96;
 /** Default pickup grab radius (health flasks, power rewards). */
 export const PICKUP_COLLECTION_DISTANCE = 1.01;
 /** Keys get a wider grab so dense props near the seat cannot softlock a run. */

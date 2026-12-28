@@ -246,7 +246,7 @@ export function drawMinimap(
       worldToGridInto(dungeon, chest.root.position, WORLD_TILE_SIZE, cell);
       if (!isExplored(cell.x, cell.y)) continue;
       const [x, y] = cellCenter(cell);
-      sign(context, "treasure", x, y, Math.min(16, cellSize * 0.84), COLORS.treasure, plan);
+      sign(context, "treasure", x, y, Math.min(16, cellSize * 0.98), COLORS.treasure, plan);
     }
   }
   // Objectives stay above incidental markers and chest signs.

@@ -98,7 +98,8 @@ import {
   type DungeonMaterials,
 } from "./MaterialLibrary";
 import { createDungeonDoor, doorwayPlacement } from "./DoorFactory";
-import { ChestSeatPlanner } from "./ChestPlacement";
+import { addChestHardware, weatherChest } from "./ChestHardware";
+import { ChestSeatPlanner, clearChestLanes } from "./ChestPlacement";
 import { rotationToNearestDoor } from "./PropPlacement";
 import {
   applyBiomeMaps,
@@ -1495,11 +1496,17 @@ export class StaticDungeonScene {
       if (chest) {
         finish.roughness = Math.max(0.66, finish.roughness);
         finish.metalness = Math.min(0.48, finish.metalness);
+        // Keep the grain and worn edges legible when the hand torch crosses the rim.
+        if (source.map && !source.userData.chestHasp) {
+          finish.emissiveMap = source.map;
+          finish.emissive.setRGB(0.19, 0.14, 0.1);
+          finish.emissiveIntensity = 0.62;
+        }
       }
       lit = finish;
       // Local model previews bake in white fill to show the grain. In play
       // the room grid supplies it, including on suspended roots and cloth.
-      if (source.userData.indirectFill !== undefined && "emissiveIntensity" in lit)
+      if (!chest && source.userData.indirectFill !== undefined && "emissiveIntensity" in lit)
         lit.emissiveIntensity = 0;
       // The biome tint and the baked oak colour otherwise multiply down
       // to a nearly solid silhouette. Retain the grain through the bounce.
@@ -1508,6 +1515,7 @@ export class StaticDungeonScene {
         finish.normalScale.multiplyScalar(1.24);
         finish.roughness = Math.max(0.68, finish.roughness);
       }
+      if (chest) weatherChest(finish, source, this.materials, this.activeMood);
       if (source.userData.excavated) {
         finish.color.multiply(
           new THREE.Color(this.activeMood.surfaceTint).lerp(new THREE.Color(0xffffff), 0.44),
@@ -1622,8 +1630,8 @@ export class StaticDungeonScene {
 
   private runtimeChestCatalogKey(): string {
     if (this.activeMood.id === "ancient")
-      return "rigid-prop/v2:family:chest:topology:ancient-oak-v1:bake:normalized";
-    return "rigid-prop/v2:family:chest:topology:image-sculpted-iron-bound-treasure-chest-v3:bake:normalized";
+      return "rigid-prop/v2:family:chest:topology:ancient-oak-v2:bake:normalized";
+    return "rigid-prop/v2:family:chest:topology:image-sculpted-iron-bound-treasure-chest-v4:bake:normalized";
   }
 
   private registerRuntimeDoorTemplateGeometry(template: THREE.Object3D): void {
@@ -2113,7 +2121,7 @@ export class StaticDungeonScene {
 
   private chestRootMatrix(dungeon: DungeonData, cell: GridCell, rotation: number): THREE.Matrix4 {
     const position = gridToWorld(dungeon, cell, this.tileSize);
-    const size = this.activeMood.id === "ancient" ? 0.64 : 0.54;
+    const size = this.activeMood.id === "ancient" ? 1.04 : 0.95;
     return new THREE.Matrix4().compose(
       new THREE.Vector3(position.x, 0, position.z),
       new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotation),
@@ -2142,7 +2150,13 @@ export class StaticDungeonScene {
     this.add(kit.root);
     kit.root.updateMatrix();
     this.registerSolidBounds(
-      this.runtimeBoundsScratch.copy(this.runtimeChestTemplateBounds).applyMatrix4(kit.root.matrix),
+      clearChestLanes(
+        dungeon,
+        cell,
+        this.runtimeBoundsScratch
+          .copy(this.runtimeChestTemplateBounds)
+          .applyMatrix4(kit.root.matrix),
+      ),
       { x: cell.x, y: cell.y },
       this.activeMood.id === "ancient",
     );
@@ -2163,8 +2177,8 @@ export class StaticDungeonScene {
     if (stableId) item.userData.catalogKey = stableId;
     const rewardScale = this.rewardScaleForKind(rewardKind);
     const baseScale = new THREE.Vector3(rewardScale, rewardScale, rewardScale);
-    // Sit clearly above the open lid so idle rewards do not clip the chest.
-    const baseY = anchor.y + 0.42;
+    // Raise the reward above the rim while keeping it in sight from a crouch.
+    const baseY = anchor.y + 0.14;
     item.position.set(anchor.x, baseY - 0.34, anchor.z);
     // Keep the root and PointLights in the graph while dormant meshes stay out
     // of the render list until reveal.
@@ -2213,25 +2227,15 @@ export class StaticDungeonScene {
     if (!this.runtimeChestTemplate) {
       this.runtimeChestTemplate =
         this.activeMood.id === "ancient" ? ancientChest() : createChest(this.materials);
+      addChestHardware(this.runtimeChestTemplate, this.materials);
       batchChestForRuntime(this.runtimeChestTemplate, {
         geometryStrategy: this.runtimeModelBatchingGeometryStrategy,
         geometryKeyPrefix: this.runtimeChestCatalogKey(),
       });
-      const templateRoot = this.runtimeChestTemplate.root;
-      const templatePosition = templateRoot.position.clone();
-      const templateQuaternion = templateRoot.quaternion.clone();
-      const templateScale = templateRoot.scale.clone();
-      templateRoot.position.set(0, 0, 0);
-      templateRoot.quaternion.identity();
-      templateRoot.scale.set(1, 1, 1);
-      templateRoot.updateMatrixWorld(true);
-      this.runtimeChestTemplateBounds.setFromObject(templateRoot);
-      if (this.activeMood.id === "ancient")
-        fitAncientFootprint(this.runtimeChestTemplateBounds, "box");
-      templateRoot.position.copy(templatePosition);
-      templateRoot.quaternion.copy(templateQuaternion);
-      templateRoot.scale.copy(templateScale);
-      templateRoot.updateMatrixWorld(true);
+      // The player's feet and enemy paths collide with the case, excluding handles and lid spikes.
+      const halfWidth = this.activeMood.id === "ancient" ? 0.6 : 0.65;
+      this.runtimeChestTemplateBounds.min.set(-halfWidth, 0, -0.41);
+      this.runtimeChestTemplateBounds.max.set(halfWidth, 1, 0.42);
       const authoringRuntime = this.runtimeChestTemplate.root.userData.sculptRuntime as
         | Record<string, unknown>
         | undefined;

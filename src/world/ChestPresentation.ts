@@ -10,10 +10,9 @@ import * as THREE from "three";
 
 import type { StaticChestActor } from "./StaticDungeonScene";
 
-export const CHEST_OPEN_DAMP = 7.5;
 export const CHEST_CLOSE_DAMP = 5;
 export const CHEST_REVEAL_SECONDS = 0.45;
-export const CHEST_LID_OPEN_RADIANS = -1.18;
+export const CHEST_LID_OPEN_RADIANS = -1.62;
 /** The reward starts on the bed of the chest, below the lid, and rises this far. */
 export const CHEST_REWARD_RISE = 0.8;
 /** Small enough for the tallest reward to stay under the closed lid. It grows as it rises. */
@@ -24,10 +23,14 @@ export function chestLight(chest: StaticChestActor): number {
   return chest.eye?.eye.visible || chest.reward.kind.endsWith("-curse") ? 0xff467b : 0xffb754;
 }
 
-/** Heavy lid: starts slowly, goes a little past the stop and settles there. */
+/** Pull against the hinge, pass the balance point, then fall against the stop. */
 export function chestLidSwing(openness: number): number {
-  const eased = openness * openness * (3 - 2 * openness);
-  return eased + 0.22 * openness ** 6 * Math.sin(openness * Math.PI);
+  const ease = THREE.MathUtils.smoothstep;
+  return (
+    0.09 * ease(openness, 0.12, 0.4) +
+    0.91 * ease(openness, 0.4, 0.78) -
+    0.062 * Math.sin(Math.PI * ease(openness, 0.78, 1))
+  );
 }
 
 /** Damp lid openness and advance reward reveal for one chest. */
@@ -37,36 +40,33 @@ export function updateChestPresentation(
   viewer?: THREE.Vector3Like,
   reduced = false,
 ): void {
-  // The reveal clock stops on delivery. Never replay the rebound on later frames.
-  if (chest.opened && chest.openness === 1 && chest.reward.available) return;
-  const elapsed = chest.reward.revealTime + delta;
-  // Hold the latch under tension, then let the hinge catch and rebound.
-  const nextOpenness =
-    chest.opened && !chest.reward.shotgunSignal
-      ? 0.06 * THREE.MathUtils.smoothstep(elapsed, 0, 0.115) +
-        0.94 * THREE.MathUtils.smoothstep(elapsed, 0.115, 0.32) -
-        0.135 * Math.sin(Math.PI * THREE.MathUtils.smoothstep(elapsed, 0.32, CHEST_REVEAL_SECONDS))
-      : THREE.MathUtils.damp(
-          chest.openness,
-          chest.opened ? 1 : 0,
-          chest.opened ? CHEST_OPEN_DAMP : CHEST_CLOSE_DAMP,
-          delta,
-        );
-  if (Math.abs(nextOpenness - chest.openness) > 0.000_001) {
-    chest.openness = nextOpenness;
-    chest.lid.rotation.x = CHEST_LID_OPEN_RADIANS * chestLidSwing(chest.openness);
-    if (chest.eye?.bitten) chest.eye.followLid(chest.openness);
-    chest.runtimeBatch?.updateLidMatrix();
+  const reward = chest.reward;
+  // The dust continues during the handoff. A restored empty chest settles immediately.
+  if (chest.opened && !reward.collected && reward.revealTime < 0.9) reward.revealTime += delta;
+  const elapsed = reward.revealTime;
+  const openness = chest.opened
+    ? reward.collected
+      ? 1
+      : Math.min(1, elapsed / CHEST_REVEAL_SECONDS)
+    : THREE.MathUtils.damp(chest.openness, 0, CHEST_CLOSE_DAMP, delta);
+  if (chest.openness !== openness) {
+    chest.openness = openness;
+    const swing = reduced ? THREE.MathUtils.smoothstep(openness, 0, 0.76) : chestLidSwing(openness);
+    chest.lid.rotation.x = CHEST_LID_OPEN_RADIANS * swing;
+    if (chest.eye?.bitten) chest.eye.followLid(swing);
+    const release = reduced ? 0 : THREE.MathUtils.smoothstep(openness, 0.02, 0.25);
+    chest.runtimeBatch?.updateLidMatrix(
+      release * (1 - THREE.MathUtils.smoothstep(openness, 0.42, 0.83)),
+    );
   }
-  if (!chest.opened || chest.reward.available || chest.reward.collected) return;
-  chest.reward.revealTime += delta;
+  if (!chest.opened || reward.available || reward.collected) return;
   const signal = chest.reward.shotgunSignal;
   const reveal = THREE.MathUtils.clamp(chest.reward.revealTime / CHEST_REVEAL_SECONDS, 0, 1);
   const eased = 1 - Math.pow(1 - reveal, 3);
   // Keep visible so PointLights on power rewards stay in the fixed light count.
   chest.reward.object.visible = true;
   // Slow start: the lid must be out of the way first.
-  const rise = reduced ? 1 : THREE.MathUtils.smoothstep(reveal, 0.17, 1);
+  const rise = THREE.MathUtils.smoothstep(reveal, reduced ? 0.22 : 0.39, 1);
   chest.reward.object.position.y = chest.reward.baseY - CHEST_REWARD_RISE * (1 - rise);
   chest.reward.object.scale
     .copy(chest.reward.baseScale)
@@ -82,7 +82,7 @@ export function updateChestPresentation(
         Math.atan2(viewer.x - item.position.x, viewer.z - item.position.z) +
         (reduced ? 0 : 0.37 * (1 - rise));
     // Keep the light in the bowl rather than lifting a billboard with the gun.
-    signal.light.position.set(0, (0.55 - item.position.y) / item.scale.y, 0);
+    signal.light.position.set(0, (0.73 - item.position.y) / item.scale.y, 0);
     signal.light.intensity =
       THREE.MathUtils.smoothstep(reveal, 0, 0.09) *
       signal.baseIntensity *
@@ -163,7 +163,7 @@ export function advanceBite(chest: StaticChestActor, delta: number, reduced: boo
   if (hit) eye.shut();
   const ease = THREE.MathUtils.smoothstep;
   chest.openness =
-    (reduced ? 0.35 : 0.94) * ease(t, 0.105, 0.203) * (1 - ease(t, 0.27, ITEM_RULES.biteAt));
+    (reduced ? 0.35 : 0.72) * ease(t, 0.105, 0.203) * (1 - ease(t, 0.27, ITEM_RULES.biteAt));
   chest.lid.rotation.x = CHEST_LID_OPEN_RADIANS * chest.openness;
   chest.runtimeBatch?.updateLidMatrix();
   if (t >= ITEM_RULES.rewardAt) {

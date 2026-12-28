@@ -1,6 +1,50 @@
+import type { Box3 } from "three";
+import type { ControllerPose, FirstPersonController } from "../player/FirstPersonController";
+import type { StaticChestActor } from "./StaticDungeonActorTypes";
 import { FLOOR } from "../dungeon/generateDungeon";
 import type { DungeonData, DungeonRoom, GridCell } from "../dungeon/types";
 import { keepsNeighboursJoined, isProtectedTraversalCell, pickSpreadSeats } from "./PropPlacement";
+
+/** Keep an outer enemy lane beside masonry. Feet pass under the iron overhang. */
+export function clearChestLanes(dungeon: DungeonData, cell: GridCell, bounds: Box3): Box3 {
+  const { x, y } = cell;
+  const cx = (bounds.min.x + bounds.max.x) / 2;
+  const cz = (bounds.min.z + bounds.max.z) / 2;
+  // 0.8 m lane spacing, 0.32 m foot radius, 0.05 m inset in registerSolidBounds.
+  const edge = 0.52;
+  if (dungeon.grid[y]?.[x - 1] !== FLOOR) bounds.min.x = Math.max(bounds.min.x, cx - edge);
+  if (dungeon.grid[y]?.[x + 1] !== FLOOR) bounds.max.x = Math.min(bounds.max.x, cx + edge);
+  if (dungeon.grid[y - 1]?.[x] !== FLOOR) bounds.min.z = Math.max(bounds.min.z, cz - edge);
+  if (dungeon.grid[y + 1]?.[x] !== FLOOR) bounds.max.z = Math.min(bounds.max.z, cz + edge);
+  return bounds;
+}
+
+/** A saved position beside the old case may now be inside the wood. Keep the same side and view. */
+export function restoreBesideChest(
+  controller: Pick<FirstPersonController, "restorePose">,
+  pose: ControllerPose,
+  chests: readonly StaticChestActor[],
+) {
+  for (const { root } of chests) {
+    const dx = pose.x - root.position.x;
+    const dz = pose.z - root.position.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance > 1.16) continue;
+    const yaw = distance > 0 ? Math.atan2(dx, dz) : pose.yaw;
+    for (const turn of [0, Math.PI / 4, -Math.PI / 4]) {
+      for (let r = distance + 0.05; r <= 1.2; r += 0.05) {
+        if (
+          controller.restorePose({
+            ...pose,
+            x: root.position.x + r * Math.sin(yaw + turn),
+            z: root.position.z + r * Math.cos(yaw + turn),
+          })
+        )
+          return;
+      }
+    }
+  }
+}
 
 /** A treasure room of this many cells has space for a pair of chests. */
 const LARGE_TREASURE_CELLS = 36;
@@ -40,7 +84,7 @@ export class ChestSeatPlanner {
     for (const item of dungeon.decoration ?? []) {
       if (item.kind !== "chest") continue;
       const room = dungeon.rooms.find((room) => room.id === item.roomId);
-      if (room)
+      if (room && !isProtectedTraversalCell(dungeon, item))
         this.mapped.set(room.id, { room, cell: { x: item.x, y: item.y }, rotation: item.rot });
     }
     const distance = (room: DungeonRoom): number =>
