@@ -62,7 +62,6 @@ export function renderBiomePicker(
     if (direction) {
       name.classList.add("is-changing");
       name.style.setProperty("--shift", direction * 18 + "px");
-      if (unlocked && button.dataset.biomeId) name.dataset.previous = title.textContent ?? "";
     }
     title.replaceChildren(name);
     best.textContent = seconds

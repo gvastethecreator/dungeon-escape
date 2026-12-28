@@ -379,26 +379,13 @@
     }
     & > span {
       display: block;
-      animation: map-arrive 780ms ease-in-out;
-    }
-    &:before {
-      content: attr(data-previous) / "";
-      position: absolute;
-      inset: 0;
-      animation: map-depart 200ms ease-in both;
+      animation: map-arrive 250ms ease-out;
     }
   }
   @keyframes map-arrive {
-    0%,
-    24% {
-      opacity: 0;
+    from {
+      opacity: 0.55;
       translate: var(--shift) 0;
-    }
-  }
-  @keyframes map-depart {
-    to {
-      opacity: 0;
-      translate: calc(-1 * var(--shift)) 0;
     }
   }
   #welcome-screen

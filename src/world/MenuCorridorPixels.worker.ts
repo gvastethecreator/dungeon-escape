@@ -68,7 +68,10 @@ async function decode(id: BiomeId, signal: AbortSignal) {
 // decoded 4096px sheet here. The render worker receives at most three strips.
 function runners(port: MessagePort, url: string) {
   const controller = new AbortController();
-  const source = fetch(url, { signal: controller.signal })
+  const source = fetch(url, {
+    signal: controller.signal,
+    cache: import.meta.env.PROD ? "force-cache" : "default",
+  })
     .then((response) => response.blob())
     .then((blob) => createImageBitmap(blob, { imageOrientation: "flipY" }))
     .catch((error) => {
