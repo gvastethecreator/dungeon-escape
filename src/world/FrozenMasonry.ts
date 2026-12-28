@@ -106,8 +106,12 @@ export function* frozenMasonry(v: ColdVault) {
       const y = 0.91 + j * span;
       block(y, y + span - 0.016, 0.74, 0.166, j % 2 ? 0x4b5960 : 0x566368);
     }
-    block(height - 0.36, height - 0.27, 0.8, 0.21, 0x879fad);
-    block(height - 0.27, height, 0.94, 0.28, 0x4f6676);
+    // Project the corbels above head height only. Each terminates
+    // in a crust that catches light even when the shaft is in shadow.
+    block(height - 0.64, height - 0.36, 0.87, 0.48, 0x637f95);
+    block(height - 0.36, height - 0.22, 1.12, 0.68, 0x94baca);
+    block(height - 0.22, height, 1.28, 0.81, 0x516c82);
+    v.piece(drift[2]!, 0xb5e2f4, x, height - 0.31, 0.63, 1.16, 0.24, 0.15, Math.PI);
     v.piece(crust[2]!, 0x88b3c3, x, 0.91 + span * 2, 0.148, 0.72, 0.065, 0.067);
     v.piece(crust[1]!, 0x96b9c9, x, height - 0.36, 0.18, 0.83, 0.096, 0.06, Math.PI);
     v.piece(crust[0]!, 0xeafaff, x, 0.56, 0.21, 0.95, 0.11, 0.072);
@@ -144,15 +148,15 @@ export function* frozenMasonry(v: ColdVault) {
         const phase = x * 7 + y * 13;
         const right = d.grid[by - dx]?.[bx + dz],
           left = d.grid[by + dx]?.[bx - dz];
-        // Only the clockwise face owns a shared corner. Keep the
-        // intermediate piers two tiles clear of those returns.
+        // Only the clockwise face owns a shared corner. Keep opposite
+        // ranks aligned on shorter runs between the openings as well.
         if (right && d.grid[y - dx]?.[x + dz]) pier(tile * 0.5 - 0.24);
         if (
           !left &&
           !right &&
-          (dx ? y : x) % 2 === 0 &&
-          !d.grid[by + 2 * dx]?.[bx - 2 * dz] &&
-          !d.grid[by - 2 * dx]?.[bx + 2 * dz]
+          d.grid[y - dx]?.[x + dz] &&
+          d.grid[y + dx]?.[x - dz] &&
+          ((dx ? y : x) % 2 === 0 || !d.grid[y - 2 * dx]?.[x + 2 * dz])
         )
           pier(0);
         // Short split trailing out of the drift. Keep it flush enough

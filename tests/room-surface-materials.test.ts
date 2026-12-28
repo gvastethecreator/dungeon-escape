@@ -68,8 +68,8 @@ describe("room surface finishes", () => {
     expect(materials.corridor.ceiling.envMapIntensity).toBeCloseTo(0.11);
 
     applyBiomeMaps(materials, biome("obsidian"), "obsidian");
-    expect(materials.corridor.floor.roughness).toBeCloseTo(0.82);
-    expect(materials.corridor.floor.envMapIntensity).toBeCloseTo(0.3);
+    expect(materials.corridor.floor.roughness).toBeCloseTo(0.9);
+    expect(materials.corridor.floor.envMapIntensity).toBeCloseTo(0.27);
     expect(materials.corridor.wall.envMapIntensity).toBeCloseTo(0.24);
     expect(materials.corridor.floor.envMapIntensity).toBeGreaterThan(
       materials.corridor.wall.envMapIntensity,

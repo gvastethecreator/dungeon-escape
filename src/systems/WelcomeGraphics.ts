@@ -50,24 +50,30 @@ export async function prepareWelcomeAssets(
   first: BiomeId,
   progress: Welcome["progress"],
 ) {
-  for (const id of maps) {
-    progress(id);
-    await Promise.all([
-      assets.prepareArchitecture(id),
-      prime(biomeSpriteDecorTextureUrl(id)),
-      prime(uncannyWallAtlasUrl(id)),
-      prime(
-        "/assets/textures/relief/" +
-          (id === "ancient" ? "ancient-finish" : id + "-props") +
-          ".webp",
-      ),
-      id === "ancient" ? prime("/assets/textures/ancient-masonry.webp") : undefined,
-      id === first
-        ? assets.prepareEnemyAtlas(enemyAnimationSetsForMood(id).carrion.movement)
-        : Promise.all([
-            prime(enemyAtlasSrcForMood(id)),
-            prime("/assets/textures/relief/" + id + "-enemies.webp"),
-          ]),
-    ]);
+  // Let the next room download while the previous room's large sheet
+  // finishes decoding. Keep the active image sets bounded on cold starts.
+  const pending = maps.values();
+  async function loadRooms() {
+    for (const id of pending) {
+      progress(id);
+      await Promise.all([
+        assets.prepareArchitecture(id),
+        prime(biomeSpriteDecorTextureUrl(id)),
+        prime(uncannyWallAtlasUrl(id)),
+        prime(
+          "/assets/textures/relief/" +
+            (id === "ancient" ? "ancient-finish" : id + "-props") +
+            ".webp",
+        ),
+        id === "ancient" ? prime("/assets/textures/ancient-masonry.webp") : undefined,
+        id === first
+          ? assets.prepareEnemyAtlas(enemyAnimationSetsForMood(id).carrion.movement)
+          : Promise.all([
+              prime(enemyAtlasSrcForMood(id)),
+              prime("/assets/textures/relief/" + id + "-enemies.webp"),
+            ]),
+      ]);
+    }
   }
+  await Promise.all([loadRooms(), loadRooms()]);
 }

@@ -89,9 +89,9 @@ const finishes: Record<
   backrooms: {
     stain: [0.39, 0.24, 0.14],
     relief: 2.05,
-    moisture: 0.43,
-    polish: 0.09,
-    stretch: 0.48,
+    moisture: 0.08,
+    polish: 0.035,
+    stretch: 0.84,
   },
   frost: { stain: [2.1, 2.55, 2.85], relief: 1.3, moisture: 0.91, polish: 0.15, stretch: 1.14 },
   fungal: { stain: [0.79, 0.83, 0.39], relief: 1.26, moisture: 0.93, polish: 0.1, stretch: 0.93 },
@@ -127,7 +127,7 @@ const profiles: Record<DungeonMoodId, [number, number, number, number]> = {
   grim: [0.704, 0.51, 0.96, 0.72],
   iron: [0.912, 0.47, 0.88, 0.62],
   molten: [0.785, 0.49, 1.23, 0.23],
-  obsidian: [0.873, 0.665, 0.72, 0.91],
+  obsidian: [0.873, 0.665, 0.72, 0.48],
   sunken: [0.65, 0.49, 0.66, 0.96],
   verdant: [0.746, 0.49, 1.05, 0.47],
 };
@@ -156,7 +156,30 @@ function brokenCourses(make: typeof kilnPaving, amount: number) {
   };
 }
 
+// Alternate loops of light and dark yarn. The coarser channels follow
+// flattened runs through the nap rather than a second layer of stone grit.
+function carpet(grit: Uint8Array, n: number) {
+  const data = new Uint8ClampedArray(grit.length);
+  const tau = (2 * Math.PI) / n;
+  for (let y = 0; y < n; y++) {
+    const weft = Math.cos(32 * y * tau);
+    for (let x = 0; x < n; x++) {
+      const i = 4 * (y * n + x);
+      const bend = grit[i + 3]! / 54;
+      const loop = 64 * x * tau + bend + 0.52 * weft;
+      const track = Math.sin(3 * x * tau + 0.34 * bend + Math.sin(y * tau));
+      const nap = Math.cos(loop);
+      data[i] = grit[i]! + 44 * Math.sin(loop);
+      data[i + 1] = grit[i + 1]! + 29 * Math.sin(32 * y * tau) * nap;
+      data[i + 3] = 99 + grit[i + 3]! * 0.24 + track * 35;
+      data[i + 2] = 22 + 0.83 * data[i + 3]! + nap * 32 + weft * 14 + (grit[i + 2]! - 128) * 0.23;
+    }
+  }
+  return new Uint8Array(data.buffer);
+}
+
 const grainFor: Partial<Record<DungeonMoodId, typeof kilnPaving>> = {
+  backrooms: carpet,
   molten: brokenCourses(kilnPaving, 0.46),
   grim: grimBoards,
   sunken: waterGrain,

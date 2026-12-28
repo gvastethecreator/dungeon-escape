@@ -175,7 +175,15 @@ const trace = /* glsl */ `
     vec3 offset = delta - ray*clamp(along,0.0,depth);
     float radius = dot(offset.xz,offset.xz)*0.13 + offset.y*offset.y*0.31;
     float behind = smoothstep(-1.3,0.7,(depth-along)*length(ray));
-    light += gateTint*(-gate.w*(0.018+0.11*behind)*exp(-radius)*smoothstep(0.0,0.08,fog.w));
+    // Let moving ash pick up the firelight on the approach. Anchor
+    // the noise to the gate plane so it stays put when the player turns.
+    float veil = 0.018;
+    if(glow.w>0.5){
+      vec2 face = vec2(dot(offset.xz,vec2(cos(gate.z),-sin(gate.z))),offset.y);
+      float smoke = mist(grain,face*vec2(0.125,0.21)+flow.x*vec2(0.012,0.034));
+      veil += 0.065*smoothstep(0.24,0.76,smoke);
+    }
+    light += gateTint*(-gate.w*(veil+0.11*behind)*exp(-radius*0.74)*smoothstep(0.0,0.08,fog.w));
   }
   // Integrate only the air between the eye and the nearest opaque surface.
   // Depth is axial, so take the ray length into account at wide fields of view.

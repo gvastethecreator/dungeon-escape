@@ -369,7 +369,7 @@ export class LocalLightGrid {
     // Fade it as the gate's own pool takes over on approach.
     if (
       this.volume &&
-      (this.mood === "frost" || this.mood === "ash") &&
+      (this.mood === "frost" || this.mood === "ash" || this.mood === "ancient") &&
       distance > 9 &&
       distance < 39 &&
       !gate.userData.opening &&
@@ -379,7 +379,9 @@ export class LocalLightGrid {
         THREE.MathUtils.smoothstep(distance, 9, 18) *
         (1 - THREE.MathUtils.smoothstep(distance, 31, 39));
       this.volume.threshold.set(x, z, yaw, -far);
-      this.volume.gateTint.setHex(this.mood === "frost" ? 0x4cc3ff : 0xff9043);
+      this.volume.gateTint.setHex(
+        this.mood === "frost" ? 0x4cc3ff : this.mood === "ash" ? 0xff9d52 : 0x6991bb,
+      );
     }
     if (distance > 19) return;
     const s = Math.sin(yaw),
@@ -612,8 +614,8 @@ export class LocalLightGrid {
           // The luminous facets rise from the floor. Project the broad
           // shoulder of the plume and the tight core separately.
           this.position.set(p.x, profile.height * 0.52, p.z);
-          this.reflect(viewer, this.position, this.color, 0.52, 2.35, 2.2);
-          this.reflect(viewer, p, this.color, 0.95, 1.22, 1.83, -0.09 * d);
+          this.reflect(viewer, this.position, this.color, 0.33, 2.92, 2.56);
+          this.reflect(viewer, p, this.color, 0.31, 1.52, 2.12, -0.09 * d);
         } else {
           this.reflect(
             viewer,

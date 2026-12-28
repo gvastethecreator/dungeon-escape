@@ -133,6 +133,12 @@ function dress(
   );
   mesh.rotation.y = floor || top ? 0 : (-side * Math.PI) / 2;
   mesh.material.map = skin.props;
+  // The first ten atlas slots are wall fittings. The other two
+  // meshes in this bay only ever carry floor or ceiling decorations.
+  if (slot < 10) {
+    mesh.geometry = skin.fittings[slot]!;
+    return;
+  }
   const uv = mesh.geometry.getAttribute("uv");
   for (let i = 0; i < 4; i++)
     uv.setXY(

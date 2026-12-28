@@ -95,6 +95,7 @@ export function* buildResidentShell(
     wallFaceWidth,
     options.wallHeight,
     options.tileSize,
+    options.mood === "molten",
   );
 
   // About 6.24 m of continuous masonry by 5.23 m. The full wall height
@@ -211,6 +212,10 @@ export function* buildResidentShell(
       chunkFaces.forEach((face, instance) => {
         const uv = dungeonWallUvOffset(face.cell, face.intoDx, face.intoDy);
         wallOffsets[instance * 2] = uv[0] * scale;
+        if (options.mood === "molten") {
+          const run = face.intoDy ? face.cell.y : face.cell.x;
+          wallOffsets[instance * 2 + 1] = 0.083 * Math.sin(2.91 * run);
+        }
         // Signed wetness selects moss, submerged algae or dry volcanic ash.
         wear[instance * 2] = wallPatina;
         options.soot.register(face, wear, instance);
@@ -317,14 +322,23 @@ function createWallFaceGeometry(
   width: number,
   height: number,
   tileSize: number,
+  kiln: boolean,
 ): THREE.PlaneGeometry {
-  const geometry = new THREE.PlaneGeometry(width, height);
+  const geometry = new THREE.PlaneGeometry(width, height, kiln ? 5 : 1, kiln ? 9 : 1);
   const uv = geometry.attributes.uv;
   if (!uv) return geometry;
   const vScale = height / Math.max(0.001, tileSize);
   for (let i = 0; i < uv.count; i += 1) {
     // Keep U in 0..1 (do not scale by width) so aTileUvOffset steps stay continuous.
-    uv.setY(i, uv.getY(i) * vScale);
+    const x = uv.getX(i),
+      y = uv.getY(i);
+    // Kiln heat buckles the courses. Both borders share one displacement
+    // so albedo, normals and mortar still meet exactly between panels.
+    if (kiln) {
+      const bow = Math.sin(x * Math.PI);
+      uv.setX(i, x + 0.069 * Math.sin(y * 21) + bow * 0.056 * Math.cos(13 * y + x * 8));
+      uv.setY(i, y * vScale + bow * 0.051 * Math.sin(11 * y - x * 6));
+    } else uv.setY(i, y * vScale);
   }
   uv.needsUpdate = true;
   return geometry;

@@ -103,6 +103,49 @@ function masonry(surface: Surface) {
 }
 
 export type CorridorSkin = Awaited<ReturnType<typeof corridorSkin>>;
+// Relief follows the silhouette of each wall fitting. One small readback
+// per skin, on the corridor worker, before any bay uses the atlas.
+function wallRelief(atlas: ImageBitmap) {
+  const n = 25,
+    width = 7 * n;
+  const ctx = new OffscreenCanvas(width, 4 * n).getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(atlas, 0, 0, width, n * 4);
+  const pixels = ctx.getImageData(0, 0, width, n * 4).data;
+  return Array.from({ length: 10 }, (_, slot) => {
+    const g = new THREE.PlaneGeometry(1, 1, n - 1, n - 1);
+    const uv = g.getAttribute("uv"),
+      positions = g.getAttribute("position");
+    const col = slot % 7,
+      row = Math.floor(slot / 7);
+    const field = new Float32Array(n * n);
+    // Distance to open air in the cutout. Round iron rods and leave
+    // wider shelves and boards with a broad face and bevelled edges.
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const k = j * n + i;
+        const off = ((4 * n - 1 - row * n - j) * width + col * n + i) * 4;
+        const alpha = pixels[off + 3]! / 255;
+        field[k] = Math.min(i, j, n - 1 - i, n - 1 - j, 4 * alpha);
+        uv.setXY(
+          k,
+          (col + 0.004 + uv.getX(k) * 0.992) / 7,
+          1 - (row + 0.996 - uv.getY(k) * 0.992) / 4,
+        );
+      }
+    for (let pass = 0; pass < 2; pass++) {
+      const step = pass ? -1 : 1;
+      for (let i = n; i < n * (n - 1); i++) {
+        const k = pass ? field.length - 1 - i : i;
+        field[k] = Math.min(field[k]!, 1 + field[k - step]!, 1 + field[k - step * n]!);
+      }
+    }
+    for (let k = 0; k < field.length; k++)
+      positions.setZ(k, 0.15 * (1 - Math.exp(-field[k]! * 0.64)));
+    g.computeVertexNormals();
+    return g;
+  });
+}
+
 export async function corridorSkin(id: BiomeId, signal: AbortSignal) {
   const mood = getDungeonMood(id);
   const textures: THREE.Texture[] = [];
@@ -164,6 +207,7 @@ export async function corridorSkin(id: BiomeId, signal: AbortSignal) {
   const stone = wall.maps[0].clone();
   textures.push(stone);
   const catalog = biomeSpriteDecorCatalog(id).props;
+  const fittings = wallRelief(atlas);
   const lava = id === "molten" || id === "obsidian";
   const bed = { map: map(data.bed, lava), emissiveMap: data.heat ? map(data.heat, true) : null };
   const channel = channels.pop() ?? new THREE.MeshStandardMaterial();
@@ -208,6 +252,7 @@ export async function corridorSkin(id: BiomeId, signal: AbortSignal) {
     mood,
     props,
     catalog,
+    fittings,
     textures,
     density: mood.fogDensity * mood.fogMul * INTERIOR_LIGHT_TUNING.fogScale,
     paint(z: number, edge: number, overlay: boolean, time: number, departing = false) {
@@ -253,6 +298,7 @@ export async function corridorSkin(id: BiomeId, signal: AbortSignal) {
         if (t.image instanceof ImageBitmap) t.image.close();
       }
       for (const l of layers) l.mesh.geometry.dispose();
+      for (const fitting of fittings) fitting.dispose();
       water.dispose();
     },
   };

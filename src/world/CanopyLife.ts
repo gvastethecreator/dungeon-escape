@@ -25,18 +25,19 @@ export function shedSpores(
       if (age > 3.1) continue;
       const a = age * 1.2 + j * 2.4;
       const radius = 0.08 + age * (0.09 + 0.02 * j);
-      const size = 0.009 + 0.003 * cos(j * 3.45);
+      // Keep the soft core readable under the gills as the cap recedes.
+      const size = (0.017 + 0.004 * cos(j * 3.45)) * (1 + 0.008 * d2);
       motes.add(
         "ember",
         x + radius * cos(a),
         y - 0.17 - age * (0.59 + 0.1 * sin(j)),
         z + radius * sin(a),
         size,
-        size * 1.1,
+        size * 1.27,
         a,
         1.28,
         j % 3 ? 0xd4ed83 : 0xffca73,
-        sin((age * Math.PI) / 3.1) * Math.min(1, (100 - d2) / 36),
+        Math.sqrt(sin((age * Math.PI) / 3.1)) * Math.min(1, (100 - d2) / 36),
       );
       if (++count === 24) return;
     }

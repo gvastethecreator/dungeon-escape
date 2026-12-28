@@ -79,7 +79,7 @@ const BIOME_SURFACE_FINISH: Record<
     ceiling: { roughness: 0.98, envMapIntensity: 0.12 },
   },
   obsidian: {
-    floor: { roughness: 0.82, envMapIntensity: 0.3 },
+    floor: { roughness: 0.9, envMapIntensity: 0.27 },
     wall: { roughness: 0.775, envMapIntensity: 0.24 },
     ceiling: { roughness: 0.82, envMapIntensity: 0.14 },
   },
