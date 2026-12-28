@@ -682,7 +682,19 @@ export class PowerMatter {
       const depth = -lid.position.z;
       const top = lid.position.y + 2 * depth * Math.sin(angle),
         front = depth * (2 * Math.cos(angle) - 1);
-      if (t < 0.24) this.hoardPart(0, lid.position.y, depth, 1.04, 0.012, 0.014, light, 1.9);
+      // Light escapes first at the latch and runs along the seam. The
+      // hinge can be between the player and the reward, so let the two
+      // shoulders vent independently as the lid breaks free.
+      if (t < 0.34) {
+        const spread = smoothstep(0.06, 0.21, t);
+        for (let i = -9; i <= 9; i++) {
+          const x = i * 0.058;
+          const opening = smoothstep(Math.abs(x), Math.abs(x) + 0.12, spread * 0.72);
+          const h = (0.008 + 0.03 * noise(i + 6)) * opening * (1 - smoothstep(0.19, 0.34, t));
+          if (h > 0)
+            this.hoardPart(x, lid.position.y + h, depth + 0.016, 0.061, h, 0.025, light, 3.6);
+        }
+      }
       if (t < 0.16) continue;
 
       for (let sign = -1; sign <= 1; sign += 2) {
@@ -754,26 +766,26 @@ export class PowerMatter {
         }
       if (!reduced)
         for (let i = 0; i < 38; i++) {
-          const f = t - 0.23 - 0.13 * noise(i + 21);
+          const f = t - 0.16 - 0.17 * noise(i + 21);
           if (f <= 0 || f > 0.62) continue;
           const fall = i % 3 === 0;
           const y = fall
             ? 0.63 + f * (0.52 - 4 * f)
-            : 0.59 + f * (1.36 + noise(i) * 2.73 - 3.73 * f);
+            : 0.61 + f * (2.05 + noise(i) * 2.85 - 5.4 * f);
           // Two short fans clear the latch and leave the reward in the middle.
-          const w = (0.009 + 0.018 * noise(i + 5)) * (1 - smoothstep(0.23, 0.52, f));
-          const spread = 0.18 + 0.27 * noise(i + 2) + f * (0.4 + 1.6 * noise(i + 13));
+          const w = (0.014 + 0.024 * noise(i + 5)) * (1 - smoothstep(0.17, 0.54, f));
+          const spread = 0.36 + 0.17 * noise(i + 2) + f * (0.48 + 1.15 * noise(i + 13));
           if (y > 0)
             this.hoardPart(
               i % 2 ? spread : -spread,
               y,
-              fall ? 0.42 + f * 0.31 : noise(i + 9) * 0.61 - 0.29,
+              fall ? 0.42 + f * 0.31 : (noise(i + 9) - 0.5) * (0.73 + f),
               w,
               w * (fall ? 1 : 1.9),
               w,
               fall ? 0xc58e62 : light,
-              fall ? 0.83 : 3.1,
-              12 * f,
+              fall ? 0.83 : 2.7 + 3.1 * noise(i + 2),
+              (i % 2 ? -1 : 1) * (0.24 + f * (3 + 11 * noise(i + 5))),
             );
         }
     }

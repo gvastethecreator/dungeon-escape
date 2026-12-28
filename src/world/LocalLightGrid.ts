@@ -926,7 +926,12 @@ export class LocalLightGrid {
         pos.x += (0.36 * (viewer.x - p.x)) / Math.max(0.1, near) - 0.26;
         pos.z += (0.36 * (viewer.z - p.z)) / Math.max(0.1, near);
         pos.y = 0.69 + 0.28 * chest.openness;
-        this.local(pos, (egg ? 1.35 : 3.25) * fade, near);
+        // A short flare above the lock lights the lid from either side.
+        const spark = reduced ? 0 : Math.exp(-Math.abs(item.revealTime - 0.26) * 13);
+        pos.x += spark * (viewer.x - p.x) * 0.34;
+        pos.z += spark * (viewer.z - p.z) * 0.34;
+        pos.y += spark * 0.53;
+        this.local(pos, (egg ? 1.35 : 3.25) * fade * (1 + 3.2 * spark), near);
         continue;
       }
       const distance = Math.hypot(p.x - viewer.x, p.z - viewer.z);
