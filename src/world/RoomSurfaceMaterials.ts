@@ -1,3 +1,4 @@
+import type { FloorWear } from "./FloorWear";
 import type { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
@@ -12,7 +13,20 @@ export const ROOM_SURFACE_NODE_MATERIAL_TSL_BUILDER_ID = "room-surface:node-mate
 
 /** Mesh-UV normals with per-cell UV offset for continuous tiling. */
 const NORMAL_SCALE = new THREE.Vector2(0.45, 0.45);
-/** Walls read a bit stronger relief than floors (lantern grazes vertical faces). */
+/** Keep the grazing highlights broad on ice and the low pile of carpet. */
+const FLOOR_NORMAL_SCALE: Record<DungeonMoodId, number> = {
+  ancient: 1.16,
+  ash: 0.93,
+  backrooms: 0.46,
+  frost: 0.68,
+  fungal: 0.95,
+  grim: 0.91,
+  iron: 1.09,
+  molten: 1.23,
+  obsidian: 0.84,
+  sunken: 1.05,
+  verdant: 1.12,
+};
 const WALL_NORMAL_SCALE = new THREE.Vector2(0.55, 0.55);
 
 interface SurfaceFinish {
@@ -169,6 +183,7 @@ function makeSurfaceMaterial(
 
 export function createRoomSurfaceMaterials(
   grid?: LocalLightGrid,
+  floorWear?: FloorWear,
 ): Record<SurfaceTheme, RoomSurfaceSet> {
   const materials = Object.fromEntries(
     (Object.keys(PALETTES) as SurfaceTheme[]).map((theme) => {
@@ -194,7 +209,7 @@ export function createRoomSurfaceMaterials(
       applySurfaceStability(set.wall, "wall");
       applySurfaceStability(set.ceiling, "ceiling");
       // Translate UV per cell (aTileUvOffset) + world-space macro variation/grime.
-      enableDungeonSurfaceShader(set.floor, undefined, grid);
+      enableDungeonSurfaceShader(set.floor, undefined, grid, floorWear);
       enableDungeonSurfaceShader(set.wall, undefined, grid);
       enableDungeonSurfaceShader(set.ceiling, undefined, grid);
       return [theme, set];
@@ -217,10 +232,19 @@ function assignLayerMaps(
   material.aoMap = layer.depth;
   material.aoMapIntensity = 0.68;
   material.normalScale.copy(surface === "wall" ? WALL_NORMAL_SCALE : NORMAL_SCALE);
-  if (material.aoMap)
-    material.normalScale.multiplyScalar(
-      moodId === "backrooms" ? 0.78 : surface === "wall" ? 2.45 : moodId === "frost" ? 0.97 : 1.47,
-    );
+  if (material.aoMap) {
+    if (surface === "floor") material.normalScale.setScalar(FLOOR_NORMAL_SCALE[moodId]);
+    else
+      material.normalScale.multiplyScalar(
+        moodId === "backrooms"
+          ? 0.78
+          : surface === "wall"
+            ? 2.45
+            : moodId === "frost"
+              ? 0.97
+              : 1.47,
+      );
+  }
   const finish = BIOME_SURFACE_FINISH[moodId][surface];
   material.roughness = finish.roughness;
   material.metalness = 0.02;

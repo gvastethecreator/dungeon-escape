@@ -5,6 +5,7 @@ import { campaignMapIndex } from "../systems/BiomeCampaign";
 import { ITEM_RULES, eyeSeats, type ItemProgress } from "../game/ItemRules";
 import { attachEye } from "./AncientScenery";
 import { response } from "./PowerReactions";
+import { FloorWear } from "./FloorWear";
 import { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
 import type { EnemySimBody } from "./EnemySim";
@@ -296,6 +297,7 @@ export class DungeonWorld {
   private readonly group = new THREE.Group();
   private readonly assets: AssetLibrary;
   private readonly materials: ReturnType<typeof createDungeonMaterials>;
+  private readonly floorWear = new FloorWear();
   private readonly localLight = new LocalLightGrid();
   get airLight(): Pick<LocalLightGrid, "map" | "transform" | "sampleAir" | "volume"> {
     return this.localLight;
@@ -533,7 +535,7 @@ export class DungeonWorld {
       compact: typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches,
       textureSink: textureRegistry,
     });
-    this.surfaceMaterials = createRoomSurfaceMaterials(this.localLight);
+    this.surfaceMaterials = createRoomSurfaceMaterials(this.localLight, this.floorWear);
     this.enemyShadowMaterial = createEnemyContactShadowMaterial(textureRegistry);
     this.group.name = "Dungeon Escape world";
     this.scene.add(this.group);
@@ -784,6 +786,10 @@ export class DungeonWorld {
   ): void {
     loadTrace?.begin("actors");
     try {
+      if (this.activeFloorRuntime) {
+        this.floorWear.threshold.copy(this.surfaceMaterials.corridor.floor.color);
+        this.floorWear.bake(dungeon, this.activeFloorRuntime, this.tileSize, this.activeMood.id);
+      }
       this.buildResidentEnemyRuntime(dungeon);
       this.itemMotion.clear();
       this.firstChest = undefined;
@@ -2440,6 +2446,7 @@ export class DungeonWorld {
     this.staticResourceCatalog.dispose();
     this.localLight.map.dispose();
     this.localLight.reflection.dispose();
+    this.floorWear.dispose();
     disposeRoomSurfaceMaterials(this.surfaceMaterials);
     disposeDungeonMaterials(this.materials);
     // Geometry cache pins material refs from createStaticPropTemplateBatches.
