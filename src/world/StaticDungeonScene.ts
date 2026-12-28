@@ -1889,6 +1889,23 @@ export class StaticDungeonScene {
         if (this.activeMood.id === "molten" && kind === "weapon-rack") continue;
         const p = gridToWorld(dungeon, cell, this.tileSize);
         const position = new THREE.Vector3(p.x, 0, p.z);
+        let yaw = rot;
+        let support: GridCell | undefined;
+        if (kind === "banner" && dungeon.options.circuit === "campaign") {
+          const side = Math.sign(cell.x - room.center.x);
+          const x = cell.x + side;
+          support = byRoom
+            .get(room.id)
+            ?.find((other) => other.kind === "pillar" && other.x === x && other.y === cell.y);
+          // A narrow room can end before the post. Use its wall, but
+          // never suspend a standard in a passage cleared for traversal.
+          if (!support) {
+            if (dungeon.grid[cell.y]?.[x]) continue;
+            position.x += side * (this.tileSize * 0.5 - 0.17);
+          }
+          position.y = 0.41;
+          yaw = (-side * Math.PI) / 2;
+        }
         this.stats.props += 1;
         if (kind === "campfire") {
           this.addCampfire(position, rot, room.id);
@@ -2009,22 +2026,6 @@ export class StaticDungeonScene {
         // banners and ceiling mounts.
         if (ice) position.y = -0.048;
         else if (prop.bounds.min.y < 0.005) position.y -= prop.bounds.min.y * scale;
-        let yaw = rot;
-        let support: GridCell | undefined;
-        // Campaign banners have a matching pillar one cell farther out.
-        // Hang the rail on its inward face, clear of the walking lane.
-        if (kind === "banner" && dungeon.options.circuit === "campaign") {
-          const side = Math.sign(cell.x - room.center.x);
-          support = byRoom
-            .get(room.id)
-            ?.find(
-              (other) => other.kind === "pillar" && other.x === cell.x + side && other.y === cell.y,
-            );
-          if (support) {
-            position.y = 0.41;
-            yaw = (-side * Math.PI) / 2;
-          }
-        }
         let seatCell: GridCell = cell;
         let fallen = false;
         if (
