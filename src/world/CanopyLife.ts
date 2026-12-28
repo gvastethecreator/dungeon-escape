@@ -34,10 +34,10 @@ export function shedSpores(
         z + radius * sin(a),
         size,
         size * 1.27,
-        a,
-        1.28,
+        Math.atan2(viewer.x - x, viewer.z - z),
+        Math.PI / 2,
         j % 3 ? 0xd4ed83 : 0xffca73,
-        Math.sqrt(sin((age * Math.PI) / 3.1)) * Math.min(1, (100 - d2) / 36),
+        sin((age * Math.PI) / 3.1) * Math.min(1, (100 - d2) / 36),
       );
       if (++count === 24) return;
     }

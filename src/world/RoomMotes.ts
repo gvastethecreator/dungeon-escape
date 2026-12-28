@@ -156,19 +156,26 @@ function maskPixels() {
         pixels[offset] = pixels[offset + 1] = pixels[offset + 2] = 255 * tone;
         pixels[offset + 3] = 255 * alpha * edge;
       }
-      const width = 0.83 - 0.42 * y;
+      // A bright leading bead trails a thin reflection as the drop stretches.
+      const width = 0.62 - 0.33 * y;
+      const bead = hypot(x, (y + 0.39) * 1.65);
       paint(
         tile.drop,
-        (1 - smooth(abs(x) / width, 0.12, 0.95)) *
-          smooth(y, -0.98, -0.52) *
-          (1 - smooth(y, -0.23, 1)),
+        Math.max(
+          1 - smooth(bead, 0.12, 0.81),
+          0.58 *
+            (1 - smooth(abs(x) / width, 0, 1)) *
+            smooth(y, -0.92, -0.45) *
+            (1 - smooth(y, -0.24, 0.98)),
+        ),
         0.81 + 0.19 * cos(x * 5),
       );
+      const crest = r + 0.018 * sin(13 * x + 6 * y) + 0.009 * sin(24 * y - 7 * x);
       paint(
         tile.ripple,
-        (1 - smooth(abs(r - 0.83), 0, 0.078)) *
-          (0.09 + 0.91 * (abs(y) / 0.83) ** 3) *
-          (0.81 + 0.19 * sin(27 * x + 4 * y)),
+        (1 - smooth(abs(crest - 0.83), 0.006, 0.082)) *
+          (0.035 + 0.965 * (abs(y) / 0.83) ** 3) *
+          (0.63 + 0.37 * sin(19 * x + 7 * y)),
       );
       const vein = abs(y - 0.08 * sin(4 * x));
       const profile = 0.73 * (1 - x * x) + 0.055 * (noise - 0.5);
@@ -241,6 +248,10 @@ export class RoomMotes {
   );
   private readonly light = new THREE.Color();
   private readonly tint = new THREE.Color();
+  private readonly uploads = [this.position, this.color, this.uv].map((attribute) => ({
+    attribute,
+    range: { start: 0, count: 0 },
+  }));
   private count = 0;
   private grid?: LocalLightGrid;
   readonly mesh: THREE.Mesh;
@@ -280,9 +291,10 @@ export class RoomMotes {
   end() {
     this.mesh.geometry.setDrawRange(0, this.count * 12);
     if (!this.count) return;
-    for (const attribute of [this.position, this.color, this.uv]) {
+    for (const { attribute, range } of this.uploads) {
+      range.count = this.count * 6 * attribute.itemSize;
       attribute.clearUpdateRanges();
-      attribute.addUpdateRange(0, this.count * 6 * attribute.itemSize);
+      attribute.updateRanges.push(range);
       attribute.needsUpdate = true;
     }
   }
@@ -295,7 +307,7 @@ export class RoomMotes {
     return (
       smooth(r2, 1.1, 4) *
       (1 - smooth(r2, 64, 121)) *
-      smooth(r2 - along * along, 0.0025 * r2, 0.012 * r2)
+      (0.32 + 0.68 * smooth(r2 - along * along, 0.0025 * r2, 0.012 * r2))
     );
   }
   illuminate(x: number, z: number, color: THREE.Color) {

@@ -14,32 +14,32 @@ export function spillway(
 ) {
   const turn = Math.atan2(eyeX - x, eyeZ - z);
   const fall = Math.sqrt(y / 4.9);
-  const phase = (t + Math.abs(x + z)) % 2.77;
+  const phase = (t + Math.abs(x * 0.73 + z * 1.31)) % 2.77;
   for (let i = 0; i < 10; i++) {
-    const age = phase - i * 0.097;
+    const age = phase - i * 0.097 - 0.036 * Math.sin(4.2 * i);
     if (age < 0) continue;
     const u = 0.062 * Math.sin(i * 4.6) + 0.08 * Math.min(age, fall);
     const a = x + u * Math.cos(yaw),
       b = z - u * Math.sin(yaw);
     if (age < fall) {
-      const width = 0.011 + 0.009 * Math.sin(i * 2.42) ** 2;
+      const width = 0.008 + 0.007 * Math.sin(i * 2.42) ** 2;
       motes.add(
         "drop",
         a,
         y - 4.9 * age * age,
         b,
         width,
-        0.026 + 0.123 * age,
+        width + 0.064 * age,
         turn,
         Math.PI / 2,
         0xbdeaff,
-        0.95,
+        (0.64 + width * 13) * Math.min(1, age * 12),
       );
     } else if (i % 3 === 0) {
       const f = (age - fall) / 0.83;
       if (f >= 1) continue;
-      const r = 0.064 + 0.5 * Math.sqrt(f);
-      motes.add("ripple", a, 0.023, b, r, r, turn, 0, 0xadf7ef, (1 - f) ** 2);
+      const r = 0.032 + (0.38 + 0.055 * Math.sin(i)) * Math.sqrt(f);
+      motes.add("ripple", a, 0.023, b, r, r, turn, 0, 0xadf7ef, 0.82 * (1 - f) ** 2);
       if (f < 0.32)
         for (let j = 0; j < 3; j++) {
           const angle = j * 2.4 + i;
@@ -50,8 +50,8 @@ export function spillway(
             0.03 + f * (1.6 - 5 * f),
             b + f * Math.cos(angle),
             h,
-            h * 2,
-            angle,
+            h * 1.45,
+            turn,
             1.53,
             0xdbffff,
             0.85,
@@ -62,7 +62,7 @@ export function spillway(
 }
 
 // The first flakes leave the lip together. A cross-draft fans them apart
-// before they settle. Share the 12 Hz room clock and the existing ice atlas.
+// before they settle. Share the room clock and the existing ice atlas.
 export function flurry(motes: RoomMotes, x: number, z: number, yaw: number, t: number) {
   const phase = (t + Math.abs(x * 0.27 + z * 0.8)) % 4.6;
   const s = Math.sin(yaw),

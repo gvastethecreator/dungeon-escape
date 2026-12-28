@@ -110,7 +110,8 @@ export class RoomLife {
   private readonly pose = new THREE.Object3D();
   private readonly color = new THREE.Color();
   private coals?: ReturnType<typeof coalBed>;
-  private last = -1;
+  private lastTick = -1;
+  private lastTime = -1;
   private ambientCount = 0;
   private impulse = 0;
   private readonly beamReactions = new Map<THREE.Object3D, { near: boolean; startled: number }>();
@@ -125,7 +126,7 @@ export class RoomLife {
   private lastX = 0;
   private lastZ = 0;
 
-  // Latch one-frame events until the next 12 Hz animation tick.
+  // Keep disturbances until the room is next drawn.
   disturb(radius: number) {
     this.impulse = Math.max(this.impulse, radius);
   }
@@ -304,7 +305,7 @@ export class RoomLife {
   // completed grid contains both the room lights and the player's torch.
   light(time: number, reduced: boolean, frozen: boolean) {
     const tick = reduced ? -2 : Math.floor(time * 12);
-    if ((frozen && this.last >= 0 && !reduced) || tick === this.last) return;
+    if ((frozen && this.lastTick >= 0 && !reduced) || tick === this.lastTick) return;
     for (const s of this.sites) {
       const { kind } = s;
       const u = (reduced ? 0 : tick / 12) + s.phase;
@@ -352,26 +353,32 @@ export class RoomLife {
       this.impulse = 0;
       this.impact = undefined;
     }
-    if (frozen && this.last >= 0 && !reduced) {
+    if (frozen && this.lastTick >= 0 && !reduced) {
       // A time-freeze reward can be collected while the other flecks are paused.
       this.mesh.count = this.ambientCount;
       return;
     }
-    if (tick === this.last) return;
-    const stride = Math.hypot(viewer.x - this.lastX, viewer.z - this.lastZ);
-    const step = this.last >= 0 && stride > 0.085 && stride < 1.5;
-    this.lastX = viewer.x;
-    this.lastZ = viewer.z;
+    if (tick === this.lastTick && (reduced || time === this.lastTime)) return;
+    // Keep the stride threshold on its original 12 Hz clock. A fast drop
+    // travels over half a metre in that interval, so draw motion every frame.
+    const previous = this.lastTime;
+    let step = false;
+    if (tick !== this.lastTick) {
+      const stride = Math.hypot(viewer.x - this.lastX, viewer.z - this.lastZ);
+      step = previous >= 0 && stride > 0.085 && stride < 1.5;
+      this.lastX = viewer.x;
+      this.lastZ = viewer.z;
+    }
     this.eye.copy(viewer);
     this.eye.y -= floorY;
     if (camera) this.gaze.set(0, 0, -1).applyQuaternion(camera.quaternion);
     else this.gaze.set(0, 0, 0);
-    const previous = this.last / 12;
-    this.last = tick;
+    this.lastTick = tick;
+    this.lastTime = reduced ? -1 : time;
     const impulse = Math.max(this.impulse, !this.lit && torch > 0.1 ? 3.85 : 0);
     this.lit = torch > 0.1;
     this.impulse = 0;
-    const t = reduced ? 0 : tick / 12;
+    const t = reduced ? 0 : time;
     const mesh = this.mesh;
     mesh.count = 0;
     this.motes.begin(grid);
@@ -509,7 +516,7 @@ export class RoomLife {
           for (let i = 0; i < 3; i++) {
             const v = (u * 0.43 + i * 0.37) % 1;
             if (v > 0.62) continue;
-            const r = 0.005 * (1 - v);
+            const r = 0.006 * (1 - v) * smooth(v, 0, 0.07) * (1 - smooth(v, 0.39, 0.62));
             this.fleck(
               x + 0.061 * sin(i * 17 + v * 5),
               0.15 + v * (0.42 + 0.11 * i),
@@ -763,23 +770,24 @@ export class RoomLife {
   ) {
     const period = (this.mood === "sunken" ? 2.32 : 3.87) + 0.29 * sin(x + z);
     const age = u % period;
-    if (age < 0.9) {
+    const fall = Math.sqrt(4 / 4.9);
+    if (age < fall) {
       this.motes.add(
         "drop",
         x,
         4 - age * age * 4.9,
         z,
         0.01,
-        0.022 + age * 0.063,
+        0.012 + age * 0.043,
         Math.atan2(this.eye.x - x, this.eye.z - z),
         Math.PI / 2,
         0xe1f7ff,
-        0.75,
+        0.72 * smooth(age, 0, 0.1),
       );
       return;
     }
     if (
-      age - 0.9 < t - previous &&
+      age - fall < t - previous &&
       previous >= 0 &&
       t - previous < 0.3 &&
       t - this.lastDrop > 1.3 &&
@@ -788,7 +796,7 @@ export class RoomLife {
       this.lastDrop = t;
       this.impact = { x, y: floorY + 0.025, z };
     }
-    const f = (age - 0.9) / 0.86;
+    const f = (age - fall) / 0.86;
     if (f > 1) return;
     const carpet = this.mood === "backrooms";
     const radius = 0.04 + (carpet ? 0.21 : 0.42) * Math.sqrt(f);
