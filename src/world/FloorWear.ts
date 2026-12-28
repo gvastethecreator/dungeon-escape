@@ -95,7 +95,7 @@ const finishes: Record<
   },
   frost: { stain: [2.1, 2.55, 2.85], relief: 1.3, moisture: 0.91, polish: 0.15, stretch: 1.14 },
   fungal: { stain: [0.79, 0.83, 0.39], relief: 1.26, moisture: 0.93, polish: 0.1, stretch: 0.93 },
-  grim: { stain: [0.29, 0.19, 0.11], relief: 1.7, moisture: 0.08, polish: 0.13, stretch: 1.85 },
+  grim: { stain: [0.46, 0.29, 0.16], relief: 1.35, moisture: 0.04, polish: 0.075, stretch: 1.46 },
   iron: { stain: [0.76, 0.26, 0.12], relief: 1.16, moisture: 0.12, polish: 0.14, stretch: 1 },
   molten: { stain: [0.41, 0.29, 0.24], relief: 1.64, moisture: 0.045, polish: 0.18, stretch: 1 },
   obsidian: {
@@ -124,7 +124,7 @@ const profiles: Record<DungeonMoodId, [number, number, number, number]> = {
   backrooms: [0.6, 0.805, 0.68, 0],
   frost: [0.563, 0.438, 0.58, 0.83],
   fungal: [0.59, 0.835, 0.98, 0.56],
-  grim: [0.704, 0.51, 0.96, 0.72],
+  grim: [0.704, 0.51, 0.74, 0.38],
   iron: [0.912, 0.47, 0.88, 0.62],
   molten: [0.785, 0.49, 1.23, 0.23],
   obsidian: [0.873, 0.665, 0.72, 0.48],
