@@ -250,14 +250,14 @@ function chestLockCollarGeometry(): THREE.BufferGeometry {
 
 /**
  * Iron-bound treasure chest: one mesh for each material and moving section.
- * Light leaks from the seam and the lock while it is closed. The lip and the
- * collar stand in front of that light when the lid is up, so an open chest is dark.
+ * Light leaks from the seam and lock only while the lid is seated.
  */
 export function createChest(materials: DungeonMaterials): ChestKit {
   const root = new THREE.Group();
   root.name = "Image-sculpted iron-bound treasure chest v3";
   const seamLight = objectMaterialVariant(materials.brass, "chest-lock", (material) => {
     material.name = "Shared chest seam light";
+    material.userData.chestSeam = true;
     material.emissive.setHex(0xffa23a);
     material.emissiveMap = null;
     material.emissiveIntensity = 1.5;
@@ -415,7 +415,7 @@ export function createChest(materials: DungeonMaterials): ChestKit {
   const lock = addCarpentryMesh(
     lid,
     mergePlaced([
-      // One face, turned a little down: with the lid up it shows from no side.
+      // Turn the seam down towards the lip.
       {
         geometry: new THREE.PlaneGeometry(1.1, 0.04),
         position: [0, 0.058, front + 0.02],
