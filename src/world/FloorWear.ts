@@ -73,7 +73,7 @@ const finishes: Record<
     stretch: number;
   }
 > = {
-  ancient: { stain: [0.79, 0.59, 0.32], relief: 1.16, moisture: 0.29, polish: 0.14, stretch: 1 },
+  ancient: { stain: [0.99, 0.56, 0.23], relief: 1.86, moisture: 0.32, polish: 0.17, stretch: 1 },
   ash: { stain: [1.12, 1.01, 0.91], relief: 0.92, moisture: 0, polish: 0.055, stretch: 1.54 },
   backrooms: { stain: [0.51, 0.31, 0.19], relief: 0.72, moisture: 0, polish: 0.035, stretch: 0.8 },
   frost: { stain: [1.09, 1.28, 1.44], relief: 0.78, moisture: 0.8, polish: 0.09, stretch: 1.35 },

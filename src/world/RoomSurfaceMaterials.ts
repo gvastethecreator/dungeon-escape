@@ -15,7 +15,7 @@ export const ROOM_SURFACE_NODE_MATERIAL_TSL_BUILDER_ID = "room-surface:node-mate
 const NORMAL_SCALE = new THREE.Vector2(0.45, 0.45);
 /** Keep the grazing highlights broad on ice and the low pile of carpet. */
 const FLOOR_NORMAL_SCALE: Record<DungeonMoodId, number> = {
-  ancient: 1.16,
+  ancient: 1.75,
   ash: 0.93,
   backrooms: 0.46,
   frost: 0.68,
@@ -44,7 +44,7 @@ const BIOME_SURFACE_FINISH: Record<
   Record<"floor" | "wall" | "ceiling", SurfaceFinish>
 > = {
   ancient: {
-    floor: { roughness: 0.96, envMapIntensity: 0.18 },
+    floor: { roughness: 0.86, envMapIntensity: 0.22 },
     wall: { roughness: 0.98, envMapIntensity: 0.14 },
     ceiling: { roughness: 1, envMapIntensity: 0.1 },
   },
