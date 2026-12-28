@@ -3,6 +3,7 @@ import { gridToWorld } from "../dungeon/gridCollision";
 import { crossing, HallBay } from "./HallBay";
 import type { Floor } from "./FloorScenes";
 import type { ScenePlace } from "./ScenePlaces";
+import { tornSeam } from "./OfficeFinish";
 import type { BlindLight } from "./OfficeLight";
 import { SceneGeometry } from "./SceneGeometry";
 
@@ -21,8 +22,7 @@ function blind(bay: HallBay, glass: SceneGeometry, spill: BlindLight, floor: Flo
   }
   bay.rail(trim, 0, 1.83, 0.049, 0.045, 1.58, 0.024);
   bay.rail(trim, 0, 1.024, 0.06, 2.14, 0.044, 0.154);
-  bay.rail(0x46352b, 0, 0.135, 0.018, 2.39, 0.27, 0.069);
-  bay.rail(enamel, 0, 0.276, 0.033, 2.39, 0.033, 0.054);
+  tornSeam(bay, 1.075, 0.25, floor.height - 0.03, index * 5);
   for (const side of [-1, 1]) bay.rail(0x9f8767, side * 0.969, 0.627, 0.022, 0.067, 0.726, 0.06);
   bay.rail(0xbba681, 0, 2.545, 0.07, 1.95, 0.116, 0.077);
   for (let i = 0; i < 16; i++) {
@@ -73,7 +73,15 @@ function noticeboard(bay: HallBay, floor: Floor, variant: number) {
     const roll = 0.16 * Math.sin(4 * i + variant);
     const x = -0.714 + (i % 4) * 0.47 + (i > 3 ? 0.09 : 0),
       h = y + (i > 3 ? -0.23 : 0.26) + 0.063 * Math.sin(i * 7.2);
-    bay.rail(i % 3 === 0 ? 0xe8ad69 : 0xfff2d8, x, h, 0.042, 0.313, 0.37, 0.006, roll);
+    bay.rail(0x4c321e, x + 0.014, h - 0.021, 0.042, 0.313, 0.37, 0.006, roll);
+    const note = new THREE.PlaneGeometry(0.313, 0.37, 9, 4);
+    const edge = note.getAttribute("position");
+    for (let j = 40; j < edge.count; j++) {
+      edge.setY(j, edge.getY(j) + 0.017 * Math.sin(j * 7.4 + variant + i));
+      edge.setZ(j, 0.016 + 0.012 * Math.cos(j + i));
+    }
+    note.computeVertexNormals();
+    bay.geometry(note, i % 3 === 0 ? 0xe8ad69 : 0xfff2d8, x, h, 0.05, roll);
     for (let j = 0; j < 4; j++) {
       const offset = 0.101 - j * 0.041;
       bay.geometry(
@@ -81,7 +89,7 @@ function noticeboard(bay: HallBay, floor: Floor, variant: number) {
         j ? 0x947961 : 0x602614,
         x - offset * Math.sin(roll),
         h + offset * Math.cos(roll),
-        0.046,
+        0.054,
         roll,
       );
     }
@@ -156,6 +164,10 @@ export function officeWall(
     z - offset * Math.cos(yaw),
     yaw,
   );
+  if (kind === "arrival") {
+    tornSeam(bay, 0.84, 0.62, 1.72, 3.4);
+    tornSeam(bay, 0.78, 2.78, floor.height, 4.6);
+  }
   if (kind === "arrival" || kind === "archive" || kind === "vigil") noticeboard(bay, floor, id);
   else if (kind === "barricade" || kind === "store" || kind === "workshop") {
     if (kind === "barricade" || id % 2 === 0) blind(bay, glass, spill, floor, id);

@@ -21,6 +21,7 @@ import { grimVigils } from "./GrimVigils";
 import { ancientHall, campWall } from "./AncientHall";
 import { burialShelf, grimChapel, ossuary } from "./GrimChapel";
 import { HallBay } from "./HallBay";
+import { officeBounce, officeEdges, officeCeiling } from "./OfficeFinish";
 import { BlindLight } from "./OfficeLight";
 import { officeWall, officeWindows } from "./OfficeInterior";
 import { carpetWear, dampSkirting, looseForms } from "./OfficeWear";
@@ -71,6 +72,8 @@ export class FloorScenes {
   batch(source: SceneGeometry, material: THREE.Material, name: string, floor: Floor) {
     const batch = source.build(material, name);
     if (!batch) return;
+    if (floor.mood === "backrooms" && material === floor.furnishing)
+      officeBounce(batch.mesh.geometry);
     if (material === floor.furnishing || material === floor.salvage) {
       if (floor.mood === "frost") frostRime(batch.mesh.geometry);
       if (floor.mood === "sunken") stainTimber(batch.mesh.geometry);
@@ -244,6 +247,7 @@ export function* dressFloor(floor: Floor) {
     const walls = directions.filter(([dx, dz]) => !dungeon.grid[y + dz]?.[x + dx]);
     const corner =
       walls.length > 1 && walls.some(([dx]) => dx === 0) && walls.some(([, dz]) => dz === 0);
+    if (glass) for (const [dx, dz] of walls) officeEdges(floor, groups, p.x, p.z, dx, dz);
     if (mood === "backrooms" && !hazard && !prop && walls.length === 1 && !(mask & Bit.Objective)) {
       const [dx, dz] = walls[0]!;
       carpetWear(mark, p, dx, dz);
@@ -476,7 +480,7 @@ export function* dressFloor(floor: Floor) {
     mark(x, z, 2.56, 2.13, yaw, 0x100c0b);
     debris.trail(x, z, yaw, kind);
     if (mood === "backrooms") {
-      looseForms(groups, x, z, yaw, variant);
+      looseForms(groups, x, z, yaw, variant, kind);
       if (kind === "barricade") {
         const dx = Math.round(Math.cos(yaw)),
           dy = -Math.round(Math.sin(yaw));
@@ -640,6 +644,7 @@ export function* dressFloor(floor: Floor) {
   if (cloth) ancientHall(floor, groups, props, cloth);
   if (cloth && floor.cloth) effects.batch(cloth, floor.cloth, "Ancient hangings", floor);
   if (glass && spill) {
+    officeCeiling(floor, groups);
     effects.batch(
       officeWindows(floor, groups, props, glass, spill),
       new THREE.MeshBasicMaterial({ vertexColors: true }),

@@ -3,6 +3,28 @@ import type { DungeonMaterials } from "./MaterialLibrary";
 import type { ScenePlace } from "./ScenePlaces";
 import { bevelBoxGeometry, mergePlaced, type PlacedGeometry } from "./ObjectGeometryKit";
 
+// Keep both tubes on the existing emissive mesh so their flicker, reduced
+// motion and visibility follow the same fixture without extra draws.
+export function officeTubes(root: THREE.Group) {
+  for (const lamp of root.children) {
+    if (
+      !(lamp instanceof THREE.Mesh) ||
+      !(lamp.material instanceof THREE.MeshStandardMaterial) ||
+      lamp.name !== "Fluorescent light panel glow"
+    )
+      continue;
+    lamp.material.emissive.setHex(0xffbb4b);
+    lamp.material.color.setHex(0xffd688);
+    lamp.geometry.dispose();
+    lamp.geometry = mergePlaced(
+      [-1, 1].map((side) => ({
+        geometry: new THREE.CylinderGeometry(0.038, 0.038, 1.48, 10).rotateZ(Math.PI / 2),
+        position: [0, -0.008, side * 0.085],
+      })),
+    );
+  }
+}
+
 export function ballast(index: number) {
   // The live strip still follows tubeStrength, including reduced motion.
   const pieces: PlacedGeometry[] = [{ geometry: bevelBoxGeometry([1.56, 0.042, 0.036], 0.005) }];
@@ -31,14 +53,6 @@ export function slippedLight(root: THREE.Group, frame: THREE.Mesh, dx: number, d
   frame.rotation.z = tilt;
   for (const lamp of root.children) {
     if (lamp === frame) continue;
-    if (
-      lamp instanceof THREE.Mesh &&
-      lamp.material instanceof THREE.MeshStandardMaterial &&
-      lamp.material.emissiveIntensity > 1
-    ) {
-      lamp.material.emissive.setHex(0xffb945);
-      lamp.material.color.setHex(0xffd688);
-    }
     lamp.rotation.z = tilt;
     lamp.position.applyAxisAngle(new THREE.Vector3(0, 0, 1), tilt);
   }
@@ -48,6 +62,10 @@ export function slippedLight(root: THREE.Group, frame: THREE.Mesh, dx: number, d
   for (const side of [-1, 1]) {
     const x = side * 0.68 * Math.cos(tilt),
       y = side * 0.68 * Math.sin(tilt);
+    parts.push({
+      geometry: bevelBoxGeometry([0.106, 0.068, 0.16], 0.008),
+      position: [x, drop - 0.054, 0],
+    });
     parts.push({
       geometry: new THREE.CylinderGeometry(0.012, 0.012, drop - y, 6),
       position: [x, (drop + y) / 2, 0],
