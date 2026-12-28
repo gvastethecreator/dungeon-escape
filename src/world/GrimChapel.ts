@@ -56,6 +56,34 @@ function crown(bay: HallBay, floor: Floor) {
   bay.finish(floor.site);
 }
 
+export function ossuary(bay: HallBay, floor: Floor) {
+  // Shallow relief is keyed into the wall directly behind the altar.
+  for (const side of [-1, 1]) {
+    bay.carved("column", 0xe2cfb1, side * 0.77, 0, -0.46, 0.42, 2.12, 0.24);
+    bay.carved("lintel", 0xd6bc96, side * 0.77, 1.89, -0.46, 0.51, 0.23, 0.31);
+    bay.carved("lintel", 0xb5a388, side * 0.77, 0, -0.46, 0.49, 0.31, 0.28);
+    bay.carved("candles", 0xffebcd, side * 0.75, 2.095, -0.4, 0.31, 0.39, 0.2);
+  }
+  bay.carved("lintel", 0xebc69b, 0, 1.29, -0.45, 1.31, 0.17, 0.29);
+  bay.carved("watch", 0xe2d7bf, 0, 1.405, -0.48, 1.05, 1.19, 0.32);
+  for (let i = -3; i <= 3; i++) {
+    const a = i * 0.36;
+    bay.carved(
+      "lintel",
+      i === 0 ? 0xffd292 : 0xe0c6a1,
+      0.88 * Math.sin(a),
+      1.96 + 0.88 * Math.cos(a),
+      -0.49,
+      0.345,
+      i === 0 ? 0.43 : 0.27,
+      0.37,
+      0,
+      -a,
+    );
+  }
+  bay.finish(floor.site);
+}
+
 export function grimChapel(floor: Floor, groups: SceneGeometry, props: SceneGeometry) {
   const { dungeon: d, tile } = floor;
   const dx = Math.sign(d.exit.x - d.spawn.x),
