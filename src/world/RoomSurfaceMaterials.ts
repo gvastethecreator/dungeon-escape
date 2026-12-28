@@ -59,7 +59,7 @@ const BIOME_SURFACE_FINISH: Record<
     ceiling: { roughness: 0.98, envMapIntensity: 0.12 },
   },
   grim: {
-    floor: { roughness: 0.63, envMapIntensity: 0.2 },
+    floor: { roughness: 0.79, envMapIntensity: 0.17 },
     wall: { roughness: 0.99, envMapIntensity: 0.11 },
     ceiling: { roughness: 1, envMapIntensity: 0.08 },
   },

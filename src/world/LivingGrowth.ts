@@ -350,7 +350,7 @@ export class LivingGrowth {
     this.skylight(new THREE.Vector3(-1.37, -1.92, 0.41).applyMatrix4(frame), yaw, 13);
   }
 
-  private buttress(wall: THREE.Matrix4, side: number, height: number) {
+  buttress(wall: THREE.Matrix4, side: number, height: number) {
     // Follow the arch down the masonry, fork around the stone and turn
     // along the floor. Small runners grow on the exposed side of each fork.
     this.roots.branch(wall, [
