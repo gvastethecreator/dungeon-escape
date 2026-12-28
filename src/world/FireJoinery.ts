@@ -1,4 +1,5 @@
 import {
+  CylinderGeometry,
   LatheGeometry,
   Matrix4,
   TorusGeometry,
@@ -121,6 +122,35 @@ export class FireJoinery extends SceneGeometry {
     const pose = new Matrix4().makeRotationZ(Math.atan2(by - ay, bx - ax));
     pose.setPosition((ax + bx) / 2, (ay + by) / 2, z);
     this.fit(frame, g, pose, tint);
+    if (!snapped || thickness < 0.18) return;
+    const base = frame.clone().multiply(pose);
+    const t = thickness;
+    // A scorched strap still grips the long fibres behind the split.
+    const x = length / 2 - t * 1.32;
+    const strap = new RoundedBoxGeometry(t * 0.4, t * 1.11, t * 0.97, 1, t * 0.07);
+    this.fit(base, strap, new Matrix4().makeTranslation(x, 0, 0), 0x5a514b);
+    for (const side of [-1, 1]) {
+      const bolt = new CylinderGeometry(t * 0.105, t * 0.13, t * 0.09, 7);
+      this.fit(
+        base,
+        bolt,
+        new Matrix4().makeRotationX((side * Math.PI) / 2).setPosition(x, 0, side * t * 0.49),
+        0xdec39d,
+      );
+    }
+    // Give the broken end a ragged silhouette on both sides of the opening.
+    for (let i = 0; i < 4; i++) {
+      const offset = i / 3 - 0.5;
+      const splinter = new CylinderGeometry(
+        0,
+        t * 0.135,
+        t * (1.1 + 0.43 * Math.sin(i * 2 + ax)),
+        5,
+      );
+      const pose = new Matrix4().makeRotationZ(-Math.PI / 2 + 0.42 * offset);
+      pose.setPosition(length / 2, offset * t * 0.75, 0.22 * t * Math.cos(i * 4));
+      this.fit(base, splinter, pose, i % 2 ? 0xad7443 : 0xb88555);
+    }
   }
 
   // Turn the same rolled collar at each socket. World-space length controls
@@ -220,7 +250,7 @@ export class FireJoinery extends SceneGeometry {
 
   private fit(frame: Matrix4, g: BufferGeometry, pose: Matrix4, tint: number) {
     g.computeBoundingBox();
-    this.append(g, pose.premultiply(frame), tint);
+    this.append(g, new Matrix4().multiplyMatrices(frame, pose), tint);
     g.dispose();
   }
 }

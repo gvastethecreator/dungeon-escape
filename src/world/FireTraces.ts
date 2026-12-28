@@ -69,6 +69,7 @@ export class FireTraces {
     y: number;
     z: number;
     yaw: number;
+    socket?: { x: number; y: number; z: number };
     power: number;
     radius: number;
     tint: number;
@@ -265,7 +266,7 @@ export class FireTraces {
           motes.add("ember", p.x, y, p.z, 0.036, 0.055 + age * 0.13, p.yaw, 1.57, 0xffb336, fade);
         }
       } else if (p.kind === "pot") {
-        const rim = p.y + 0.94;
+        const rim = p.socket!.y - 0.08;
         motes.add("lichen", p.x, rim - 0.04, p.z, 0.68, 0.68, p.yaw, 0, 0xffba40, gain);
         for (let i = 0; i < 6; i++) {
           const a = (i * Math.PI) / 3;
@@ -299,8 +300,9 @@ export class FireTraces {
           );
         }
       } else if (p.kind === "coal") {
-        motes.add("seam", p.x, p.y, p.z, 0.32, 0.14, p.yaw, Math.PI / 2, 0xff5818, gain);
-        motes.add("lichen", p.x, p.y, p.z, 0.23, 0.12, p.yaw, Math.PI / 2, 0xff7425, gain);
+        const tip = p.socket!;
+        motes.add("seam", tip.x, tip.y, tip.z, 0.43, 0.16, p.yaw, Math.PI / 2, 0xff6b22, gain);
+        motes.add("lichen", tip.x, tip.y, tip.z, 0.26, 0.15, p.yaw, Math.PI / 2, 0xff8125, gain);
         if (reduced) continue;
         // Scales of char tumble off the exposed break. The edge cools first,
         // then the whole flake disappears into the ash before touching down.
@@ -308,9 +310,9 @@ export class FireTraces {
           const age = (time * 0.46 + Math.abs(p.x * 0.31 + p.z * 0.19) + i * 0.14) % 1.95;
           if (age >= 1) continue;
           const a = p.x + i * 2.45;
-          const x = p.x + 0.14 * Math.cos(a) + age * 0.28 * Math.sin(9 * age + a);
-          const z = p.z + 0.13 * Math.sin(a) + age * 0.19 * Math.cos(13 * age + a);
-          const y = p.y - (p.y - 0.07) * Math.pow(age, 1.37);
+          const x = tip.x + 0.14 * Math.cos(a) + age * 0.28 * Math.sin(9 * age + a);
+          const z = tip.z + 0.13 * Math.sin(a) + age * 0.19 * Math.cos(13 * age + a);
+          const y = tip.y - (tip.y - 0.07) * Math.pow(age, 1.37);
           const fade = gain * (1 - MathUtils.smoothstep(age, 0.74, 1));
           const roll = age * 8 + a;
           const size = 0.041 + 0.013 * Math.sin(a);

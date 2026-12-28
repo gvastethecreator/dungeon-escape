@@ -58,12 +58,17 @@ export class BurntHalls {
     z: number,
     power: number,
   ) {
-    const p = new Vector3(x, y, z).applyMatrix4(this.frame);
+    const socket = new Vector3(x, y, z).applyMatrix4(this.frame);
+    // Let the hot face shed light onto the object below the lip. A source
+    // coplanar with the wood cannot light its grain at grazing angles.
+    const lift = kind === "coal" ? 0.42 : kind === "pot" ? 1.02 : 0;
+    const reach = kind === "coal" ? 0.54 : 0;
     this.heat.push({
       kind,
-      x: p.x,
-      y: kind === "pot" ? y - 1.02 : y,
-      z: p.z,
+      socket,
+      x: socket.x + reach * Math.sin(this.yaw),
+      y: y - lift,
+      z: socket.z + reach * Math.cos(this.yaw),
       yaw: this.yaw,
       power,
       radius: 4.1,
