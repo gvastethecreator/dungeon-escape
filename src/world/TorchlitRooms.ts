@@ -236,7 +236,7 @@ export function* torchlitRooms(
         b.carved("candles", 0xffd195, u, y, w, s * 0.85, s, s * 0.72, u);
       b.carved("bones", 0xc0a488, 0.97, -0.03, -0.59, 0.77, 0.28, 0.68, -1.3);
     } else if (mood === "molten") {
-      heat?.crucible(frame, 0.92, height);
+      halls?.crucible(x, z, yaw, heights.molten, 3.4);
       b.carved("hearth", 0xc06f45, 0, -0.1, 0, 1.87, 0.42, 1.82);
       b.carved("rocks", 0xb15d39, 0.76, -0.064, 0.32, 0.89, 0.36, 0.72, -0.23);
       b.carved("shards", 0xffb264, 1.13, -0.023, 0.66, 0.72, 0.17, 0.63, 0.65);
