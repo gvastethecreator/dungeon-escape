@@ -672,6 +672,9 @@ export class ShotgunBlastVfx {
           stuff.bright,
         );
         this.spray(position.copy(impact), outward, room, kind, reduced ? 3 : close ? 26 : 19);
+        // The muzzle projects this actor's frame below. Adding a second
+        // ground oval would cross the wall even after the body has gone.
+        continue;
       }
       outward.y = 0;
       outward.normalize();
