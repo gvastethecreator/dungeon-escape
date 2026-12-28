@@ -968,7 +968,8 @@ export class StaticDungeonScene {
       if (
         life &&
         (mood.id === "obsidian" ||
-          mood.id === "iron" ||
+          // Furnished iron floors place the vents while batching their frames.
+          (mood.id === "iron" && !floorBuild.runtime.fixedSceneEffects.floorScenes) ||
           mood.id === "sunken" ||
           mood.id === "frost")
       )

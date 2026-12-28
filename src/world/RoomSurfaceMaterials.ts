@@ -21,7 +21,7 @@ const FLOOR_NORMAL_SCALE: Record<DungeonMoodId, number> = {
   frost: 0.56,
   fungal: 0.95,
   grim: 1.23,
-  iron: 1.09,
+  iron: 1.36,
   molten: 1.54,
   obsidian: 0.84,
   sunken: 1.05,
@@ -74,7 +74,7 @@ const BIOME_SURFACE_FINISH: Record<
     ceiling: { roughness: 1, envMapIntensity: 0.08 },
   },
   iron: {
-    floor: { roughness: 0.9, envMapIntensity: 0.24 },
+    floor: { roughness: 0.78, envMapIntensity: 0.28 },
     wall: { roughness: 0.94, envMapIntensity: 0.18 },
     ceiling: { roughness: 0.98, envMapIntensity: 0.12 },
   },

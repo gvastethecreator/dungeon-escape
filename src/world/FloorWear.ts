@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { ironPaving } from "./IronPaving";
 import { ashPaving } from "./AshPaving";
 import { blackIce } from "./BlackIce";
 import { verdantPaving } from "./VerdantPaving";
@@ -83,7 +84,7 @@ const finishes: Record<
   frost: { stain: [2.1, 2.55, 2.85], relief: 1.3, moisture: 0.91, polish: 0.15, stretch: 1.14 },
   fungal: { stain: [0.79, 0.83, 0.39], relief: 1.26, moisture: 0.93, polish: 0.1, stretch: 0.93 },
   grim: { stain: [0.29, 0.19, 0.11], relief: 1.7, moisture: 0.08, polish: 0.13, stretch: 1.85 },
-  iron: { stain: [1.04, 0.38, 0.17], relief: 0.72, moisture: 0.24, polish: 0.095, stretch: 1.29 },
+  iron: { stain: [0.76, 0.26, 0.12], relief: 1.16, moisture: 0.12, polish: 0.14, stretch: 1 },
   molten: { stain: [0.41, 0.29, 0.24], relief: 1.64, moisture: 0.045, polish: 0.18, stretch: 1 },
   obsidian: {
     stain: [0.68, 0.49, 0.83],
@@ -112,6 +113,7 @@ export function floorDrift(mood: DungeonMoodId, row: number): number {
 const grainFor: Partial<Record<DungeonMoodId, typeof kilnPaving>> = {
   molten: kilnPaving,
   grim: grimBoards,
+  iron: ironPaving,
   ash: ashPaving,
   frost: blackIce,
   verdant: verdantPaving,
