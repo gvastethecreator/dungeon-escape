@@ -14,6 +14,8 @@ import type { ScenePlace } from "./ScenePlaces";
 
 const { sin, cos } = Math;
 const smooth = THREE.MathUtils.smoothstep;
+// Point one icosahedron vertex up before stretching the flame along Y.
+const wickTip = new THREE.Matrix4().makeRotationZ(Math.atan(2 / (1 + Math.sqrt(5))));
 
 // Each lump has a hot core behind broken plates of carbon. Leave narrow
 // gaps of varying width between plates and pick out a few plates with ash.
@@ -246,6 +248,7 @@ export class RoomLife {
     roll = 0,
     gain = 1,
     luminous = false,
+    orientation?: THREE.Matrix4,
   ) {
     const mesh = this.mesh;
     if (mesh.count >= mesh.instanceMatrix.count) return;
@@ -261,6 +264,7 @@ export class RoomLife {
     pose.scale.set(w, h, d);
     pose.rotation.set(0, yaw, roll, "YXZ");
     pose.updateMatrix();
+    if (orientation) pose.matrix.multiply(orientation);
     mesh.setMatrixAt(mesh.count, pose.matrix);
     this.color.setHex(tint).multiplyScalar(gain);
     if (this.moving && !luminous) this.motes.illuminate(x, z, this.color);
@@ -534,21 +538,39 @@ export class RoomLife {
       }
       this.moving = false;
       for (const wick of s.wicks) {
-        const phase = u * 6 + wick.z * 21;
-        const h = 0.041 + 0.009 * sin(phase);
+        // A narrow tip leans away from the steady core at the wick.
+        const phase = u * 5.7 + wick.z * 21 + wick.x * 13;
+        const draft = 0.16 * sin(u * 2.3) + 0.08 * cos(phase);
+        const h = 0.032 + 0.006 * sin(phase) + 0.004 * sin(phase * 1.73);
+        const lean = h * draft;
+        this.fleck(
+          wick.x + lean * cos(yaw),
+          wick.y + 0.009 + h,
+          wick.z - lean * sin(yaw),
+          0.011,
+          h,
+          0.011,
+          0xff8824,
+          yaw,
+          -draft,
+          1.88 + 0.18 * sin(phase),
+          true,
+          wickTip,
+        );
         this.fleck(
           wick.x,
-          wick.y + h * 0.78,
+          wick.y + 0.017,
           wick.z,
-          0.021,
-          h,
-          0.021,
-          0xff912a,
-          phase,
-          0.11 * cos(phase),
-          1.65,
+          0.015,
+          0.026,
+          0.015,
+          0xffe590,
+          yaw,
+          0,
+          1,
+          true,
+          wickTip,
         );
-        this.fleck(wick.x, wick.y + 0.021, wick.z, 0.022, 0.024, 0.022, 0xffed94);
       }
       if (reduced) continue;
       this.moving = true;
