@@ -1,18 +1,18 @@
 import * as THREE from "three";
-import { projectBoxUvs, studGeometry } from "./ObjectGeometryKit";
+import { projectBoxUvs } from "./ObjectGeometryKit";
 import type { RoomMotes } from "./RoomMotes";
 import { hoist } from "./IronFoundry";
 import type { WallBays } from "./WallBays";
 
-const rivet = studGeometry(0.054);
+const rivet = new THREE.CylinderGeometry(0.04, 0.057, 0.045, 8).rotateX(Math.PI / 2);
 const coal = projectBoxUvs(new THREE.IcosahedronGeometry(0.105).scale(1.3, 1, 0.84), "x");
 
 // A splayed smoke hood over a hot throat. The ribs bear on the plinth,
 // the grille disappears behind the lip, and the flue meets the ceiling.
 export function furnace(b: WallBays, ceiling: number, shutter: boolean) {
-  const soot = 0x473539,
-    steel = 0x9f9486,
-    scale = 0x79635b;
+  const soot = 0x302425,
+    steel = 0xb3967c,
+    scale = 0x865e48;
   b.block(soot, 0, 1.18, 0.04, 1.63, 2.36, 0.19);
   b.block(scale, 0, 0.155, 0.2, 1.84, 0.31, 0.57, 0, 0.94);
   b.block(steel, 0, 0.385, 0.18, 1.71, 0.15, 0.52);
@@ -22,12 +22,12 @@ export function furnace(b: WallBays, ceiling: number, shutter: boolean) {
     b.block(scale, side * 0.718, 1.53, 0.155, 0.26, 1.23, 0.42);
     b.block(steel, side * 0.75, 1.54, 0.374, 0.128, 1.21, 0.086);
     for (const y of [0.38, 0.91, 1.17, 1.92, 2.17])
-      b.part(rivet, 0xe3b997, side * 0.735, y, y < 1 || y > 2 ? 0.45 : 0.425);
+      b.part(rivet, 0xbd9c7f, side * 0.735, y, y < 1 || y > 2 ? 0.45 : 0.425);
   }
   // The hottest bed lies behind the bars. Dark scale breaks the lip.
   for (let i = 0; i < 9; i++) {
     b.block(
-      [0xffcc69, 0xffab39, 0xff7821, 0xf45c18, 0xcd3712, 0xad290a, 0x741905, 0x561608, 0x321209][
+      [0xffec81, 0xffcf58, 0xff9429, 0xff6315, 0xe14412, 0xad290a, 0x741905, 0x561608, 0x321209][
         i
       ]!,
       0,
@@ -64,6 +64,9 @@ export function furnace(b: WallBays, ceiling: number, shutter: boolean) {
       b.block(steel, i * 0.171, 1.039, 0.311, 0.124, 0.136, 0.15);
     }
   if (!shutter) b.block(scale, 0, 1.82, 0.321, 1.286, 0.083, 0.113);
+  for (const y of [0.91, 2.16]) {
+    for (const x of [-0.55, -0.29, 0, 0.29, 0.55]) b.part(rivet, 0xb89370, x, y, 0.472);
+  }
   b.block(steel, 0, 2.16, 0.19, 1.82, 0.224, 0.565);
   b.block(scale, 0, 2.612, 0.079, 1.71, 0.73, 0.68, 0, 0.55);
   for (const s of [-1, 1]) b.block(steel, s * 0.56, 2.594, 0.346, 0.095, 0.782, 0.121, s * 0.45);
@@ -73,7 +76,7 @@ export function furnace(b: WallBays, ceiling: number, shutter: boolean) {
 
 // A riveted traverse carries a caged strip of furnace light. Leave more
 // than a door height clear even at the bottom of the two knees.
-export function ironTruss(b: WallBays, h: number, width: number) {
+export function ironTruss(b: WallBays, h: number, width: number, returning: boolean) {
   const plate = 0x978d84,
     lip = 0xdfbc91;
   b.block(plate, 0, h - 0.23, 0, width + 0.12, 0.5, 0.32);
@@ -86,7 +89,8 @@ export function ironTruss(b: WallBays, h: number, width: number) {
     for (const z of [-0.185, 0.185])
       for (const x of [0.41, 0.71, half - 0.21]) b.part(rivet, lip, s * (half - x), h - 0.267, z);
   }
-  if (width > 4) hoist(b, h, 1.32 - half);
+  // Stagger the two hoists on the same side of a gallery as the span reverses.
+  if (width > 4) hoist(b, h, returning ? half - 1.25 : -1.35);
   coalBasket(b, h, Math.min(width - 1.3, 1.54));
 }
 
@@ -96,7 +100,7 @@ export function suspendedBasket(b: WallBays, h: number) {
   b.block(0x705249, 0, h - 0.092, 0, 1.86, 0.222, 0.67);
   for (const side of [-1, 1]) {
     b.block(0x8e7362, side * 0.67, h - 0.375, 0, 0.132, 0.53, 0.39);
-    b.part(rivet, 0xe3b997, side * 0.67, h - 0.278, 0.191);
+    b.part(rivet, 0xbd9c7f, side * 0.67, h - 0.278, 0.191);
   }
   coalBasket(b, h, 1.54);
 }
@@ -105,13 +109,14 @@ function coalBasket(b: WallBays, h: number, panel: number) {
   const plate = 0x978d84,
     lip = 0xdfbc91;
   b.block(0x39272a, 0, h - 0.613, 0, panel + 0.134, 0.302, 0.45);
+  b.block(0x78391d, 0, h - 0.934, 0, panel, 0.018, 0.565, 0, 1, true);
   b.block(plate, 0, h - 0.993, 0, panel + 0.025, 0.143, 0.563);
   for (const side of [-1, 1]) {
     for (let i = -4; i <= 4; i++) {
       const x = (i * panel) / 9;
       b.part(
         coal,
-        i % 3 ? 0xe6530e : 0xffac36,
+        i % 3 ? 0xff8f13 : 0xffda42,
         x,
         h - 0.833 + 0.024 * Math.cos(i * 3),
         side * 0.14,
@@ -122,7 +127,7 @@ function coalBasket(b: WallBays, h: number, panel: number) {
       );
       b.part(
         coal,
-        i % 2 ? 0x942913 : 0x471d0a,
+        i % 2 ? 0xbc4213 : 0x632209,
         x,
         h - 0.765,
         side * 0.155,

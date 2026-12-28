@@ -6,7 +6,8 @@ import { collectRoomWallSeats, type WallSeat } from "./PropPlacement";
 import { SceneGeometry } from "./SceneGeometry";
 import { bevelBoxGeometry } from "./ObjectGeometryKit";
 import { CrystalFaces, fault, geode } from "./ObsidianVeins";
-import { lineFoundry, RolledIron } from "./IronFoundry";
+import { addPassageLights } from "./PassageLights";
+import { lineFoundry, RolledIron, ventFrames } from "./IronFoundry";
 import { furnace, ironTruss, suspendedBasket } from "./IronFurnace";
 
 // The back of each bay is the wall plane. +Z faces into the room. Keep
@@ -92,19 +93,26 @@ export function dressBays(
       site: { x, z, yaw },
       position,
       wall: true,
-      passage: overhead ? 24 : 18,
+      passage: iron ? (overhead ? 41 : 26) : overhead ? 24 : 18,
       overhead,
       fracture: false,
       gain: 0,
     });
   };
-  const roof = (x: number, z: number, yaw: number, width: number, phase: number) => {
+  const roof = (
+    x: number,
+    z: number,
+    yaw: number,
+    width: number,
+    phase: number,
+    returning = false,
+  ) => {
     bays.frame.makeRotationY(yaw).setPosition(x, 0, z);
     if (iron && !width) suspendedBasket(bays, height);
-    else if (iron) ironTruss(bays, height, width);
+    else if (iron) ironTruss(bays, height, width, returning);
     else fault(bays, height, width, phase);
     bays.finish(x, z);
-    source(x, z, yaw, new THREE.Vector3(x, height - (iron ? 1.1 : 1.54), z), true);
+    source(x, z, yaw, new THREE.Vector3(x, height - (iron ? 0.87 : 1.54), z), true);
   };
   const place = ({ cell, intoDx: dx, intoDy: dz }: WallSeat, tall = false) => {
     const p = gridToWorld(dungeon, cell, tile);
@@ -193,7 +201,7 @@ export function dressBays(
       const { x, z } = gridToWorld(dungeon, cell(pendant ? 0 : (a + b) / 2), tile);
       if (previous && Math.hypot(x - previous.x, z - previous.z) < tile * 2.8) continue;
       const width = pendant ? 0 : (b - a + 1) * tile;
-      roof(x, z, Math.atan2(dx, dz), width, mouth.edgeIndex + dungeon.seedHash);
+      roof(x, z, Math.atan2(dx, dz), width, mouth.edgeIndex + dungeon.seedHash, !!previous);
       // Wall details stay outside the walking line even where the
       // passage is only two cells wide.
       for (const side of [b, a]) {
@@ -232,7 +240,13 @@ export function dressBays(
       roof(x, z, Math.atan2(outDx, outDy), tile, dungeon.seedHash);
     }
   }
-  if (iron) lineFoundry(bays, floor);
+  if (iron) {
+    material.emissiveIntensity = 0.68;
+    material.roughness = 0.55;
+    lineFoundry(bays, floor);
+    addPassageLights("iron", life, dungeon, tile, occupancy);
+    ventFrames(bays, life);
+  }
   effects.batch(bays.shell, material, iron ? "Furnace iron" : "Broken basalt", floor);
   effects.batch(
     bays.glow,
