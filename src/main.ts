@@ -226,11 +226,7 @@ import { bindPlayInput, syncControlLabels } from "./ui/PlayInput";
 import { syncWelcomeSaveSummary, type ContinuePresentation } from "./ui/WelcomeSave";
 import { setToggleValue } from "./ui/toggleValue";
 import { preloadImage, waitAnimationFrames } from "./ui/bootSteps";
-import {
-  hideObjectiveBanner,
-  showObjectiveBanner,
-  showPickupFeedback,
-} from "./ui/PlayBanners";
+import { hideObjectiveBanner, showObjectiveBanner, showPickupFeedback } from "./ui/PlayBanners";
 import { heart, resetVitalsHud, showResolve } from "./ui/VitalsHud";
 import "./styles/editor.css";
 
