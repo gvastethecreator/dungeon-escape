@@ -20,6 +20,38 @@ type Point = [number, number, number];
 const white = 0xffffff;
 const pi = Math.PI;
 
+// Lobed ivy. Two folded halves share a raised vein. A dark stem
+// and pale tips keep the silhouette when the torch is beside a leaf.
+function ivyLeaf() {
+  const pos: number[] = [],
+    tint: number[] = [],
+    triangles: number[] = [];
+  const add = (x: number, y: number, z: number, light: number) => {
+    pos.push(x, y, z);
+    tint.push(light, light, light);
+  };
+  add(0, 0, 0, 0.13);
+  add(0, 0.56, 0.32, 0.73);
+  add(0, 1.19, 0.43, 1.16);
+  for (const s of [-1, 1]) {
+    const n = pos.length / 3;
+    add(s * 0.35, 0.13, 0.04, 0.43);
+    add(s * 0.62, 0.53, 0.14, 0.85);
+    add(s * 0.27, 0.49, 0.19, 0.42);
+    add(s * 0.34, 0.86, 0.19, 0.81);
+    add(s * 0.17, 0.8, 0.25, 0.53);
+    const fan = [0, n, n + 1, n + 2, n + 3, n + 4, 2];
+    if (s < 0) fan.reverse();
+    for (let j = 1; j < fan.length; j++) triangles.push(1, fan[j - 1]!, fan[j]!);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new T.Float32BufferAttribute(tint, 3));
+  g.setIndex(triangles);
+  g.computeVertexNormals();
+  return projectBoxUvs(g, "y");
+}
+
 // Wall-local: +Z looks out into the old room. All stone returns, chips,
 // furnishings and light sources are baked into the resident slab at load.
 export function brokenWall(
@@ -83,6 +115,7 @@ export function brokenWall(
     // ash and damp settle, without flattening the baked highlights.
     if (key === "iron") rgb.multiplyScalar(0.17);
     if (key === "stone") rgb.multiplyScalar(mood === "ancient" ? 0.26 : 0.22);
+    if (key === "foliage") rgb.multiplyScalar(0.42);
     if (key === "wood") rgb.multiplyScalar(mood === "ash" ? 0.13 : 0.19);
     if (key === "ceramic") rgb.multiplyScalar(0.31);
     const normals = geo.getAttribute("normal");
@@ -540,7 +573,8 @@ export function brokenWall(
     }
     case "verdant":
     case "fungal": {
-      if (mood === "verdant") {
+      const ivy = mood === "verdant" ? ivyLeaf() : null;
+      if (ivy) {
         const fern = projectBoxUvs(fernBed(), "y");
         for (const s of [-1, 1]) {
           put("foliage", fern.clone().scale(0.73, 0.86, 0.76), s * 1.15, 0, 0.29, white, 0, s);
@@ -581,7 +615,7 @@ export function brokenWall(
           for (let k = 0; k < 6; k++) {
             const q = curve.getPoint(rand() * 0.83),
               r = 0.084 + rand() * 0.153;
-            if (mood === "fungal") {
+            if (!ivy) {
               rod("bone", [q.x, q.y, q.z], [q.x, q.y + 0.094, q.z + 0.113], r * 0.27);
               const cap = new T.SphereGeometry(r, 8, 4, 0, 2 * pi, 0, pi / 2).scale(1, 0.68, 1);
               put("cloth", cap, q.x, q.y + 0.084, q.z + 0.162, i % 2 ? 0xff8555 : 0xe8c6a5);
@@ -593,17 +627,22 @@ export function brokenWall(
                 r,
               );
             } else {
-              const leaf = new T.OctahedronGeometry(r).scale(0.6, 1.33, 0.24);
-              put(
-                "foliage",
-                leaf,
-                q.x,
-                q.y,
-                q.z + 0.14,
-                k % 2 ? 0x94e259 : 0xc7e578,
-                rand() * 2.6 - 1.3,
-                rand(),
-              );
+              const roll = (k % 2 ? 1 : -1) * (0.91 + rand() * 1.72);
+              const turn = rand() - 0.5;
+              for (const a of [1, -1]) {
+                const size = r * (a === 1 ? 1.52 : 1.06);
+                put(
+                  "foliage",
+                  ivy.clone().scale(size, size, size),
+                  q.x,
+                  q.y,
+                  q.z + 0.072,
+                  a === 1 ? 0x5d9a32 : 0x80973d,
+                  roll + a * 0.55,
+                  turn,
+                  a * 0.27,
+                );
+              }
               if (k === 1)
                 put("glow", new T.IcosahedronGeometry(0.04), q.x, q.y - 0.12, q.z + 0.122);
             }
