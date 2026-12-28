@@ -1,3 +1,4 @@
+import type { KeyRoute } from "./KeyRoute";
 import * as T from "three";
 import type { BiomeId } from "../systems/BiomeIdentity";
 
@@ -83,6 +84,24 @@ export function keyBurst(biome: BiomeId, material: T.MeshBasicMaterial) {
       v = w * dy;
     }
   }
+  function join(j: number, alpha: number) {
+    if (j)
+      for (let l = 0; l < 3; l++) {
+        const n = (l + 1) % 3;
+        const c = l === 0 ? 6 : 2;
+        const p = corners[l],
+          u = corners[n],
+          v = corners[l + 3],
+          w = corners[n + 3];
+        silk.vertex(p.x, p.y, p.z, c, alpha);
+        silk.vertex(u.x, u.y, u.z, c, alpha);
+        silk.vertex(v.x, v.y, v.z, c, alpha);
+        silk.vertex(v.x, v.y, v.z, c, alpha);
+        silk.vertex(u.x, u.y, u.z, c, alpha);
+        silk.vertex(w.x, w.y, w.z, c, alpha);
+      }
+    for (let l = 0; l < 3; l++) corners[l].copy(corners[l + 3]);
+  }
   function thread(t: number, power: number, alpha: number) {
     axis.subVectors(end, start);
     const length = axis.length();
@@ -111,22 +130,7 @@ export function keyBurst(biome: BiomeId, material: T.MeshBasicMaterial) {
             .addScaledVector(normal, Math.sin(angle) * radius)
             .addScaledVector(binormal, Math.cos(angle) * radius);
         }
-        if (j)
-          for (let l = 0; l < 3; l++) {
-            const n = (l + 1) % 3;
-            const c = l === 0 ? 6 : 2;
-            const p = corners[l],
-              u = corners[n],
-              v = corners[l + 3],
-              w = corners[n + 3];
-            silk.vertex(p.x, p.y, p.z, c, alpha);
-            silk.vertex(u.x, u.y, u.z, c, alpha);
-            silk.vertex(v.x, v.y, v.z, c, alpha);
-            silk.vertex(v.x, v.y, v.z, c, alpha);
-            silk.vertex(u.x, u.y, u.z, c, alpha);
-            silk.vertex(w.x, w.y, w.z, c, alpha);
-          }
-        for (let l = 0; l < 3; l++) corners[l].copy(corners[l + 3]);
+        join(j, alpha);
       }
     }
   }
@@ -179,6 +183,28 @@ export function keyBurst(biome: BiomeId, material: T.MeshBasicMaterial) {
     flakes.flush();
     silk.flush();
   }
+  // Sample the actual bends by distance so the wake stays fine at low frame rates.
+  function trail(route: KeyRoute, distance: number, origin: T.Vector3, alpha: number) {
+    root.visible = alpha > 0;
+    if (!root.visible) return;
+    flakes.mesh.visible = false;
+    const span = Math.min(distance, 1.48);
+    for (let i = 0; i <= steps; i++) {
+      const u = 1 - i / steps;
+      route.at(distance - span * (1 - u), tip).sub(origin);
+      const r = 0.011 * u;
+      for (let l = 0; l < 3; l++) {
+        const a = (l * tau) / 3;
+        corners[l + 3]!.set(
+          tip.x + r * Math.cos(a),
+          tip.y + r * Math.sin(a),
+          tip.z + r * Math.cos(a + 0.78),
+        );
+      }
+      join(i, alpha * u * u);
+    }
+    silk.flush();
+  }
   root.visible = false;
-  return { root, play };
+  return { root, play, trail };
 }

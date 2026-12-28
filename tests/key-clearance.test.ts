@@ -1,4 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import { Vector3 } from "three";
+import { canOccupy, gridToWorld } from "../src/dungeon/gridCollision";
+import { generateDungeonBuild } from "../src/dungeon/DungeonGenerationEngine";
+import { biomeCampaignParams } from "../src/systems/BiomeCampaign";
+import { listBiomeIds } from "../src/systems/BiomeIdentity";
+import { gateApproach, gateMasonry } from "../src/world/GatePassage";
+import { KeyRoute, keyField } from "../src/world/KeyRoute";
+import { WORLD_TILE_SIZE as tile } from "../src/world/WorldMetrics";
 
 import { FLOOR, generateDungeon } from "../src/dungeon/generateDungeon";
 import {
@@ -9,6 +17,44 @@ import {
 } from "../src/world/KeyPlacement";
 
 describe("key clearance", () => {
+  test("flies through connected passages to the front of each campaign gate", () => {
+    const route = new KeyRoute();
+    const point = new Vector3();
+    for (const mood of listBiomeIds()) {
+      const params = biomeCampaignParams(mood);
+      for (let seed = 0; seed < 8; seed++) {
+        const { dungeon } = generateDungeonBuild({ seed: "key-route-" + seed, params });
+        const gate = gridToWorld(dungeon, dungeon.exit, tile);
+        const { yaw } = gateApproach(dungeon);
+        const s = Math.sin(yaw),
+          c = Math.cos(yaw);
+        const front = new Vector3(gate.x + 1.6 * s, 1.28, gate.z + 1.6 * c);
+        const masonry = gateMasonry(gate, yaw);
+        const field = keyField(dungeon, tile, masonry, [], front);
+        for (const [i, key] of selectKeyPlacements(dungeon).entries()) {
+          const p = gridToWorld(dungeon, key.cell, tile);
+          const start = new Vector3(p.x + key.offsetX, 1.52, p.z + key.offsetZ);
+          const side = i % 2 ? 0.54 : -0.54;
+          const lock = new Vector3(
+            gate.x + 0.88 * s + c * side,
+            i < 2 ? 2.02 : 1.1,
+            gate.z + 0.88 * c - s * side,
+          );
+          expect(route.plan(field, start, front, lock, { x: c, y: 0, z: -s })).toBe(true);
+          for (let distance = 0; distance < route.length; distance += 0.09) {
+            route.at(distance, point);
+            if (
+              !canOccupy(dungeon, point, tile, 0.18, undefined, masonry) ||
+              point.y < 1 ||
+              point.y > 2.1
+            )
+              throw new Error(`${mood} ${dungeon.seed} ${key.keyId} at ${point.toArray()}`);
+          }
+          expect(route.at(route.length, point).distanceTo(lock)).toBeLessThan(0.001);
+        }
+      }
+    }
+  });
   test("selects four reachable objective cells across room sizes and seeds", () => {
     for (const roomTarget of [2, 4, 8, 16, 24, 32, 48]) {
       for (let index = 0; index < 12; index += 1) {

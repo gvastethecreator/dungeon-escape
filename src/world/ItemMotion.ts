@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { flyKey } from "./KeyFlight";
+import { holdKey, KeyFlights } from "./KeyFlight";
 import { PACE } from "../game/PaceTuning";
 import type { StaticChestActor, StaticFireEffect, StaticPickupActor } from "./StaticDungeonScene";
 import { shotSurface, shotScenery, type ShotgunRoom } from "./ShotgunSurface";
@@ -15,6 +15,7 @@ type Take = {
   chest?: StaticChestActor;
   brief: boolean;
   shown?: boolean;
+  rank?: number;
 };
 type Point = THREE.Vector3Like;
 const ease = THREE.MathUtils.smoothstep;
@@ -50,6 +51,7 @@ function shape(body: THREE.Object3D) {
 }
 
 export class ItemMotion {
+  readonly keys = new KeyFlights();
   private readonly pending: Take[] = [];
   private readonly seen = new Set<string>();
   private age = 0;
@@ -77,6 +79,7 @@ export class ItemMotion {
   fov = 70;
   aspect = 16 / 9;
   clear() {
+    this.keys.clear();
     this.pending.length = 0;
     this.seen.clear();
     this.body = this.contact = this.hold = undefined;
@@ -88,10 +91,10 @@ export class ItemMotion {
   restoreSeen(ids: readonly string[]) {
     for (const id of ids) this.seen.add(id);
   }
-  reserve(pickup: StaticPickupActor, chest?: StaticChestActor) {
+  reserve(pickup: StaticPickupActor, chest?: StaticChestActor, rank = 1) {
     if (pickup.reserved || pickup.collected) return;
     pickup.reserved = true;
-    this.pending.push({ id: pickup.id!, pickup, chest, brief: false });
+    this.pending.push({ id: pickup.id!, pickup, chest, brief: false, rank });
   }
   takeTorch(fire: StaticFireEffect, index: number) {
     extinguishTakenWallTorch(fire);
@@ -148,8 +151,6 @@ export class ItemMotion {
     reduced: boolean,
     urgent: boolean,
     settle = false,
-    gate: Point = defaultForward,
-    rank = 1,
   ) {
     this.hold = this.contact = undefined;
     this.impulse = Math.max(0, this.impulse - delta * 6);
@@ -170,28 +171,33 @@ export class ItemMotion {
     const t = (this.age += delta * (key && take.brief ? 1.32 : 1));
     const approach = this.full ? 0.22 : 0;
     if (!key && take.brief) this.holdEnd = Math.min(this.holdEnd, Math.max(0.42, t - delta));
-    if (this.full && !this.announced && t >= approach && !settle) {
+    if (!key && this.full && !this.announced && t >= approach && !settle) {
       this.hold = take;
       take.shown = true;
       this.announced = true;
     }
-    // One second for a key, independent of the pickup dwell used to pace enemy waves.
-    const finish = settle ? 1 : key ? t : ease(t, this.holdEnd, this.holdEnd + PACE.pickupFinish);
+    // The key was credited on contact. Release the hand independently of travel time.
+    const finish = settle
+      ? 1
+      : key
+        ? t / 0.67
+        : ease(t, this.holdEnd, this.holdEnd + PACE.pickupFinish);
     if (key) {
       if (take.brief) this.urgency = Math.min(1, this.urgency + delta * 7);
-      this.hands = flyKey(
+      this.hands = holdKey(
         p,
-        finish,
+        Math.min(t, 0.67),
         player,
         forward,
         room,
         this.fov,
-        gate,
-        rank,
+        this.keys.field,
+        take.rank!,
         this.urgency,
         reduced,
       );
       if (finish < 1) return;
+      this.keys.launch(p, settle, forward);
     }
     if (settle || finish >= 1) {
       this.pending.shift();

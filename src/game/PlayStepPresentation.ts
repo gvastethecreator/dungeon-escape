@@ -21,6 +21,7 @@ export interface PlayStepPresentationPickup {
 
 export interface PlayStepPresentationUpdate {
   readonly collectedPickup: PlayStepPresentationPickup | null;
+  readonly gateCharged?: boolean;
   readonly annihilationPulse: {
     readonly position: { readonly x: number; readonly y: number; readonly z: number };
     readonly hits: number;
@@ -58,7 +59,6 @@ export interface PlayStepPresentationEffects {
   readonly status?: string;
   readonly playPickup?: boolean;
   readonly pickup?: RunSessionEffects["pickup"] | null;
-  readonly questGateOpen?: boolean;
   readonly phoenixRevive?: boolean;
   readonly phoenixCharges?: number;
   readonly playEnemyHit?: boolean;
@@ -71,8 +71,8 @@ export type PlayStepPresentationEvent =
       readonly kind: "pickup";
       readonly pickup: PlayStepPresentationPickup;
       readonly feedback: NonNullable<RunSessionEffects["pickup"]>;
-      readonly gate: boolean;
     }
+  | { readonly kind: "gate" }
   | {
       readonly kind: "annihilation-pulse";
       readonly position: { readonly x: number; readonly y: number; readonly z: number };
@@ -126,9 +126,9 @@ export function collectPlayStepPresentation(
       kind: "pickup",
       pickup: worldUpdate.collectedPickup,
       feedback: effects.pickup,
-      gate: Boolean(effects.questGateOpen),
     });
   }
+  if (worldUpdate.gateCharged) events.push({ kind: "gate" });
   if (worldUpdate.annihilationPulse) {
     events.push({
       kind: "annihilation-pulse",
@@ -223,8 +223,10 @@ export function applyPlayStepPresentation(
         host.playPickup(
           event.feedback.keyId ? { ...event.pickup, keyId: event.feedback.keyId } : event.pickup,
         );
-        if (event.gate) host.playGate();
         host.showPickupFeedback(event.feedback.label, event.feedback);
+        break;
+      case "gate":
+        host.playGate();
         break;
       case "annihilation-pulse":
         host.playAnnihilationPulse(event.position);

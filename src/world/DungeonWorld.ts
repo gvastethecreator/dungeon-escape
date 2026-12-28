@@ -226,6 +226,7 @@ export interface WorldUpdate {
   keysFound: number;
   keysTotal: number;
   gateOpen: boolean;
+  gateCharged: boolean;
   resolveGain: number;
   damage: number;
   enemySounds: readonly EnemySound[];
@@ -819,6 +820,7 @@ export class DungeonWorld {
       yield* this.buildResidentEnemyRuntime(dungeon);
       yield;
       this.itemMotion.clear();
+      this.itemMotion.keys.prepare(this.shotRoom!, this.exitPosition, this.gateYaw);
       this.firstChest = undefined;
       const chests = this.activeFloorRuntime?.chests ?? [];
       const eyes = eyeSeats(
@@ -1034,7 +1036,8 @@ export class DungeonWorld {
   ): WorldUpdate {
     const gateDescent = !!(
       this.gateOpen &&
-      this.gateTime >= PACE.gateOpen &&
+      this.gateRoot &&
+      this.gateRoot.userData.access >= PACE.gateOpen &&
       aim &&
       this.approachFrom &&
       !this.playerAirborne &&
@@ -1297,6 +1300,7 @@ export class DungeonWorld {
         const openDistance =
           (door.root.userData.openDistance as number) ?? DOOR_DEFAULT_OPEN_DISTANCE;
         let approach = verticalDelta <= 2.2 ? distance : Number.POSITIVE_INFINITY;
+        if (!door.targetOpen) approach = this.itemMotion.keys.doorDistance(doorPosition, approach);
         if (!door.targetOpen && approach >= openDistance) {
           for (const actor of this.enemies) {
             if (actor.defeated || !actor.moving || actor.phaseVisibility < 0.2) continue;
@@ -1485,9 +1489,24 @@ export class DungeonWorld {
           )
         )
           continue;
-        this.itemMotion.reserve(pickup);
+        this.itemMotion.reserve(pickup, undefined, this.collectedKeys.size + 1);
+        if (pickup.keyId) {
+          // Claim it now, even if the hands are still busy with another pickup.
+          pickup.collected = true;
+          this.collectedKeys.add(pickup.keyId);
+          collectedKeyId = pickup.keyId;
+          collectedKeyIds.push(pickup.keyId);
+          collectedPickup = {
+            kind: "key",
+            position: { x: pickupPosition.x, y: pickupPosition.y, z: pickupPosition.z },
+          };
+          this.refreshDifficultyState();
+          this.activateEnemiesToTarget(player, "play");
+          if (this.collectedKeys.size >= KEY_ORDER.length) this.setGateState(true);
+        }
       }
       const settle = damage >= resolve || gateDescent;
+      this.itemMotion.keys.step(delta, this.reducedMotion, settle);
       const urgent = nearestThreat < 4 || damage > 0 || this.dashGuard > 0 || !!shotgunFire;
       do {
         const take = this.itemMotion.step(
@@ -1498,8 +1517,6 @@ export class DungeonWorld {
           this.reducedMotion,
           urgent,
           settle,
-          this.exitPosition,
-          this.collectedKeys.size + 1,
         );
         if (!take) break;
         if (take.fire) {
@@ -1511,6 +1528,7 @@ export class DungeonWorld {
           continue;
         }
         const pickup = take.pickup!;
+        if (pickup.keyId) continue;
         const pickupPosition = this.worldPositionOf(pickup.object);
         pickup.collected = true;
         pickup.collectTime = 0;
@@ -1520,7 +1538,6 @@ export class DungeonWorld {
         if (
           aim &&
           !this.reducedMotion &&
-          !pickup.keySignal &&
           (this.activeMood.id === "ancient" || pickup.kind === "shotgun")
         )
           this.pickupBurstPool?.attract(player, aim, lightForPickup(pickup.kind)[0]);
@@ -1544,16 +1561,7 @@ export class DungeonWorld {
           }
           collectedPickup.route = route;
         }
-        if (pickup.kind === "key" && pickup.keyId) {
-          this.collectedKeys.add(pickup.keyId);
-          collectedKeyId = pickup.keyId;
-          collectedKeyIds.push(pickup.keyId);
-          // Each bound key raises the reinforcement target and wakes seats now.
-          this.refreshDifficultyState();
-          this.activateEnemiesToTarget(player, "play");
-          if (pickup.keySignal?.beam) pickup.keySignal.beam.visible = false;
-          if (this.collectedKeys.size >= KEY_ORDER.length) this.setGateState(true);
-        } else if (pickup.kind === "resolve") {
+        if (pickup.kind === "resolve") {
           resolveGain += 28;
         } else if (applyPickupToRunPowers(this.powers, pickup.kind)) {
           if (pickup.timeFreezeSignal) pickup.timeFreezeSignal.light.intensity = 0;
@@ -1573,15 +1581,19 @@ export class DungeonWorld {
     this.pickupBurstPool?.update(delta, player);
 
     this.staticHandles.entryHatch?.close(this.elapsed);
+    let gateCharged = false;
     if (this.gateRoot) {
+      const charged = this.gateRoot.userData.charged;
       updateGate(
         this.gateRoot,
         this.gateDelta ?? delta,
         this.reducedMotion,
         player,
         handTorchActive,
-        this.collectedKeys,
+        this.itemMotion.keys.arrived,
       );
+      gateCharged = !charged && !!this.gateRoot.userData.charged;
+      if (gateCharged) this.matter?.lift(this.gatePosition, this.gateYaw);
       this.updateGateBeam(this.gateRoot.userData.opening);
       this.staticScene.updateEyes(
         delta,
@@ -1619,7 +1631,7 @@ export class DungeonWorld {
     const out = this.worldUpdateScratch;
     out.collectedKeyId = collectedKeyId;
     out.collectedKeyIds = collectedKeyIds;
-    if (collectedKeyId && this.gateOpen) this.matter?.lift(this.gatePosition, this.gateYaw);
+    out.gateCharged = gateCharged;
     out.collectedPickup = collectedPickup;
     out.timeFreezeRemaining = this.powers.timeFreezeSeconds;
     out.luminousWardRemaining = this.powers.luminousWardSeconds;
@@ -2222,7 +2234,11 @@ export class DungeonWorld {
   restoreSession(foundKeyIds: readonly KeyId[]): void {
     const restored = new Set(foundKeyIds.filter((id) => KEY_ORDER.includes(id)));
     this.collectedKeys.clear();
-    for (const id of restored) this.collectedKeys.add(id);
+    this.itemMotion.keys.reset();
+    for (const id of restored) {
+      this.collectedKeys.add(id);
+      this.itemMotion.keys.arrived.add(id);
+    }
     for (const pickup of this.pickups) {
       if (pickup.kind !== "key" || !pickup.keyId) continue;
       const collected = restored.has(pickup.keyId);
@@ -2242,6 +2258,8 @@ export class DungeonWorld {
         } = pickup.keySignal;
         keyAssembly.visible = !collected;
         burst.root.visible = false;
+        keyAssembly.position.set(0, 1.39, 0);
+        keyAssembly.rotation.set(0, pickup.keySignal.restYaw, 0);
         keyAssembly.scale.setScalar(1);
         glow.visible = !collected;
         glow.scale.y = 0.01;
@@ -2252,6 +2270,7 @@ export class DungeonWorld {
       }
     }
     this.setGateState(restored.size === KEY_ORDER.length);
+    if (this.gateRoot) this.gateRoot.userData.charged = this.gateOpen;
   }
 
   /**
@@ -2324,7 +2343,7 @@ export class DungeonWorld {
 
   getLockedGateCollider(): WorldCollider | null {
     const gate = this.gateRoot;
-    if (!gate || this.gateTime >= PACE.gateOpen) return null;
+    if (!gate || gate.userData.access >= PACE.gateOpen) return null;
     const sideways = Math.abs(Math.sin(gate.rotation.y)) > 0.5;
     const halfX = sideways ? 0.49 : 1.77;
     const halfZ = sideways ? 1.77 : 0.49;
@@ -2563,6 +2582,7 @@ export class DungeonWorld {
     }
     // The facade must release its borrowed build handles before the static
     // owner removes or disposes their scene nodes.
+    this.itemMotion.clear();
     this.releaseStaticHandles();
     this.staticScene.clear();
     this.collectedKeys.clear();

@@ -1,3 +1,5 @@
+import { KEY_ORDER, type KeyId } from "../ui/copy";
+import { keyField, KeyRoute } from "./KeyRoute";
 import * as T from "three";
 import type { StaticPickupActor } from "./StaticDungeonScene";
 import { shotScenery, shotSurface, type ShotgunRoom } from "./ShotgunSurface";
@@ -10,22 +12,21 @@ const ray = new T.Vector3(),
   normal = new T.Vector3(),
   eye = new T.Vector3(),
   destination = new T.Vector3();
-const goal = new T.Vector3(),
-  euler = new T.Euler();
+const euler = new T.Euler();
 const rotation = new T.Quaternion(),
   from = new T.Quaternion();
 
 // The same key leaves the socket, turns in reach of the right hand, then
 // tips teeth-first into the bearing of its lock. All positions are local
 // to the stationary plinth. The camera and the player's input stay free.
-export function flyKey(
+export function holdKey(
   p: StaticPickupActor,
   t: number,
   player: T.Vector3Like,
   aim: T.Vector3Like,
   room: ShotgunRoom | undefined,
   fov: number,
-  gate: T.Vector3Like,
+  field: ReturnType<typeof keyField> | undefined,
   rank: number,
   urgency: number,
   reduced: boolean,
@@ -33,16 +34,10 @@ export function flyKey(
   const key = p.keySignal!;
   const body = key.keyAssembly;
   const { light, glow, finish, burst } = key;
-  if (t >= 1) {
-    body.visible = burst.root.visible = false;
-    light.intensity = glow.material.opacity = 0;
-    finish.emissiveIntensity = 0.42;
-    return 0;
-  }
   const lift = smooth(t, 0.015, 0.19);
   const draw = smooth(t, 0.11, 0.41);
   const swing = smooth(t, 0.16, 0.55);
-  const cast = smooth(t, 0.625, 0.98);
+  const cast = smooth(t, 0.5, 0.67);
   const pull = draw * (1 - cast);
   const catchLight = Math.sin(Math.PI * smooth(t, 0.2, 0.58));
   const final = rank === 4;
@@ -70,25 +65,54 @@ export function flyKey(
         shotScenery(room, player, ray, 1.3, normal),
       )
     : 1.3;
-  const depth = Math.max(0.17, Math.min(0.76, (hit * 0.64) / length));
-  destination.copy(eye).addScaledVector(ray, depth * length);
-
-  if (!reduced) {
-    goal.set(gate.x - player.x, 0, gate.z - player.z).normalize();
-    // Route a throw behind the player past the shoulder, clear of the near plane.
-    const back = Math.max(0, -goal.dot(forward));
-    destination
-      .addScaledVector(goal, cast * cast * 3.1)
-      .addScaledVector(side, (goal.dot(side) < -0.18 ? -1 : 1) * cast * back * 1.5)
-      .addScaledVector(up, cast * 0.24);
+  let depth = Math.max(0.12, Math.min(0.76, (hit * 0.64) / length));
+  // Leave room for the bow beside walls, even looking steeply up or down.
+  while (
+    field &&
+    depth > 0.01 &&
+    !field.clearance.clear(
+      player,
+      player.x + ray.x * depth * length,
+      player.z + ray.z * depth * length,
+      0.2,
+    )
+  ) {
+    depth *= 0.75;
   }
+  destination.copy(eye).addScaledVector(ray, depth * length);
+  destination.y = T.MathUtils.clamp(destination.y, 1.26, 1.88);
   const point = body.position;
-  const arrival = reduced ? 1 : draw;
+  before.copy(point);
+
   point.set(0, 1.39 + 0.15 * lift, 0);
   const startDepth = ray.subVectors(point, eye).dot(forward);
-  const behind = startDepth < 0.2 || ray.lengthSq() > 9;
-  if (behind) point.copy(destination).addScaledVector(up, -depth * half * 0.54);
-  point.lerp(destination, arrival);
+  const behind =
+    startDepth < 0.2 ||
+    ray.lengthSq() > 9 ||
+    (draw < 1 &&
+      field &&
+      !field.clearance.clear(
+        key.root.position,
+        key.root.position.x + destination.x,
+        key.root.position.z + destination.z,
+        0.2,
+      ));
+  if (behind) {
+    point.copy(destination);
+    point.y = Math.max(1.26, point.y - depth * half * 0.54);
+  }
+  point.lerp(destination, draw);
+  // A dash, a sharp turn or a second pickup can put the hand on the
+  // other side of a corner. Cast from the last reachable pose.
+  if (field) {
+    position.addVectors(before, key.root.position);
+    ahead.addVectors(point, key.root.position);
+    if (
+      before.distanceToSquared(point) > 4 ||
+      !field.clearance.clear(position, ahead.x, ahead.z, 0.2)
+    )
+      point.copy(before);
+  }
   const yaw = Math.atan2(-forward.x, -forward.z);
   const pitch = Math.asin(T.MathUtils.clamp(forward.y, -1, 1));
   euler.set(pitch, yaw, 0, "YXZ");
@@ -100,23 +124,18 @@ export function flyKey(
   }
   body.quaternion.copy(rotation);
   if (!reduced) {
-    body.rotateZ(-0.53 * swing + 0.13 * Math.sin(t * 11) * draw - cast * 1.06);
+    body.rotateZ(-0.53 * swing + 0.13 * Math.sin(t * 11) * draw - cast * 0.48);
     body.rotateY(-1.45 * Math.sin(Math.PI * swing) + 0.12 * swing);
     body.rotateX(-0.18 * draw);
-    if (cast > 0) {
-      euler.set(Math.PI * 0.5, Math.atan2(-goal.x, -goal.z), 0, "YXZ");
-      body.quaternion.slerp(rotation.setFromEuler(euler), cast);
-    }
   }
   const height = T.MathUtils.lerp(0.32 + 0.014 * rank, 0.235, urgency);
   const scale = (depth * half * height * 2) / 0.84;
   body.scale.setScalar(
-    T.MathUtils.lerp(behind ? 0.01 : Math.min(1, startDepth * 1.22), scale, arrival) *
-      (reduced ? 1 - 0.9 * cast : 1 - 0.77 * cast),
+    T.MathUtils.lerp(behind ? 0.01 : Math.min(1, startDepth * 1.22), scale, draw) *
+      (1 - 0.34 * cast),
   );
   if (key.lens) key.lens.position.x = -1.4 * (1 - draw);
-  const dim = 1 - smooth(t, 0.66, 0.98);
-  glow.material.opacity = key.baseGlowOpacity * dim;
+  glow.material.opacity = key.baseGlowOpacity;
   glow.scale.y = 0.01 * (1 - 0.99 * smooth(t, 0.09, 0.35));
   glow.visible = t < 0.33;
   finish.emissiveIntensity =
@@ -124,9 +143,151 @@ export function flyKey(
   light.position
     .set(0, 1.16, 0)
     .lerp(point, draw)
-    .addScaledVector(side, (-0.44 + swing * 0.77) * depth)
-    .addScaledVector(forward, -0.42 * depth);
-  light.intensity = (key.baseLightIntensity + (reduced ? 0 : strength + catchLight * 0.47)) * dim;
-  burst.play(t, rank, point, reduced);
+    .addScaledVector(side, (-0.44 + swing * 0.77) * depth * (1 - cast))
+    .addScaledVector(forward, -0.42 * depth * (1 - cast));
+  light.intensity = key.baseLightIntensity + (reduced ? 0 : strength + catchLight * 0.47);
+  burst.play(t + 0.33 * smooth(t, 0.26, 0.67), rank, point, reduced);
   return reduced ? 0 : pull;
+}
+
+const position = new T.Vector3(),
+  before = new T.Vector3(),
+  ahead = new T.Vector3();
+export class KeyFlights {
+  readonly arrived = new Set<KeyId>();
+  private readonly front = new T.Vector3();
+  private yaw = 0;
+  field?: ReturnType<typeof keyField>;
+  private readonly flights = KEY_ORDER.map(() => ({
+    route: new KeyRoute(),
+    pickup: undefined as StaticPickupActor | undefined,
+    distance: 0,
+    speed: 0,
+    scale: 0,
+    start: new T.Quaternion(),
+    point: new T.Vector3(),
+  }));
+
+  clear() {
+    this.field = undefined;
+    this.reset();
+  }
+
+  reset() {
+    for (const f of this.flights) f.pickup = undefined;
+    this.arrived.clear();
+  }
+
+  prepare(room: ShotgunRoom, gate: T.Vector3Like, yaw: number) {
+    this.yaw = yaw;
+    this.front.set(gate.x + Math.sin(yaw) * 1.6, 1.28, gate.z + Math.cos(yaw) * 1.6);
+    this.field = keyField(
+      room.dungeon,
+      room.tile,
+      room.props!.colliders,
+      room.props!.doors,
+      this.front,
+    );
+  }
+
+  launch(p: StaticPickupActor, settle: boolean, aim: T.Vector3Like) {
+    const i = KEY_ORDER.indexOf(p.keyId!);
+    const f = this.flights[i]!;
+    const body = p.keySignal!.keyAssembly;
+    const x = i % 2 ? 0.54 : -0.54;
+    const s = Math.sin(this.yaw),
+      c = Math.cos(this.yaw);
+    destination.copy(this.front);
+    destination.x += c * x - s * 0.72;
+    destination.z -= s * x + c * 0.72;
+    destination.y = i < 2 ? 2.02 : 1.1;
+    f.point.copy(body.position).add(p.object.position);
+    if (settle || !this.field || !f.route.plan(this.field, f.point, this.front, destination, aim)) {
+      this.seat(p);
+      return;
+    }
+    f.pickup = p;
+    f.distance = f.speed = 0;
+    f.scale = body.scale.x;
+    f.start.copy(body.quaternion);
+  }
+
+  private seat(p: StaticPickupActor) {
+    this.arrived.add(p.keyId!);
+    const k = p.keySignal!;
+    k.keyAssembly.visible = k.burst.root.visible = k.glow.visible = false;
+    k.light.intensity = k.glow.material.opacity = 0;
+    k.finish.emissiveIntensity = 0.42;
+  }
+
+  doorDistance(door: T.Vector3Like, distance: number) {
+    for (const f of this.flights)
+      if (f.pickup) {
+        // Give the leaves time to swing away even at full cruising speed.
+        f.route.at(f.distance + f.speed * 0.32, ahead);
+        distance = Math.min(
+          distance,
+          Math.hypot(f.point.x - door.x, f.point.z - door.z),
+          Math.hypot(ahead.x - door.x, ahead.z - door.z),
+        );
+      }
+    return distance;
+  }
+
+  step(dt: number, reduced: boolean, settle: boolean) {
+    if (!settle && dt <= 0) return;
+    flight: for (const f of this.flights) {
+      const p = f.pickup;
+      if (!p) continue;
+      const k = p.keySignal!,
+        body = k.keyAssembly;
+      const r = f.route,
+        d = f.distance,
+        remaining = r.length - d;
+      const dir = forward.subVectors(r.at(d + 0.64, ahead), f.point).normalize();
+      before.subVectors(f.point, r.at(d - 0.64, before)).normalize();
+      const turn = before.z * dir.x - before.x * dir.z;
+      const speed = Math.min(18, 8 + r.length * 0.09) * (1 - 0.42 * Math.abs(turn));
+      const launch = 2.2 + 2.4 * Math.sqrt(d);
+      const brake = 1.12 + 4.9 * Math.sqrt(remaining);
+      f.speed = Math.min(speed, launch + smooth(d, 3, 9) * speed, brake);
+      let travel = Math.min(r.length, d + dt * f.speed);
+      r.at(travel, position);
+      // Never skip a corner between frames. If a latched door is still
+      // opening, approach its threshold and wait on the normal door policy.
+      if (!settle) {
+        const clear = this.field!.clearance;
+        while (!clear.clear(f.point, position.x, position.z, 0.18)) {
+          if (travel - d < 0.001) continue flight;
+          travel = (d + travel) * 0.5;
+          r.at(travel, position);
+        }
+      }
+      if (settle || travel === r.length) {
+        this.seat(p);
+        f.pickup = undefined;
+        continue;
+      }
+      f.point.copy(position);
+      f.distance = travel;
+      body.position.subVectors(position, p.object.position);
+      const air = smooth(travel, 0, 1.45);
+      const seat = 1 - smooth(r.length - travel, 0, 1.32);
+      const roll = reduced ? 0 : 0.13 * Math.sin(travel * 2.3) + turn * 0.85;
+      // The teeth point down local Y. Bank about this shaft, keeping
+      // the bow in profile on straights and pointing into the lock at rest.
+      euler.set(Math.PI * 0.5 - (reduced ? 0 : 0.31), Math.atan2(-dir.x, -dir.z), 0, "YXZ");
+      rotation.setFromEuler(euler);
+      euler.set(0, roll, 0);
+      rotation.multiply(from.setFromEuler(euler));
+      euler.set(Math.PI * 0.5, this.yaw, 0, "YXZ");
+      rotation.slerp(from.setFromEuler(euler), seat);
+      body.quaternion.slerpQuaternions(f.start, rotation, air);
+      body.scale.setScalar(T.MathUtils.lerp(f.scale, 0.4, air));
+      k.light.position.copy(body.position);
+      k.light.intensity = k.baseLightIntensity * (1 + 0.45 * air) * (1 - seat);
+      k.finish.emissiveIntensity = 4.4 + air * (1.6 + seat * 4);
+      k.burst.trail(r, travel, p.object.position, reduced ? 0 : air * (1 - seat) * 0.85);
+    }
+  }
 }

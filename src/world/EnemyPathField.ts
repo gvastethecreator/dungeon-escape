@@ -37,6 +37,7 @@ export class EnemyPathField {
     tileSize: number,
     colliders: readonly WorldCollider[],
     doors: readonly StaticDoorActor[] = [],
+    radius = MAX_ENEMY_FOOT_RADIUS,
   ) {
     this.clearance = new EnemyClearance(dungeon, tileSize, colliders, doors);
     this.width = dungeon.width * LANES;
@@ -60,8 +61,6 @@ export class EnemyPathField {
       }
     }
     const point = { x: 0, z: 0 };
-    // All hunters share one field. A routed lane must admit the largest torso.
-    const radius = MAX_ENEMY_FOOT_RADIUS;
     for (const box of colliders) {
       const right = Math.min(this.width - 1, this.col(box.maxX + radius));
       const bottom = Math.min(this.height - 1, this.row(box.maxZ + radius));
