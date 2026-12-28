@@ -1,7 +1,7 @@
 import { mapLanguage } from "../systems/BiomeIdentity";
 import { lootName } from "./copy";
 import * as THREE from "three";
-import { ancientItemPieces, isAncientItem } from "../world/AncientItems";
+import { ancientItemPieces, isAncientItem, type AncientItem } from "../world/AncientItems";
 import { ITEM_RULES, RELICS, type Relic, type Supply } from "../game/ItemRules";
 import type { DungeonWorld } from "../world/DungeonWorld";
 import type { GameAudio } from "../audio/GameAudio";
@@ -47,15 +47,30 @@ function element(parent: HTMLElement, cls: string) {
   return node;
 }
 
+function preparePieces(kind: AncientItem) {
+  return ancientItemPieces(kind).map((mesh) => {
+    mesh.castShadow = false;
+    mesh.material.emissiveIntensity = 2;
+    return { mesh, start: mesh.position.clone(), scale: mesh.scale.clone() };
+  });
+}
+
 export class ItemBreaks {
   private readonly root = element(document.body, "item-break");
   private readonly line = element(this.root, "break-line");
   private readonly pieces = element(this.root, "break-pieces");
+  private readonly chips = shards.map((clip) => {
+    const chip = document.createElement("div");
+    chip.className = "break-fragment";
+    chip.style.clipPath = "polygon(" + clip + ")";
+    return chip;
+  });
   ancient = false;
   private readonly pending: { kind: Breakable; ancient: boolean }[] = [];
   private readonly fragments = new THREE.Group();
-  private parts: { mesh: ReturnType<typeof ancientItemPieces>[number]; start: THREE.Vector3 }[] =
-    [];
+  private readonly models = new Map<string, ReturnType<typeof preparePieces>>();
+  private parts?: ReturnType<typeof preparePieces>;
+  private opening = 0;
   private spread = 1;
   private duration = 1;
   private age = 0;
@@ -72,6 +87,9 @@ export class ItemBreaks {
   constructor(private readonly audio: GameAudio) {
     this.line.setAttribute("role", "status");
     this.pieces.setAttribute("aria-hidden", "true");
+    for (const kind of Object.keys(breakables)) {
+      if (isAncientItem(kind)) this.models.set(kind, preparePieces(kind));
+    }
   }
   reset(world: DungeonWorld) {
     this.previous.fill(0);
@@ -85,7 +103,7 @@ export class ItemBreaks {
   }
   // Keep real cut surfaces in the scene, below the reticle and above the caption.
   present(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
-    if (!this.parts.length || this.root.hidden) {
+    if (!this.parts || this.root.hidden) {
       this.fragments.removeFromParent();
       return;
     }
@@ -99,20 +117,27 @@ export class ItemBreaks {
       .add(camera.position);
     group.quaternion.copy(camera.quaternion);
     group.scale.setScalar(half * 0.94);
-    for (const [i, { mesh, start }] of this.parts.entries()) {
-      const t = this.reduced.matches ? 0 : Math.min(1, this.age / (this.duration + i * 0.027));
-      const spread = this.reduced.matches
-        ? this.breaking
-          ? 0.36
-          : 0.04
-        : this.breaking
-          ? t
-          : 0.022 * Math.floor(5 * Math.min(1, this.age / ITEM_RULES.warning));
+    const reduced = this.reduced.matches;
+    if (!this.breaking)
+      this.opening = reduced
+        ? 0.04
+        : 0.022 * Math.floor(5 * Math.min(1, this.age / ITEM_RULES.warning));
+    for (let i = 0; i < this.parts.length; i++) {
+      const { mesh, start, scale } = this.parts[i]!;
+      const t = this.breaking ? Math.min(1, this.age / (this.duration + i * 0.027)) : 0;
+      const flight = reduced ? (this.breaking ? 0.36 : 0) : t;
+      const spread = this.opening + (1 - this.opening) * flight;
       mesh.position.copy(start).multiplyScalar(1 + spread);
+      const fade = reduced
+        ? THREE.MathUtils.smoothstep(this.age, 0.92, 1.47)
+        : THREE.MathUtils.smoothstep(t, 0.32, 1);
+      mesh.visible = !this.breaking || fade < 1;
+      if (!mesh.visible) continue;
+      mesh.scale.copy(scale).multiplyScalar(this.breaking ? 1 - fade : 1);
       const sign = start.x < 0 ? -1 : 1;
       if (this.breaking) {
-        mesh.position.x += sign * spread * this.spread * (0.1 + 0.02 * i);
-        if (!this.reduced.matches) mesh.position.y += 0.36 * t - 1.48 * t * t;
+        mesh.position.x += sign * flight * this.spread * (0.1 + 0.02 * i);
+        if (!reduced) mesh.position.y += 0.36 * t - 1.48 * t * t;
       }
       mesh.rotation.set(spread * (i - 2) * 0.46, spread * sign * 1.42, -spread * sign * 1.8);
     }
@@ -120,8 +145,9 @@ export class ItemBreaks {
   private draw(kind?: Breakable, ancient = this.ancient) {
     this.fragments.removeFromParent();
     this.fragments.clear();
-    for (const { mesh } of this.parts) mesh.material.dispose();
-    this.parts = [];
+    // Carry the last warning pose into the break instead of snapping shut.
+    if (this.shown !== kind || this.breaking) this.opening = 0;
+    this.parts = undefined;
     this.age = 0;
     this.breaking = this.left > 0;
     this.shown = kind;
@@ -148,23 +174,20 @@ export class ItemBreaks {
       leather: 710,
       steel: 460,
     }[material];
-    if (ancient && isAncientItem(kind)) {
+    const model = ancient && this.models.get(kind);
+    if (model) {
       this.spread = spread;
       this.duration = fall / 1000;
-      this.parts = ancientItemPieces(kind).map((mesh) => {
-        this.fragments.add(mesh);
-        mesh.castShadow = false;
-        mesh.material.emissiveIntensity = 2;
-        return { mesh, start: mesh.position.clone() };
-      });
-      this.dust();
+      this.parts = model;
+      for (const { mesh } of model) this.fragments.add(mesh);
       return;
     }
     if (!icon) return;
-    for (const [i, clip] of shards.entries()) {
-      const part = element(this.pieces, "break-fragment");
+    this.pieces.append(...this.chips);
+    for (const [i, part] of this.chips.entries()) {
+      for (const animation of part.getAnimations()) animation.cancel();
+      part.style.transform = "";
       part.style.backgroundImage = "url(/assets/ui/pickup-icons/" + icon + ".webp)";
-      part.style.clipPath = "polygon(" + clip + ")";
       const dx = (i % 2 ? 1 : -1) * (i < 2 ? 24 : 38);
       const dy = (Math.floor(i / 2) - 1) * 30;
       const move = (n: number, y: number) =>
@@ -186,31 +209,20 @@ export class ItemBreaks {
           ],
           { duration: fall + i * 27, fill: "forwards" },
         );
-      } else if (this.reduced.matches) part.style.transform = move(this.left ? 0.38 : 0.085, 0);
-      else
+      } else if (this.reduced.matches) {
+        part.style.transform = move(this.left ? 0.38 : 0.085, 0);
+        if (this.left)
+          part.animate([{ opacity: 1 }, { opacity: 0 }], {
+            delay: 920,
+            duration: 550,
+            fill: "forwards",
+          });
+      } else
         part.animate([{ transform: move(0.016, 0) }, { transform: move(0.094, 0) }], {
           duration: ITEM_RULES.warning * 1000,
           fill: "forwards",
           easing: "steps(5)",
         });
-    }
-    this.dust();
-  }
-  private dust() {
-    if (!this.left || this.reduced.matches) return;
-    for (let i = 0; i < 16; i++) {
-      const dust = element(this.pieces, "break-dust");
-      dust.animate(
-        [
-          { transform: "translate(0,0)", opacity: 1 },
-          {
-            transform:
-              "translate(" + Math.round(84 * Math.sin(8 * i)) + "px," + (i * 6 - 67) + "px)",
-            opacity: 0,
-          },
-        ],
-        { duration: 440 + 25 * i, delay: 105, fill: "both" },
-      );
     }
   }
   queue(kind: Breakable) {

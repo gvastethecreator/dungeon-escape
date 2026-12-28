@@ -480,8 +480,10 @@ export class ShotgunBlastVfx {
         const d = 1.04 + Math.random() * 0.58;
         position.set(eye.x + side * x + d * z, slab + 0.08, eye.z + side * z - d * x);
         normal.set(x * side * 4 + z * 4, 1 + Math.random() * (water ? 3 : 2), z * side * 4 - x * 4);
-        if (!water && i < 2) this.emit("dust", position, normal, 0.56, 0xc7a681, 0.38);
-        else if (!water && (metal || i === 3))
+        if (!water && i < 2) {
+          normal.y *= 0.57;
+          this.emit("dust", position, normal, 0.27 + Math.random() * 0.15, 0xc7a681, 0.36);
+        } else if (!water && (metal || i === 3))
           this.emit("ember", position, normal, 0.006, 0xffbd66, 0.16);
         else
           this.emit(
@@ -987,15 +989,14 @@ export class ShotgunBlastVfx {
         tint
           .lerp(fire, Math.min(1, this.illumination * 1.52 + this.torch * 0.32))
           .multiplyScalar(0.92 * (1 - f));
-      if (kind === "dust") tint.lerp(fire, this.illumination);
-      if (kind === "powder" || kind === "stone" || kind === "scar") {
+      if (kind === "powder" || kind === "dust" || kind === "stone" || kind === "scar") {
         const p = box.position;
         const inset = kind === "scar" ? 0.14 : 0;
         if (this.grid)
           this.grid.sampleAir(p.x + speed.x * inset, p.z + speed.z * inset, this.light);
         else this.light.setScalar(0);
         const bounce = 0.15 * Math.max(this.light.r, this.light.g, this.light.b);
-        const base = (kind === "powder" ? 0.178 : 0.064) + bounce;
+        const base = (kind === "powder" || kind === "dust" ? 0.178 : 0.064) + bounce;
         this.light.addScalar(base).lerp(fire, this.illumination * 0.81);
         tint.multiply(this.light);
         if (kind === "powder") tint.multiplyScalar(1 - 0.76 * f);

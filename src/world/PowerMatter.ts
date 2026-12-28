@@ -78,6 +78,7 @@ export class PowerMatter {
   private cursor = 0;
 
   private haul = 6;
+  private rainTime = 0;
   private gateAngle = 0;
   private readonly gate = new THREE.Vector3();
   lift(p: THREE.Vector3Like, yaw: number) {
@@ -97,35 +98,39 @@ export class PowerMatter {
         if (age < 0 || age > 0.62) continue;
         const u = (noise(i + 31) - 0.5) * (0.28 + age * 3);
         const z = 0.32 + age * 4;
+        const size = smoothstep(0, 0.055, age) * (1 - smoothstep(0.31, 0.62, age));
         this.piece(
           this.gate.x + u * c + s * z,
           0.15 + noise(i + 17) * 2.65 - age * 0.25,
           this.gate.z - u * s + c * z,
-          0.016,
-          0.019,
-          0.065,
+          0.016 * size,
+          0.019 * size,
+          0.065 * size,
           this.gateAngle,
           0xffdb92,
         );
       }
     }
-    if (this.haul < 3.12)
+    // The last stones release at 2.47 + 0.24 and take 0.75 s to reach the slab.
+    if (this.haul < 3.5)
       for (let i = 0; i < 105; i++) {
-        const age = this.haul - [1.32, 1.62, 2.47][i % 3]! - noise(i) * 0.24;
+        const release = i % 3 === 0 ? 1.32 : i % 3 === 1 ? 1.62 : 2.47;
+        const age = this.haul - release - noise(i) * 0.24;
         if (age < 0 || age > 0.8) continue;
         const u = (i % 2 ? 1 : -1) * (0.86 + noise(i + 35) * 0.48),
           v = 0.55 + noise(i + 13) * (0.15 + age);
         const c = Math.cos(this.gateAngle),
           s = Math.sin(this.gateAngle);
         const h = WORLD_WALL_HEIGHT - 7.73 * age * age;
+        const scale = smoothstep(0, 0.43, h);
         if (h > 0)
           this.piece(
             this.gate.x + c * u + s * v,
             h,
             this.gate.z - s * u + c * v,
-            0.033,
-            0.048,
-            0.031,
+            0.033 * scale,
+            0.048 * scale,
+            0.031 * scale,
             i,
             0xc49556,
             age * 8,
@@ -155,20 +160,31 @@ export class PowerMatter {
         );
       }
     const clarity = world.fogClearRemaining;
-    if (clarity > 0)
+    this.rainTime = clarity > 0 ? this.rainTime + dt : 0;
+    if (clarity > 0) {
+      const elapsed = this.rainTime;
+      const life = smoothstep(0, 0.29, elapsed) * smoothstep(0, 0.55, clarity);
       for (let i = 0; i < 71; i++) {
-        const t = ((40 - clarity) * (0.37 + 0.34 * noise(i))) % 1;
-        const x = Math.floor(viewer.x / 2) * 2 + noise(i + 29) * 16 - 8,
-          z = Math.floor(viewer.z / 2) * 2 + noise(i + 12) * 16 - 8;
+        // Wrap each drop independently beyond the visible radius. A step across
+        // a tile boundary must not drag the whole shower along with the camera.
+        const dx = noise(i + 29) - 0.5 - viewer.x / 16;
+        const dz = noise(i + 12) - 0.5 - viewer.z / 16;
+        const u = dx - Math.round(dx),
+          v = dz - Math.round(dz);
+        const size = life * (1 - smoothstep(0.16, 0.25, u * u + v * v));
+        if (size <= 0) continue;
+        const x = viewer.x + u * 16,
+          z = viewer.z + v * 16;
+        const t = (elapsed * (0.37 + 0.34 * noise(i)) + noise(i + 7)) % 1;
         if (t < 0.71)
           this.shell(
             x,
             3.63 - 7.16 * t * t,
             z,
             i,
-            0.014,
-            0.023 + 0.11 * t,
-            0.014,
+            0.014 * size,
+            (0.023 + 0.11 * t) * size,
+            0.014 * size,
             0xb5e5f7,
             0,
             0.86,
@@ -176,18 +192,20 @@ export class PowerMatter {
         else if (t < 0.89)
           for (let j = 0; j < 6; j++) {
             const r = t - 0.71;
+            const splash = size * (1 - smoothstep(0.08, 0.18, r));
             this.piece(
               x + r * Math.sin(j * 1.047),
               0.018 + r * (0.81 - 4.1 * r),
               z + r * Math.cos(j * 1.047),
-              0.014,
-              0.012,
-              0.024,
+              0.014 * splash,
+              0.012 * splash,
+              0.024 * splash,
               j,
               0x91b5be,
             );
           }
       }
+    }
   }
   private shock = 2;
   private ash = 6;
@@ -246,31 +264,29 @@ export class PowerMatter {
           const u = (this.shock - r / 18 - 0.028 * noise(seed)) / 0.43;
           if (u <= 0 || u >= 1 || r > 3.9) continue;
           const rise = Math.sin(Math.PI * Math.sqrt(u));
-          const height = rise * (0.07 + 0.28 * noise(seed + 6));
-          this.piece(x, 0.005, z, 0.604, 0.008, 0.604, 0, 0x120a0b);
-          this.piece(x, 0.011, z, 0.567, 0.009, 0.567, 0, 0xf33c04, 0, rise * 1.38);
-          const tilt = (noise(seed) - 0.5) * rise * 0.36;
+          // Expose the glowing joints in the actual floor between lifted shards.
+          const mass = noise(seed + 6);
+          const height = rise * (0.06 + 0.23 * mass);
+          const width = (0.11 + 0.34 * mass) * smoothstep(0, 0.54, rise);
+          const depth = width * (0.33 + 0.53 * noise(seed + 8));
+          const yaw = seed * 2.4;
+          const tilt = (noise(seed) - 0.5) * rise * 1.2;
+          const cx = x + 0.29 * (noise(seed + 2) - 0.5);
+          const cz = z + 0.29 * (noise(seed + 3) - 0.5);
+          this.piece(cx, 0.009, cz, width, 0.009, depth, yaw, 0x170e0b);
+          this.piece(cx, height * 0.51, cz, width, height, depth, yaw, 0x392829, tilt);
+          const edge = width * 0.47 * Math.cos(tilt);
           this.piece(
-            x,
-            height - 0.063,
-            z,
-            0.569,
-            0.123,
-            0.558,
-            0.045 * (noise(seed + 8) - 0.5),
-            0x36262b,
+            cx + Math.cos(yaw) * edge,
+            height * 0.51 + width * 0.47 * Math.sin(tilt),
+            cz - Math.sin(yaw) * edge,
+            width * 0.12,
+            height * 0.68,
+            depth * 0.79,
+            yaw,
+            0xff4c0a,
             tilt,
-          );
-          this.piece(
-            x - 0.061 * Math.sin(tilt),
-            height - 0.006,
-            z,
-            0.558,
-            0.031,
-            0.552,
-            0.045 * (noise(seed + 8) - 0.5),
-            noise(seed + 4) > 0.52 ? 0x644e45 : 0x5b4342,
-            tilt,
+            rise * (1.3 - mass),
           );
         }
     }
@@ -371,6 +387,7 @@ export class PowerMatter {
   }
   reset() {
     this.haul = this.ash = this.shock = 6;
+    this.rainTime = 0;
     this.aura.reset();
     for (const sole of this.soles) sole.step = -1;
     this.swarmTime = 0;
@@ -846,34 +863,45 @@ export class PowerMatter {
         }
       }
       if (fx.event === "blast" && t > -0.46 && t < 0.43) {
-        const r = Math.max(0, fx.distance + Math.min(0, t) * 18);
-        for (let j = 0; j < 19; j++) {
-          const u = j / 18,
-            off = 0.039 * Math.sin(j * 1.58 + a.phase);
+        // Join the bends of the fissure from the original blast to the footprint.
+        const reach = Math.max(0, fx.distance + Math.min(0, t) * 18);
+        const fade = 1 - smoothstep(0.04, 0.43, t);
+        let px = fx.contact.x - fx.dx * fx.distance;
+        let pz = fx.contact.z - fx.dz * fx.distance;
+        const step = fx.distance / 18;
+        for (let j = 1; j <= 18 && (j - 1) * step < reach; j++) {
+          const left = (18 - j) * step;
+          const off = (noise(j + a.phase) - 0.5) * Math.min(0.16, left);
+          const fraction = Math.min(1, (reach - (j - 1) * step) / step);
+          const x = px + (fx.contact.x - fx.dx * left + fx.dz * off - px) * fraction;
+          const z = pz + (fx.contact.z - fx.dz * left - fx.dx * off - pz) * fraction;
           this.piece(
-            viewer.x + fx.dx * r * u + fx.dz * off,
+            (x + px) * 0.5,
             0.012,
-            viewer.z + fx.dz * r * u - fx.dx * off,
-            0.015 + 0.026 * noise(j),
+            (z + pz) * 0.5,
+            (0.008 + 0.022 * noise(j)) * fade,
             0.008,
-            r / 16,
-            Math.atan2(fx.dx, fx.dz),
+            Math.sqrt((x - px) ** 2 + (z - pz) ** 2) + 0.012,
+            Math.atan2(x - px, z - pz),
             0xff631b,
             0,
-            2.6 * (1 - smoothstep(0.04, 0.43, t)),
+            2.6 * fade,
           );
+          px = x;
+          pz = z;
         }
         if (t >= 0) {
           const h = Math.max(0, 3.85 * t - 10 * t * t) * motion;
+          const lift = smoothstep(0, 0.21, h);
           for (let j = -1; j <= 1; j++)
             this.piece(
               p.x + j * 0.34 * c,
               h * 0.6,
               p.z - j * 0.34 * sn,
-              0.36,
-              0.13,
-              0.67,
-              yaw,
+              0.27 * lift,
+              0.13 * lift,
+              0.46 * lift,
+              yaw + 0.37 * j,
               0x67412f,
               h * j,
             );
@@ -908,8 +936,46 @@ export class PowerMatter {
         }
         continue;
       }
+      if (ice) {
+        // The ice breaks at the frozen pose, even if the creature starts running.
+        // Ten facets per creature fit the warm spark batch with all sixty awake.
+        const scale = Math.min(1, gap * 0.71, a.baseScale.x) * (reduced ? 0.53 : 1);
+        for (let i = 0; i < (reduced ? 3 : 10); i++) {
+          const q = noise(i + Math.floor(25 * a.phase));
+          const age = t - 0.13 * q;
+          if (age <= 0 || age >= 0.48) continue;
+          const y = fx.contact.y + (q - 0.5) * a.baseScale.y * 0.76 - 5.4 * age * age * motion;
+          if (y <= 0) continue;
+          const angle = i * 2.4 + a.phase;
+          const r = (0.14 + 0.29 * q) * scale + age * motion * 0.85;
+          const shardX = fx.contact.x + r * Math.cos(angle);
+          const shardZ = fx.contact.z + r * Math.sin(angle);
+          const distanceSq = (shardX - viewer.x) ** 2 + (shardZ - viewer.z) ** 2;
+          const size =
+            (0.013 + 0.024 * q) *
+            scale *
+            smoothstep(0.08, 1.48, distanceSq) *
+            smoothstep(0, 0.039, age) *
+            (1 - smoothstep(0.24, 0.48, age)) *
+            smoothstep(0, 0.14, y);
+          this.piece(
+            shardX,
+            y,
+            shardZ,
+            size,
+            size * 2.1,
+            size,
+            angle,
+            i % 3 ? 0x559ffd : 0x286dcf,
+            angle + age * 9 * motion,
+            2.35,
+            true,
+          );
+        }
+        continue;
+      }
       if (fire && t > 1.61) continue;
-      const sand = !ice && !fire && !blast;
+      const sand = !fire && !blast;
       const debris = sand ? 9 : fire ? 2 * emberPairs - 2 : 22;
       for (let i = 0; i < debris; i++) {
         const seed = i + Math.floor(25 * a.phase),
@@ -920,32 +986,26 @@ export class PowerMatter {
         const r = 0.14 + 0.29 * q + age * motion * (sand ? 1.73 : 0.85);
         const y = fire
           ? 0.21 + age * (1.31 + q) - 2.35 * Math.max(0, age - 0.25) ** 2
-          : ice
-            ? 0.24 + q * 1.1 - 5.4 * age * age
-            : age * (1.28 + noise(seed + 6) * 3.7) - 6.4 * age * age;
+          : age * (1.28 + noise(seed + 6) * 3.7) - 6.4 * age * age;
         if (y <= 0) continue;
         const size =
           (fire ? 0.0035 + 0.006 * q : 0.025 + 0.054 * q) *
           (1 - smoothstep(0.41, fire ? 1.04 : 0.69, age));
-        const tint = ice
+        const tint = blast
           ? i % 3
-            ? 0x94daf5
-            : 0x377db1
-          : blast
+            ? 0x281a19
+            : 0xff691e
+          : fire
             ? i % 3
-              ? 0x281a19
-              : 0xff691e
-            : fire
-              ? i % 3
-                ? 0x44373a
-                : 0xe45b19
-              : 0xa58559;
+              ? 0x44373a
+              : 0xe45b19
+            : 0xa58559;
         this.piece(
           x + r * Math.cos(angle),
           y,
           z + r * Math.sin(angle),
           size,
-          size * (fire ? 4.7 - age * 3.6 : ice ? 2.1 : 0.83),
+          size * (fire ? 4.7 - age * 3.6 : 0.83),
           size,
           yaw,
           tint,
