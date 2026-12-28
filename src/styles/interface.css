@@ -120,6 +120,7 @@ body {
   padding-bottom: 16px;
   border-bottom: var(--hairline);
 }
+.welcome-biome-picker__header h2,
 #biome-picker-title {
   font-size: var(--heading);
 }

@@ -114,17 +114,6 @@
 .end-actions button:active {
   filter: brightness(0.7);
 }
-.threshold-seam {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100px;
-  height: 2px;
-  z-index: 249;
-  pointer-events: none;
-  transform-origin: left center;
-  background: var(--line);
-}
 .threshold {
   position: fixed;
   z-index: 250;
@@ -132,12 +121,35 @@
   overflow: hidden;
   isolation: isolate;
   touch-action: none;
-  background: radial-gradient(ellipse at 50% 48%, #452717, transparent 66%), #0d0908;
+  background: var(--ground);
 }
-.threshold > .biome-picker-grid {
+.threshold > .welcome-content {
+  background: none;
+}
+.threshold-caption {
   position: absolute;
-  margin: 0;
-  transform-origin: 0 0;
+  inset: auto 0 8%;
+  text-align: center;
+  font: clamp(28px, 4.2vh, 46px) / 1.2 var(--font-gothic);
+  color: var(--ink);
+  text-shadow:
+    0 2px 4px black,
+    0 0 14px black;
+  z-index: 1;
+}
+.threshold-caption::after {
+  content: "";
+  display: block;
+  width: 4em;
+  height: 0.66em;
+  margin: auto;
+  background: url("/assets/ui/relicario/ward.webp") center/contain no-repeat;
+  image-rendering: pixelated;
+  filter: var(--gilding);
+}
+.threshold:has(.uc-intro) .threshold-caption {
+  opacity: 0;
+  transition: opacity var(--arrive);
 }
 .threshold:before,
 .threshold-vista,
@@ -148,7 +160,7 @@
 }
 .threshold:before {
   content: "";
-  opacity: 0.26;
+  opacity: 0.18;
 }
 .threshold-vista:after {
   content: "";
@@ -156,7 +168,7 @@
 }
 .threshold .uc-intro {
   animation: none;
-  opacity: 0.9;
+  opacity: 0.8;
   transform-origin: var(--entry-x) var(--entry-y);
 }
 .threshold .uc-intro:after {
@@ -171,12 +183,11 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .threshold-vista:after {
-    animation: threshold-light 1.55s ease-in-out alternate infinite;
+    animation: threshold-light 2.4s ease-in-out alternate infinite;
   }
   @keyframes threshold-light {
     to {
       opacity: 0.58;
-      transform: scale(1.13);
     }
   }
   .threshold .uc-intro {
@@ -193,7 +204,8 @@
   }
   @keyframes threshold-enter {
     to {
-      transform: translate(calc(50% - var(--entry-x)), calc(50% - var(--entry-y))) scale(2.2);
+      transform: scale(1.07);
+      opacity: 0;
     }
   }
   .threshold.arriving :is(.uc-title, .uc-intro p) {
@@ -205,7 +217,7 @@
   }
   @keyframes threshold-kindle {
     to {
-      transform: scale(4);
+      transform: scale(1.4);
     }
   }
 }
@@ -431,16 +443,13 @@ body[data-biome-id] .scene-loader {
    stays discrete until the last frame. Hidden controls never catch clicks. */
 @media (prefers-reduced-motion: no-preference) {
   :is(
-    .welcome-home,
     .welcome-profile,
-    .welcome-biome-picker,
     .end-overlay,
     .pickup-feedback,
     .status-chip,
     .biome-event-status,
     .uc-slip,
-    .uc-help,
-    .settings-page
+    .uc-help
   ),
   [data-engine-mode="play"] .options-menu.is-closing {
     transition: display var(--ash-time, 280ms) allow-discrete;
@@ -449,23 +458,11 @@ body[data-biome-id] .scene-loader {
     --ash-time: 200ms;
     --pull: 4px;
   }
-  .welcome-biome-picker,
-  .welcome-profile,
-  .settings-page {
+  .welcome-profile {
     --pull: -19px;
   }
-  .welcome-home {
-    --pull: 21px;
-  }
   .welcome-content:has(.welcome-leaderboard.is-expanded:not([hidden])) .welcome-home,
-  :is(
-    .welcome-home,
-    .welcome-profile,
-    .welcome-biome-picker,
-    .settings-page,
-    .options-menu,
-    .end-overlay
-  )[hidden] {
+  :is(.welcome-profile, .options-menu, .end-overlay)[hidden] {
     interactivity: inert;
   }
   .end-overlay[data-end][hidden],
@@ -480,16 +477,7 @@ body[data-biome-id] .scene-loader {
     }
   }
   .welcome-content:has(.welcome-leaderboard.is-expanded:not([hidden])) .welcome-home,
-  :is(
-    .welcome-home,
-    .welcome-profile,
-    .welcome-biome-picker,
-    .status-chip,
-    .biome-event-status,
-    .uc-slip,
-    .uc-help,
-    .settings-page
-  )[hidden],
+  :is(.welcome-profile, .status-chip, .biome-event-status, .uc-slip, .uc-help)[hidden],
   .play-objective.is-fading,
   .pickup-feedback:not(.is-active),
   [data-engine-mode="play"] .options-menu.is-closing[hidden] .options-card,
@@ -501,10 +489,6 @@ body[data-biome-id] .scene-loader {
     & * {
       pointer-events: none !important;
     }
-  }
-  .settings-page[hidden] {
-    position: absolute;
-    inset: 115px 50px auto;
   }
   .play-objective.is-fading {
     opacity: 1;
@@ -531,14 +515,7 @@ body[data-biome-id] .scene-loader {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  :is(
-    .options-menu.is-closing,
-    .welcome-home,
-    .welcome-profile,
-    .welcome-biome-picker,
-    .end-overlay,
-    .status-chip
-  ) {
+  :is(.options-menu.is-closing, .welcome-profile, .end-overlay, .status-chip) {
     transition:
       opacity 100ms,
       display 100ms allow-discrete !important;
