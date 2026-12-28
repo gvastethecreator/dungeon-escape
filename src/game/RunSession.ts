@@ -108,7 +108,7 @@ export interface RunSessionEffects {
 
 export function createRunSession(resolve = 100): RunSessionState {
   return {
-    resolve: heartSteps(resolve),
+    resolve: Math.min(START_HEARTS * HEART, heartSteps(resolve)),
     maxHearts: START_HEARTS,
     runMode: "playing",
     exitReached: false,
@@ -117,7 +117,7 @@ export function createRunSession(resolve = 100): RunSessionState {
 
 export function resetRunSession(session: RunSessionState, resolve = 100): void {
   session.maxHearts = START_HEARTS;
-  session.resolve = heartSteps(resolve);
+  session.resolve = Math.min(START_HEARTS * HEART, heartSteps(resolve));
   session.runMode = "playing";
   session.exitReached = false;
 }

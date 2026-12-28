@@ -1,6 +1,8 @@
 /** Phoenix egg: one armed charge that converts lethal damage into a revival. */
 
-export const PHOENIX_REVIVE_RESOLVE = 50;
+import { HALF_HEART, heartSteps } from "./Hearts";
+
+export const PHOENIX_REVIVE_RESOLVE = 5 * HALF_HEART;
 export const PHOENIX_MAX_CHARGES = 1;
 
 export function clampPhoenixCharges(value: number): number {
@@ -31,5 +33,5 @@ export function tryConsumePhoenixCharge(charges: number): {
 /** Resolve after a successful phoenix revive (never 0). */
 export function phoenixReviveResolve(reviveResolve = PHOENIX_REVIVE_RESOLVE): number {
   const value = Number.isFinite(reviveResolve) ? reviveResolve : PHOENIX_REVIVE_RESOLVE;
-  return Math.min(100, Math.max(1, Math.round(value)));
+  return Math.min(100, Math.max(HALF_HEART, heartSteps(value)));
 }

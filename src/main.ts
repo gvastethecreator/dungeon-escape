@@ -2159,7 +2159,8 @@ function applyCameraSettings(): void {
 }
 
 function updateResolve(): void {
-  showResolve(playRuntime.state().resolve);
+  const { resolve, maxHearts } = playRuntime.state();
+  showResolve(resolve, maxHearts);
 }
 
 function updateObjective(): void {
@@ -3962,7 +3963,7 @@ function stepRun(
       if (effects.endOverlay) localRunSave.flush();
       else localRunSave.schedule();
     }
-    if (effects.playEnemyHit || effects.phoenixRevive) {
+    if (effects.playEnemyHit || effects.phoenixRevive || effects.pickup?.restoreResolve) {
       elements.shell.dataset.resolve = String(Math.ceil(state.resolve));
     }
     applyPlayStepPresentation(
@@ -4264,7 +4265,12 @@ function frame(now: number): void {
   }
   if (simulationActive && document.visibilityState === "visible") {
     steppedUpdate = stepRun(delta, Math.max(0, rawFrameGapMs / 1000), player, result);
-    if (endings.death.running) return;
+    if (endings.death.running) {
+      // Freeze the world without the old live row behind the final break.
+      heart.mount.mesh.visible = false;
+      povPost.render(renderer, scene, camera);
+      return;
+    }
   }
   runHud.syncDanger(currentThreatDistance);
   runHud.syncStatus(steppedUpdate ?? undefined);

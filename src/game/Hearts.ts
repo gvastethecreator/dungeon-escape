@@ -2,7 +2,8 @@
 export const HALF_HEART = 10;
 export const HEART = 2 * HALF_HEART;
 export const START_HEARTS = 5;
-export const MAX_HEARTS = 16;
+// The eleven biomes contain 24 individually saved maps.
+export const MAX_HEARTS = START_HEARTS + 24;
 export const FLASK_HEAL = 3 * HALF_HEART;
 
 export function validHeartCount(count: unknown): count is number {
