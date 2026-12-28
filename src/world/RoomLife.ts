@@ -552,7 +552,8 @@ export class RoomLife {
         kind === "altar" ||
         kind === "nest"
       ) {
-        if (this.mood === "obsidian" || this.mood === "grim") this.moths(x, z, u, alarm);
+        if (this.mood === "obsidian" || this.mood === "grim")
+          this.moths(x, z, u, alarm, this.mood === "grim" && s.y > 2 ? s.y - 0.42 : 0.79);
         if (this.mood === "backrooms" || this.mood === "verdant") this.litter(px, pz, u, age, yaw);
         if (hot || this.mood === "frost") this.drift(px, pz, u, age);
         if (this.mood === "frost") this.rime(px, pz, u);
@@ -657,7 +658,7 @@ export class RoomLife {
     }
   }
 
-  private moths(x: number, z: number, t: number, alarm: number) {
+  private moths(x: number, z: number, t: number, alarm: number, flight = 0.79) {
     const iron = this.mood === "iron";
     const nocturnal = this.mood === "grim" || this.mood === "obsidian";
     const wing =
@@ -673,7 +674,7 @@ export class RoomLife {
       const px = x + (0.38 + i * 0.14 + 0.33 * alarm) * sin(a),
         pz = z + (0.51 + alarm * 0.53) * cos(a * 1.2);
       const py =
-        (nocturnal ? 0.79 + alarm : iron ? 0.85 + alarm * 0.82 : 2.23 + alarm * 0.48) +
+        (nocturnal ? flight + alarm : iron ? 0.85 + alarm * 0.82 : 2.23 + alarm * 0.48) +
         0.46 * sin(a * 0.71) +
         0.12 * cos(a * 3);
       const flap = 0.47 + sin(t * 24 + i) * 0.91;
