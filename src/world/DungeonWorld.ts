@@ -1871,6 +1871,18 @@ export class DungeonWorld {
 
   private ambientTime = 0;
 
+  updatePowerMatter(delta: number, viewer: THREE.Vector3Like, player: ControllerState): void {
+    this.matter?.update(
+      delta,
+      viewer,
+      this.isSwarmCurseActive,
+      this.reducedMotion,
+      this.enemies,
+      this,
+      player,
+    );
+  }
+
   updateEffects(
     delta: number,
     viewerPosition?: THREE.Vector3Like,
@@ -1910,15 +1922,6 @@ export class DungeonWorld {
     );
     this.controlCurseVfx?.update(this.powers.spinCurseSeconds, dustTime, viewer, this.enemies);
     this.staticScene.swingChains(this.reducedMotion ? 0 : this.powers.spinCurseSeconds);
-    this.matter?.update(
-      delta,
-      viewer,
-      this.isSwarmCurseActive,
-      this.reducedMotion,
-      this.enemies,
-      this,
-      player,
-    );
     this.shotgunBlastVfx?.update(
       delta,
       viewer,

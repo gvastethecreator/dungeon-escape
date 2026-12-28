@@ -4345,6 +4345,8 @@ function frame(now: number): void {
       return;
     }
   }
+  // Build shards from this step's poses before drawing the frame that hides the victims.
+  if (engineMode === "play") world.updatePowerMatter(delta, viewer, player);
   runHud.syncDanger(currentThreatDistance);
   runHud.syncStatus(steppedUpdate ?? undefined);
   runHud.syncTimer();
