@@ -110,7 +110,7 @@ const inspectWelcomeExpression = `(() => {
       (element instanceof HTMLInputElement ? element.placeholder : '')
     ))
     .map((element) => element.id || element.className || element.tagName);
-  const actions = ['welcome-new', 'welcome-continue', 'welcome-custom'].map((id) => {
+  const actions = ['welcome-new', 'welcome-custom', 'welcome-profile-edit'].map((id) => {
     const element = document.getElementById(id);
     const rect = element?.getBoundingClientRect();
     return { id, visible: Boolean(element && visible(element)), width: rect?.width ?? 0, height: rect?.height ?? 0 };
@@ -118,14 +118,24 @@ const inspectWelcomeExpression = `(() => {
   return { overflowX: document.documentElement.scrollWidth - innerWidth, unlabeled, actions };
 })()`;
 
-const inspectPickerExpression = `(() => ({
-  overflowX: document.documentElement.scrollWidth - innerWidth,
-  options: [...document.querySelectorAll('.biome-picker-option')]
-    .filter((element) => {
-      const rect = element.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0;
-    }).length,
-}))()`;
+const inspectPickerExpression = `(() => {
+  const maps = new Set();
+  for (let i = 0; i < 11; i++) {
+    const id = document.querySelector('.biome-picker-option')?.dataset.biomeId;
+    if (id) maps.add(id);
+    document.querySelector('.map-arrow[data-step="1"]')?.click();
+  }
+  return {
+    maps: maps.size,
+    overflowX: document.documentElement.scrollWidth - innerWidth,
+    arrows: document.querySelectorAll('.map-arrow:enabled').length,
+    options: [...document.querySelectorAll('.biome-picker-option[data-biome-id]')]
+      .filter((element) => {
+        const rect = element.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0;
+      }).length,
+  };
+})()`;
 
 const report = { baseUrl, startedAt: new Date().toISOString(), viewports: [], errors: [] };
 let socket;
@@ -182,6 +192,7 @@ try {
     await setViewport(socket, entry.viewport);
     await sleep(200);
     entry.picker = await evaluate(socket, inspectPickerExpression);
+    await sleep(850);
     await screenshot(socket, `${entry.viewport.name}-biomes.png`);
   }
 } catch (error) {
@@ -202,7 +213,9 @@ report.pass =
       welcome.unlabeled.length === 0 &&
       welcome.actions.every((action) => action.visible && action.height >= 40) &&
       picker.overflowX <= 1 &&
-      picker.options === 11,
+      picker.arrows === 2 &&
+      picker.maps === 11 &&
+      picker.options === 1,
   );
 
 await writeFile(resolve(outputDirectory, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
