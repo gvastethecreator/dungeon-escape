@@ -8,17 +8,20 @@
   border: 0;
   text-align: center;
   color: var(--ink);
-  background:
-    radial-gradient(ellipse at center, #080808de 8%, #080808bf 42%, #07070754 78%, #050505d9),
-    var(--art) center / cover,
-    #080706;
+  background: radial-gradient(
+    ellipse at center,
+    #080706eb 8%,
+    #080706c4 38%,
+    #07060642 70%,
+    #0504047a
+  );
   font: max(var(--type-step), round(clamp(var(--caption), 2.4vh, 28px), var(--type-step))) / 1.2
     var(--font-pixel);
   text-shadow: 0 3px 5px #000;
 }
 
 .map-results::backdrop {
-  background: #050404;
+  background: transparent;
 }
 
 .map-results > div {

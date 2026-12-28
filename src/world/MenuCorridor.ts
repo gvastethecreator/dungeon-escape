@@ -118,6 +118,13 @@ export class MenuCorridor {
     this.choose();
   }
 
+  // Warm behind the running hero. The gate walk controls the dissolve until
+  // the results dialog takes over, even if the initial torch glow is active.
+  revealAtGate(amount: number) {
+    if (amount === 0) this.mount();
+    this.canvas?.style.setProperty("opacity", amount === 1 ? "" : String(amount), "important");
+  }
+
   private resize = () => {
     this.worker?.postMessage({
       width: innerWidth,

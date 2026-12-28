@@ -1072,7 +1072,7 @@ const runIntroDirector = new RunIntroDirector({
       const mood = resolveSceneLoaderMoodId();
       const restore = trace && introRestores.get(trace);
       runHasStarted = false;
-      arrival.begin(mood, !!restore);
+      arrival.begin(mood, !!restore?.playerPose);
       // Retire any veil left over from a previous session.
       if (isSceneFadeCovering()) void setSceneFadeOpaque(false, { instant: true });
     }
@@ -1213,13 +1213,10 @@ const runIntroDirector = new RunIntroDirector({
   },
 });
 
-/**
- * Campaign New Game, Hall and Continue enter through the menu. The gate
- * already covers the world and uses the existing covered rebuild.
- */
+/** The menu and the results dialog both hand off their live corridor. */
 function startPlayWithSeed(
   seed: string,
-  options: { runSource?: RunSource; restore?: RunResumeActivationPlan; gate?: boolean } = {},
+  options: { runSource?: RunSource; restore?: RunResumeActivationPlan } = {},
 ): Promise<RunIntroResult> {
   audio.startPlayerRun();
   const normalizedSeed = seed.trim() || makeSeed();
@@ -1233,7 +1230,7 @@ function startPlayWithSeed(
   const request: RunIntroRequest = {
     seed: normalizedSeed,
     runSource: options.runSource,
-    skip: launchConfig.skipRunIntro || !!options.gate,
+    skip: launchConfig.skipRunIntro,
     reducedMotion: REDUCED_MOTION_QUERY.matches,
   };
   const trace = openDungeonLoadTrace();
@@ -3435,6 +3432,7 @@ function releasePassage() {
 function cancelWalk() {
   if (!walk.active && !mapResults.open) return;
   walk.active = false;
+  menuCorridor.dispose();
   mapResults.close();
   releasePassage();
   elements.sceneFade.style.opacity = "";
@@ -3445,10 +3443,10 @@ function cancelWalk() {
 function crossed(final: boolean) {
   mapper.releaseAll();
   releasePassage();
-  const fade = elements.sceneFade;
-  void setSceneFadeOpaque(true, { instant: true, showLoader: false });
-  fade.style.opacity = "";
   if (final) {
+    const fade = elements.sceneFade;
+    void setSceneFadeOpaque(true, { instant: true, showLoader: false });
+    fade.style.opacity = "";
     if (runSource === "campaign" && !visualQaEnabled && dungeon) {
       recordMapBest(
         resolveActiveMood(dungeon).id,
@@ -3462,7 +3460,6 @@ function crossed(final: boolean) {
     return;
   }
 
-  fade.style.background = "";
   const source = dungeon!;
   const current = resolveActiveMood(source).id;
   const mood = destinationMood();
@@ -3489,7 +3486,7 @@ function crossed(final: boolean) {
       runHasStarted = false;
       forcedPlayMoodId = mood;
       document.body.dataset.biomeId = mood;
-      void startPlayWithSeed(rootSeed, { runSource, restore, gate: true });
+      void startPlayWithSeed(rootSeed, { runSource, restore });
     },
   );
   localRunSave.flush();
@@ -3848,6 +3845,7 @@ function stepRun(
       audio.playerMoment(world.isShotgunEquipped ? "jam" : "exit");
       itemBreaks.cross(world);
       walk.begin(camera, world.gatePosition, world.gateYaw, state.runMode === "won");
+      if (!walk.final) menuCorridor.revealAtGate(0);
       elements.shell.dataset.crossing = "true";
       toggleMap(false);
     }
@@ -4001,14 +3999,13 @@ function frame(now: number): void {
         playView.runner.enterGate(walk, projection, dt, world.heldItem);
       }
     }
-    if (cover > 0) {
+    if (!walk.final) {
+      if (cover > 0) menuCorridor.revealAtGate(cover);
+    } else if (cover > 0) {
       const fade = elements.sceneFade;
-      // The reveal animation clips a transparent hole through an opening veil.
-      // During the exit it must remain a solid layer as opacity increases.
-      if (!walk.final && fade.hidden) fade.classList.add("is-opaque");
       fade.hidden = false;
       fade.style.transitionDuration = "0ms";
-      fade.style.background = walk.final ? "#f5fbff" : "#050404";
+      fade.style.background = "#f5fbff";
       fade.style.opacity = String(cover);
     }
     itemBreaks.frame(running ? delta : 0, world, false, true);

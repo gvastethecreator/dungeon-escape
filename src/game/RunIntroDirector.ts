@@ -252,7 +252,7 @@ export class RunIntroDirector {
   async #runSkipped(operation: RunOperation): Promise<RunIntroResult> {
     const signal = operation.controller.signal;
     operation.failureStage = "build";
-    // Gate descents and explicit skips have no corridor over the swap.
+    // Explicit skips have no corridor over the swap.
     await this.#port.fade(
       "opaque",
       {

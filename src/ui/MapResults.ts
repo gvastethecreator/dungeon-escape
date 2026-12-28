@@ -3,7 +3,6 @@ import type { LocalRunResumeState } from "../game/LocalRunSave";
 import type { PlayRuntimeQuestState } from "../game/PlayRuntime";
 import { biomeCampaignFloorCount } from "../systems/BiomeCampaign";
 import { mapLanguage, type BiomeId } from "../systems/BiomeIdentity";
-import { biomeScreenArtSrc } from "../systems/BiomeScreenArt";
 import { getDungeonMood } from "../systems/DungeonMood";
 import { elements } from "./AppElements";
 import { input } from "./Controls";
@@ -48,7 +47,6 @@ export function showMapResults(
   const time = formatRunClock(seconds);
   const distance = Math.round(resume.player.distanceTravelled - progress.startDistance);
   mapResults.lang = es ? "es" : "en";
-  mapResults.style.setProperty("--art", `url("${biomeScreenArtSrc(current, "ending")}")`);
   mapResults.innerHTML = `
     <div>
       <p>${map(current, floor)}</p>

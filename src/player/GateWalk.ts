@@ -29,7 +29,7 @@ export class GateWalk {
     this.camera.copy(camera, false);
     if (!final) {
       // Frame the real arch from its approach tile. Keep the camera still while
-      // the runner passes through the grille and the room fades to black.
+      // the runner passes through the grille and the next corridor comes into view.
       this.camera.fov = 62;
       this.camera.updateProjectionMatrix();
       this.camera.position.copy(this.gate).addScaledVector(this.forward, -3.12);
