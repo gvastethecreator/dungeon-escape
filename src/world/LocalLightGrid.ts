@@ -1008,6 +1008,9 @@ export class LocalLightGrid {
       const eyePosition = fx.eyePower ? fx.eyeLight : p;
       const fever = fx.coat.w;
       const ember = fx.event === "fire" ? Math.max(0, fx.coat.z) : 0;
+      // Ordinary eyes are self-lit in the billboard. A second point
+      // source here pools under the feet and follows them over wet stone.
+      if (!frozen && !hunt && fever <= 0 && ember <= 0) continue;
       const power =
         actor.spawnReveal *
           actor.phaseVisibility *
@@ -1031,8 +1034,8 @@ export class LocalLightGrid {
         const back = 0.53 / Math.max(0.1, distance);
         spill.x += (p.x - viewer.x) * back;
         spill.z += (p.z - viewer.z) * back;
-        spill.y *= 0.43;
-        this.local(spill, power, distance);
+        spill.y = Math.max(0.95, spill.y);
+        this.local(spill, power * (ember > 0 ? 1 : 0.22), distance);
         if (reflective && distance < 8)
           this.reflect(viewer, p, this.color, power * 0.29, 0.31, 1.32);
       }

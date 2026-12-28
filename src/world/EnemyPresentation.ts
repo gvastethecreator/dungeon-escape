@@ -292,7 +292,7 @@ export class EnemyPresentation {
     });
     this.position.set(actor.position.x + offset.x, layout.y, actor.position.z + offset.z);
     this.shadowRotation.setFromEuler(this.euler.set(-Math.PI / 2, actor.yaw, 0, "YXZ"));
-    this.scale.set(layout.width * 1.52, layout.depth * 0.82, 1);
+    this.scale.set(layout.width * 1.73, layout.depth * 1.05, 1);
     actor.shadowBatch.setMatrixAt(
       actor.shadowInstanceIndex,
       this.matrix.compose(this.position, this.shadowRotation, this.scale),

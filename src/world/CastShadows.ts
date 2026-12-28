@@ -1,3 +1,4 @@
+import { supports, type Support } from "./ImpactReceivers";
 import * as THREE from "three";
 import type { DungeonData } from "../dungeon/types";
 import { FLOOR } from "../dungeon/generateDungeon";
@@ -209,6 +210,7 @@ class Receiver {
           return;
       }
     }
+    clip.nearby(x, z, extent + width);
     const weight = 1 - Math.pow(1 - Math.min(0.94, alpha), 1 / sheets);
     // All unobstructed rays have the same depths and fade for this light.
     // Compute them once across all columns and penumbra samples.
@@ -248,6 +250,7 @@ class Receiver {
           Math.min(top, (Math.max(0.18, light.y) * hit) / (d + hit)),
           bend,
         );
+        const wallTop = clip.wallTop;
         const end = wall && cut === top ? Math.min(hit, maxGround) : hit;
         for (let row = 0; row <= rows; row++) {
           let ground: number,
@@ -264,7 +267,7 @@ class Receiver {
             altitude =
               row <= 5
                 ? THREE.MathUtils.lerp(ground / slope, (sourceY * ground) / (d + ground), bend)
-                : cut + ((top - cut) * (row - 5)) / 3;
+                : cut + (Math.min(top - cut, wallTop / magnification) * (row - 5)) / 3;
             if (wall && row > 5) rise = Math.max(0, altitude - cut) * magnification * bend;
             const fade =
               (1 - 0.58 * THREE.MathUtils.smoothstep(ground + rise * 0.32, 1.2, 5.8)) *
@@ -312,6 +315,17 @@ export class CastShadows {
   private readonly frustum = new THREE.Frustum();
   private readonly clipMatrix = new THREE.Matrix4();
   planes?: THREE.Plane[];
+  wallTop = Infinity;
+  private objects: Support[] = [];
+  private readonly near: Support[] = [];
+  nearby(x: number, z: number, reach: number) {
+    this.near.length = 0;
+    for (const b of this.objects) {
+      if (!b.casts) continue;
+      if ((b.center.x - x) ** 2 + (b.center.z - z) ** 2 > (reach + b.radius) ** 2) continue;
+      this.near.push(b);
+    }
+  }
   private blockers = new Uint8Array(0);
   private dungeon!: DungeonData;
   private tile = 1;
@@ -399,6 +413,17 @@ export class CastShadows {
     this.cuts[0] = -half;
     this.cuts[1] = half;
     this.cutCount = 2;
+    for (const b of this.near) {
+      const e = b.pose.elements;
+      for (let k = 0; k < 4; k++) {
+        const a = k & 1 ? b.half.x : -b.half.x;
+        const c = k & 2 ? b.half.z : -b.half.z;
+        const u = b.center.x - x + a * e[0] + c * e[8],
+          v = b.center.z - z + a * e[2] + c * e[10];
+        const t = u * dx + v * dz;
+        if (t > 0 && t < reach) this.cut((v * dx - u * dz - t * bias) / (1 + t / depth));
+      }
+    }
     const left = Math.ceil((Math.min(x, ex) - Math.abs(dz) * end) / size + width / 2);
     const right = Math.floor((Math.max(x, ex) + Math.abs(dz) * end) / size + width / 2);
     const back = Math.ceil((Math.min(z, ez) - Math.abs(dx) * end) / size + height / 2);
@@ -446,6 +471,24 @@ export class CastShadows {
   // Exact first grid boundary. Never march through a thin corner or a
   // closed door to find a brighter receiver in the room behind it.
   distance(x: number, z: number, vx: number, vz: number, limit: number, inset = 0.024) {
+    let best = this.gridDistance(x, z, vx, vz, limit, inset);
+    this.wallTop = Infinity;
+    for (const b of this.near) {
+      const e = b.inverse.elements;
+      const u = x * e[0] + z * e[8] + e[12],
+        v = x * e[2] + z * e[10] + e[14];
+      const a = vx * e[0] + vz * e[8] || 1e-10,
+        c = vx * e[2] + vz * e[10] || 1e-10;
+      const dx = b.half.x * Math.sign(a),
+        dz = b.half.z * Math.sign(c);
+      const enter = Math.max((-dx - u) / a, (-dz - v) / c);
+      if (enter >= best || enter < 0 || enter > Math.min((dx - u) / a, (dz - v) / c)) continue;
+      best = Math.max(0, enter - inset);
+      this.wallTop = b.center.y + b.half.y * b.pose.elements[5] - 0.025;
+    }
+    return best;
+  }
+  private gridDistance(x: number, z: number, vx: number, vz: number, limit: number, inset: number) {
     const { width, height, grid } = this.dungeon;
     const gx = x / this.tile + width * 0.5,
       gz = z / this.tile + height * 0.5;
@@ -507,7 +550,9 @@ export class CastShadows {
       const z = Math.floor(p.z / tile + dungeon.height * 0.5);
       this.blockers[z * dungeon.width + x] = 1;
     };
-    for (const door of floor.doors) if (door.openness < 0.75) block(door.root.position);
+    this.objects = supports(floor);
+    for (const b of this.objects) if (b.casts) b.sync();
+    this.nearby(view.x, view.z, 8);
     if (gate) block(gate);
     for (const batch of this.batches.values()) batch.count = 0;
     const player = this.player;
@@ -547,6 +592,7 @@ export class CastShadows {
         actor.visibilityAttribute.getX(actor.instanceIndex) *
         (1 - THREE.MathUtils.smoothstep(Math.hypot(view.x - p.x, view.z - p.z), 10, 15));
       if (visible < 0.01) continue;
+      this.nearby(p.x, p.z, 10);
       let best = 0;
       let source: Emitter | undefined;
       const lx = actor.castLightX ?? Infinity,
@@ -572,7 +618,7 @@ export class CastShadows {
       const dist = Math.hypot(source.x - p.x, source.z - p.z);
       const alpha =
         visible *
-        Math.min(0.76, 0.94 * source.cast) *
+        Math.min(0.86, 0.31 + 0.73 * source.cast) *
         (1 - THREE.MathUtils.smoothstep(dist, 4, 10));
       receiver.draw(actor, batch, source, alpha, this);
     }

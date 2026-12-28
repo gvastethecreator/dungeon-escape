@@ -30,35 +30,37 @@ export class Film {
       for (let dx = -w; dx <= w; dx++) this.pixel(x + dx, y + dy, c, a);
     }
   }
-  drop(x: number, y: number, r: number, trail: number, slime = false) {
+  drop(x: number, y: number, r: number, trail: number, slime = false, variation = 0.5) {
     const rim = slime ? 0x182009 : 0x240309,
       mid = slime ? 0x89932b : 0x990712;
     // A narrow track widens at the hanging bead. Paint one continuous
     // highlight, with transmitted light collecting along its lower lip.
-    const bend = sin(x * 0.27) * 0.85;
+    const bend = (variation - 0.5) * 3.5;
     for (let j = 0; j < trail; j++) {
       const w = r * (0.41 - (0.23 * j) / trail);
       const dx = x + bend * sin(j * 0.17);
       this.spot(dx, y - j, w + 0.4, rim, 0.78);
       this.spot(dx, y - j, w, mid, 0.64);
     }
-    const stretch = 1.08 + min(0.53, trail * 0.033);
+    const stretch = 0.94 + 0.38 * variation + min(0.89, trail * 0.044);
     for (let j = -Math.ceil(r * stretch) - 1; j <= r + 1; j++) {
       const v = j / (j < 0 ? r * stretch : r);
-      const width = r * (1 + 0.2 * v);
+      const width =
+        r * (1 + (0.08 + 0.27 * variation) * v) * (1 + 0.09 * sin(v * 6 + variation * 10));
       for (let i = -Math.ceil(width) - 1; i <= width + 1; i++) {
         const u = (i + bend * v * 0.54) / width;
         const d = u * u + v * v;
         if (d >= 1.33) continue;
-        const highlight = (u + 0.37) ** 2 + (v + 0.44) ** 2;
+        const highlight =
+          (u + 0.14 + 0.39 * variation) ** 2 + (v + 0.32 + 0.27 * variation) ** 2 * 2;
         const color =
-          highlight < 0.035
+          highlight < 0.045 * variation ** 2
             ? slime
               ? 0xf2ffb4
               : 0xffd1af
             : d > 0.9
               ? rim
-              : v > 0.39 && d > 0.45
+              : v > 0.54 + variation * 0.15 && d > 0.52 && u < 0.13
                 ? slime
                   ? 0xb8d839
                   : 0xe72414
@@ -174,15 +176,38 @@ export class HurtFilm extends Film {
     this.pressure(contact, reach, reduced ? 0 : 1 - smooth(t, 0.016, 0.19));
     switch (contact) {
       case "claw":
-        for (let j = -1; j <= 1; j++) {
-          const len = (94 - 16 * abs(j) + 7 * j) * reach;
-          for (let i = 0; i < len; i++) {
-            const f = i / len,
-              n = noise(this.seed + i + 137 * j);
-            const v = j * 27 - 42 + 71 * f - 13 * sin(f * 3.6) + 1.7 * sin(f * 9 + j);
-            const r =
-              (2 + 7 * k) * (0.42 + 0.8 * sin(1.1 + f * 2.04)) * (1 - f * f) * (0.82 + 0.35 * n);
-            this.cut(i, v, r, n);
+        // One torn swipe with shorter branching cuts. Coherent breaks
+        // stay in the wound while the running beads move under gravity.
+        for (let j = 0; j < 5; j++) {
+          const hash = this.seed + j * 61;
+          const a = noise(hash + 36),
+            b = noise(hash + 107);
+          const start = j === 0 ? 0 : 5 + 34 * b;
+          const length = (j === 0 ? 76 + a * 14 : 15 + 49 * a) * reach;
+          const sweep = (noise(this.seed + 62) - 0.5) * 106;
+          for (let i = 0; i < length; i++) {
+            const u = i + start,
+              f = i / length;
+            const n = noise(hash + i);
+            const v =
+              (u / 85 - 0.4) * sweep +
+              (j === 0 ? 0 : (j % 2 ? 1 : -1) * (6 + 27 * b + f * 23 * a)) +
+              sin(f * 5 + b * 7) * (3 + 6 * a);
+            const tear = sin(i * 0.36 + hash) + sin(i * 0.71 + hash);
+            if (tear < -1.36 && j > 0) continue;
+            const radius =
+              (j === 0 ? 10 + 6 * k : 1.7 + 5 * a) *
+              (0.52 + sin(f * 3)) *
+              (1 - f) *
+              (0.9 + 0.19 * tear);
+            this.cut(u, v, radius, n);
+            if (!reduced && i % 11 === 0 && n > 0.35) {
+              const fall = min(24, max(0, t - 0.06 - b * 0.11) ** 2 * 54 * n);
+              const x = this.x(u, v + radius),
+                y = this.y(u, v + radius);
+              if (abs(x - W / 2) > 68 || abs(y + fall - H / 2) > 35)
+                this.drop(x, y + fall, 1.5 + 3 * n, fall, false, n);
+            }
           }
         }
         break;
@@ -370,8 +395,8 @@ export class HurtFilm extends Film {
           : edge < -1.3
             ? 0x8d0919
             : edge < 0
-              ? 0xcf201d
-              : edge < 1 && n > 0.22
+              ? 0x8f1014
+              : edge < 1 && n > 0.72
                 ? n > 0.85
                   ? 0xffc4a0
                   : 0xff5832
@@ -496,20 +521,28 @@ export class HurtFilm extends Film {
       const a = noise(j + this.seed),
         b = noise(j + 84 + this.seed),
         c = noise(j + 900 + this.seed);
-      const u = (19 + 78 * a) * reach,
-        v = (b - 0.5) * 184;
-      const r = 0.55 + (contact === "slime" ? 5.8 : wet ? 4.3 : 2.4) * c ** 4;
+      const u = (5 + 94 * a) * reach,
+        v = (b - 0.5) * (106 + 98 * a) + (noise(this.seed + 25) - 0.5) * 49 * a;
+      const r = 0.55 + (contact === "slime" ? 5.8 : wet ? 5.9 : 2.4) * c ** 4;
       const drift = reduced
         ? 0
         : contact === "spikes"
           ? a * min(58, 160 * t * t - 125 * t)
           : wet
-            ? (0.12 + c * c) * min(35 * max(0, t - 0.04 - 0.13 * b) ** 2, 32)
+            ? (0.09 + c * c) * min(74 * max(0, t - 0.03 - 0.24 * b) ** 2, 46)
             : -min(31, t * 38) * a;
       const x = this.x(u, v),
         y = this.y(u, v) + drift;
       if (abs(y - H * 0.5) < H * 0.21 && abs(x - W * 0.5) < W * 0.22) continue;
-      if (wet && r > 1.3) this.drop(x, y, r, min(max(0, drift), 13), contact === "slime");
+      if (wet && r > 1.3)
+        this.drop(
+          x,
+          y,
+          r,
+          min(max(0, drift), 28),
+          contact === "slime",
+          noise(this.seed + 1204 + j),
+        );
       else this.spot(x, y, r, j % 4 === 0 ? pigment.body : pigment.lip, 0.54 + c * 0.44);
     }
   }
