@@ -4681,7 +4681,7 @@ setBootProgress(0.12, "Waking the hall");
 // Restore music preference before the welcome bed is requested.
 audio.setMusicMuted(readStoredMusicMuted());
 syncMusicToggleUi();
-// Welcome owns the first choice. New Game starts play; Custom Run opens the Undercroft.
+// The welcome screen owns the first map choice.
 const initialLoad = elements.bootScreen.hidden
   ? undefined
   : watchLoading(() => elements.bootStatus.textContent || loadStage());

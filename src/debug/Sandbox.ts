@@ -6,11 +6,7 @@ import {
   SHOTGUN_SHELLS,
 } from "../game/Shotgun";
 import { canOccupy } from "../dungeon/gridCollision";
-import {
-  applyPickupToRunPowers,
-  equipHandTorchFromWall,
-  type RunPowerPickupKind,
-} from "../game/RunPowerRuntime";
+import { applyPickupToRunPowers, type RunPowerPickupKind } from "../game/RunPowerRuntime";
 import type { InputFrame } from "../input/actions";
 import type { ControllerPose } from "../player/FirstPersonController";
 import { ENEMY_ROSTER, type EnemyRosterKind } from "../world/EnemySpriteAtlas";
@@ -113,8 +109,7 @@ export class Sandbox {
       return;
     }
     Object.assign(bag.shotgun, createShotgunState(), { spare: bag.shotgun.spare });
-    if (mode === "fresh") bag.handTorchSeconds = 0;
-    if (!bag.handTorchSeconds) equipHandTorchFromWall(bag);
+    if (mode === "fresh" || !bag.handTorchSeconds) bag.handTorchSeconds = bag.handTorchDuration;
   }
   shells(n: number) {
     const gun = this.p.world.powers.shotgun;
