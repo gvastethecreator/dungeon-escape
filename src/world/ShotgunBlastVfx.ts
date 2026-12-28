@@ -1,3 +1,4 @@
+import { Flight, type Support } from "./ImpactReceivers";
 import * as THREE from "three";
 import type { EnemyPresentationActor } from "./EnemyPresentation";
 import type { EnemyKind } from "./EnemyArchetypes";
@@ -120,6 +121,10 @@ type Kind =
 function particle() {
   return {
     kind: "chip" as Kind,
+    nearby: [] as Support[],
+    surface: new THREE.Vector3(),
+    stain: 0,
+    pattern: 0,
     room: undefined as ShotgunRoom | undefined,
     bounces: 0,
     age: 0,
@@ -226,6 +231,7 @@ export class ShotgunBlastVfx {
     true,
   );
   private readonly splashes = new ImpactStains();
+  private readonly flight = new Flight();
   private readonly contactVelocity = new THREE.Vector3();
   private readonly impactAxis = new THREE.Vector3();
   private readonly wound = new THREE.Vector3();
@@ -330,35 +336,63 @@ export class ShotgunBlastVfx {
         );
         continue;
       }
-      const floorTime = (lift + Math.sqrt(lift * lift + 36 * Math.max(0.002, at.y - slab))) / 18;
+      const vy = dir.y;
+      const ceiling = vy * vy - 36 * (slab + room.height - at.y);
+      const roof = vy > 0 && ceiling >= 0 ? (vy - Math.sqrt(ceiling)) / 18 : Infinity;
+      const floorTime = (vy + Math.sqrt(vy * vy + 36 * Math.max(0.002, at.y - slab))) / 18;
+      const duration = Math.min(roof, floorTime);
       const speed = Math.hypot(dir.x, dir.z) || 1;
       const direction = this.surfaceDir.set(dir.x / speed, 0, dir.z / speed);
-      const hit = shotSurface(room, at, direction, floorTime * speed, normal);
-      const end = Math.min(floorTime, hit / speed);
-      if (end > 0.017) {
-        this.emit("drop", at, dir, thick, color, end);
-        // Successive lobes peel away from the same stream under gravity.
-        if (rope) {
-          this.emit("drop", at, dir, thick * 0.67, stuff.dark, end, 0.029);
-          this.emit("drop", at, dir, thick * 0.44, color, end, 0.062);
-        }
-      }
-      if (impact ? i !== 0 : !rope && !heavy && i % 3 !== 0) continue;
-      const spot = this.splashPoint.copy(at).addScaledVector(dir, end);
-      spot.y -= 9 * end * end;
-      if (!Number.isFinite(hit)) {
-        normal.set(0, 1, 0);
-        spot.y = slab;
-      } else if (spot.y > slab + room.height || spot.y < slab) continue;
-      const velocity = this.contactVelocity.copy(dir);
-      velocity.y -= 18 * end;
+      const hit = shotSurface(room, at, direction, duration * speed, normal);
+      const end = Math.min(duration, hit / speed);
+      if (!Number.isFinite(hit)) normal.set(0, roof < floorTime ? -1 : 1, 0);
       const size =
         (impact ? 0.048 : heavy ? 0.152 : rope ? 0.109 : 0.041) *
         (0.63 + this.random() * 0.74) *
         (viscous ? 1.18 : 1);
-      this.splashes.land(room, spot, normal, velocity, size, color, end, this.random());
+      for (let tail = 0; tail < (rope ? 3 : 1); tail++) {
+        const bit = this.emit(
+          "drop",
+          at,
+          dir,
+          thick * (tail === 0 ? 1 : tail === 1 ? 0.67 : 0.44),
+          tail ? stuff.dark : color,
+          Math.max(end, 0.0001),
+          tail * 0.031,
+        );
+        bit.room = room;
+        bit.surface.copy(normal);
+        bit.stain = tail || (impact ? i !== 0 : !rope && !heavy && i % 3 !== 0) ? 0 : size;
+        bit.pattern = this.random();
+        this.flight.candidates(room, at, dir, end, bit.nearby);
+      }
     }
   };
+
+  private fallDrop(bit: ReturnType<typeof particle>, dt: number) {
+    const room = bit.room!;
+    const end = Math.min(bit.life, bit.age);
+    const flight = this.flight;
+    flight.first(room, bit.start, bit.speed, Math.max(0, bit.age - dt), end, 9, bit.nearby);
+    if (!flight.support && bit.age < bit.life) return;
+    bit.life = flight.time;
+    if (!bit.stain) return;
+    const spot = this.splashPoint.copy(bit.start).addScaledVector(bit.speed, bit.life);
+    spot.y -= 9 * bit.life * bit.life;
+    const velocity = this.contactVelocity.copy(bit.speed);
+    velocity.y -= 18 * bit.life;
+    this.splashes.land(
+      room,
+      spot,
+      flight.support ? flight.normal : bit.surface,
+      velocity,
+      bit.stain,
+      bit.color,
+      0,
+      bit.pattern,
+      flight,
+    );
+  }
   private readonly pools = [
     this.fluid,
     this.grit,
@@ -869,6 +903,7 @@ export class ShotgunBlastVfx {
     for (const item of this.pieces) {
       if (item.age >= item.life) continue;
       item.age += item.kind === "drop" ? dt : frameDelta;
+      if (item.kind === "drop" && item.age >= 0) this.fallDrop(item, dt);
       if (item.kind === "stone" && item.age > 0 && item.age < item.life && item.bounces < 3)
         fallStone(item, item.room!, Math.min(item.age, frameDelta));
     }

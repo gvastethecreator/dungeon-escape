@@ -2,7 +2,8 @@ import { TURN_ATLAS_SIZE, viewWidth } from "./AncientTurns";
 import * as THREE from "three";
 import type { EnemyPresentationActor } from "./EnemyPresentation";
 import type { ShotgunRoom } from "./ShotgunSurface";
-import { shotSurface, shotScenery } from "./ShotgunSurface";
+import { Flight } from "./ImpactReceivers";
+import { shotSurface } from "./ShotgunSurface";
 
 // The top and bottom contours are shared until the tear. The shoulders flank the trunk.
 const cuts = [
@@ -70,15 +71,13 @@ type Splatter = (
   kind: number,
   count: number,
 ) => void;
+const sweep = new Flight();
 function cast(p: Piece, room: ShotgunRoom) {
   tangent.copy(p.velocity).setY(0).normalize();
-  const d = shotScenery(
-    room,
-    p.center,
-    tangent,
-    shotSurface(room, p.center, tangent, 12, p.normal),
-    p.normal,
-  );
+  const wall = shotSurface(room, p.center, tangent, 12, p.normal);
+  sweep.first(room, p.center, tangent, 0, Math.min(wall, 12), 0);
+  const d = sweep.support ? sweep.time : wall;
+  if (sweep.support) p.normal.copy(sweep.normal);
   if (Number.isFinite(d)) p.wall.copy(p.center).addScaledVector(tangent, Math.max(0, d - 0.085));
   else p.normal.setScalar(0);
   return d;

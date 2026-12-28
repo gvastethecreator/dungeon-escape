@@ -1,3 +1,4 @@
+import type { Flight, Support } from "./ImpactReceivers";
 import * as THREE from "three";
 import { isFloorCell } from "../dungeon/generateDungeon";
 import type { ShotgunRoom } from "./ShotgunSurface";
@@ -12,6 +13,12 @@ const clamp = THREE.MathUtils.clamp;
 function mark() {
   return {
     center: new THREE.Vector3(),
+    support: undefined as Support | undefined,
+    floor: 0,
+    anchor: new THREE.Vector3(),
+    face: new THREE.Vector3(),
+    u: new THREE.Vector3(),
+    v: new THREE.Vector3(),
     normal: new THREE.Vector3(),
     color: new THREE.Color(),
     age: 0,
@@ -84,6 +91,7 @@ export class ImpactStains {
     color: number,
     delay: number,
     seed: number,
+    flight?: Flight,
   ) {
     const { tile, dungeon, floor = 0 } = room;
     const i = (p.x + n.x * 0.01) / tile + dungeon.width / 2,
@@ -91,21 +99,33 @@ export class ImpactStains {
     const x = Math.floor(i),
       z = Math.floor(j);
     if (!isFloorCell(dungeon, x, z)) return;
-    const wall = n.y === 0;
+    const support = flight?.support;
+    const face = support ? flight!.localNormal : n;
+    const wall = face.y === 0;
     const masks = room.props?.liquidKit?.masks;
     const index = z * dungeon.width + x;
-    const liquid = !wall && !!(masks?.pools[index] || masks?.lakes[index]);
+    const liquid = !support && n.y > 0 && !wall && !!(masks?.pools[index] || masks?.lakes[index]);
     if (liquid && (room.mood === "molten" || room.mood === "obsidian")) return;
     const m = this.marks[this.cursor++ % capacity]!;
+    m.support = support;
+    m.floor = floor;
+    m.face.copy(face);
+    m.anchor.copy(p);
+    if (support) {
+      m.anchor.y -= floor;
+      m.anchor.applyMatrix4(support.inverse);
+    }
     m.water = liquid && room.mood !== "frost";
     m.life = m.water ? 1.36 : 8 + seed * 4;
     m.age = -delay;
     m.center.copy(p).addScaledVector(n, 0.003 + (liquid ? LIQUID_SURFACE_Y + 0.004 : 0));
     m.normal.copy(n);
+    if (support) m.anchor.addScaledVector(face, 0.006);
+    this.align(m);
     m.color.setHex(color);
     // u cross v = receiver normal. On a wall, v is always up.
-    const a = wall ? v.x * n.z - v.z * n.x : v.x;
-    const b = wall ? v.y : -v.z;
+    const a = v.dot(m.u),
+      b = v.dot(m.v);
     const angle = Math.atan2(b, a);
     const c = Math.cos(angle),
       s = Math.sin(angle);
@@ -119,7 +139,16 @@ export class ImpactStains {
       right = reach,
       low = -reach,
       high = reach;
-    if (wall) {
+    if (support) {
+      const u = face.y ? m.anchor.x : m.anchor.x * face.z - m.anchor.z * face.x;
+      const h = face.y ? -m.anchor.z * face.y : m.anchor.y;
+      const w = face.x ? support.half.z : support.half.x;
+      const height = face.y ? support.half.z : support.half.y;
+      left = -w - u;
+      right = w - u;
+      low = -height - h;
+      high = height - h;
+    } else if (wall) {
       // Extend across a seam only when the wall continues on the next cell.
       const fraction = n.x ? (n.x > 0 ? 1 - j + z : j - z) : n.z > 0 ? i - x : 1 - i + x;
       for (let side = -1; side <= 1; side += 2) {
@@ -151,6 +180,11 @@ export class ImpactStains {
         else low -= tile;
       }
     }
+    if (!support && face.y < 0) {
+      const t = low;
+      low = -high;
+      high = -t;
+    }
     let k = 0;
     for (let f = 0; f < fans.length; f++) {
       const count = fans[f]!;
@@ -178,6 +212,18 @@ export class ImpactStains {
     }
   }
 
+  private align(m: ReturnType<typeof mark>) {
+    const { face: n, support } = m;
+    m.u.set(n.z + Math.abs(n.y), 0, -n.x);
+    m.v.crossVectors(n, m.u);
+    if (!support) return;
+    support.sync();
+    m.center.copy(m.anchor).applyMatrix4(support.pose);
+    m.center.y += m.floor;
+    m.normal.copy(n).transformDirection(support.pose);
+    m.u.applyMatrix4(support.pose).sub(support.center);
+    m.v.applyMatrix4(support.pose).sub(support.center);
+  }
   update(dt: number) {
     let count = 0,
       pending = false;
@@ -187,6 +233,7 @@ export class ImpactStains {
       if (m.age >= m.life) continue;
       pending = true;
       if (m.age < 0) continue;
+      if (m.support?.hinge) this.align(m);
       const { age, life, water, center, normal: n, color } = m;
       const f = age / life;
       const size = water
@@ -202,9 +249,9 @@ export class ImpactStains {
           v = shape[k + 1]! * size + run * shape[k + 2]!;
         this.positions.setXYZ(
           count,
-          center.x + u * (n.z + n.y),
-          center.y + v * (1 - n.y),
-          center.z - u * n.x - v * n.y,
+          center.x + u * m.u.x + v * m.v.x,
+          center.y + u * m.u.y + v * m.v.y,
+          center.z + u * m.u.z + v * m.v.z,
         );
         this.normals.setXYZ(count, n.x, n.y, n.z);
         const value = 0.105 + wet * shape[k + 3]! * 0.88;
