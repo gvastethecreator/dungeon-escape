@@ -1152,7 +1152,7 @@ const runIntroDirector = new RunIntroDirector({
     elements.shell.dataset.runIntroInputGate = "true";
     if (request.skip) {
       closeThreshold();
-      menuCorridor.dispose();
+      arrival.reset();
     } else {
       const mood = resolveSceneLoaderMoodId();
       const restore = trace && introRestores.get(trace);
@@ -1239,7 +1239,7 @@ const runIntroDirector = new RunIntroDirector({
     const mood = resolveActiveMood(dungeon).id;
     setMusicBed(musicTrackForBiome(mood, { gateOpen: false }));
     audio.syncWorld(world.getAudioFrame());
-    await arrival.reveal(holdThreshold(mood), signal);
+    await arrival.reveal(holdThreshold(mood), signal, controller.getState().cameraMotion);
     if (!signal.aborted) {
       controller.continueStride(arrival.phase);
       closeThreshold();
@@ -2504,6 +2504,7 @@ async function activateDungeon(
   if (trace && !dungeonLoadTraces.isActive(trace)) return getRuntimeState();
   controller.setDungeon(dungeon, arrival.approach(dungeon, world));
   world.setDestination(openGateLeadsToEscape(), destinationMood());
+  audio.prepareGate(openGateLeadsToEscape() ? null : destinationMood());
   controller.setBlockedCells([]);
   trace?.begin("colliderIndex");
   try {
@@ -2752,6 +2753,7 @@ function selectEditorSpawn(cell: { x: number; y: number }): void {
   atmosphere.setDungeon(dungeon, mood);
   controller.setDungeon(dungeon);
   world.setDestination(openGateLeadsToEscape(), destinationMood());
+  audio.prepareGate(openGateLeadsToEscape() ? null : destinationMood());
   controller.setBlockedCells([]);
   controller.setSolidColliders(world.getSolidColliders());
   editorView.setDungeon(dungeon, mood);
@@ -4044,6 +4046,7 @@ function syncSoundscape(
   // the selected biome and HRTF placement current even before play resumes.
   if (engineMode === "play" && now - lastAudioFrameSync >= 125) {
     audio.syncWorld(world.getAudioFrame());
+    if (world.isGateOpen) audio.hearGate(THREE.MathUtils.smoothstep(world.gateTime, 1.56, 2.77));
     lastAudioFrameSync = now;
   }
   // Threat reactions and soundscape timers advance only during active play.
@@ -4167,12 +4170,13 @@ function frame(now: number): void {
     heart.mount.mesh.visible = false;
     walk.step(dt, reducedMotion, running && skip);
     const { t, cover, stepSound, shut } = walk;
-    if (stepSound && !shut) audio.playFootstep(slideFloor, 0.81);
+    if (stepSound && !shut)
+      audio.playFootstep(walk.final || !passage ? slideFloor : biomeFloor(destinationMood()), 0.81);
     if (shut) audio.playDoor("close", walk.gate);
     if (!passage && (walk.final ? t >= 0.2 : walk.depth >= -0.08)) passage = world.enterPassage();
     if (passage) {
       if (walk.final) playView.runner.exit(passage.scene, t, reducedMotion, world.heldItem);
-      passage.closeBehind(t);
+      if (walk.final) passage.closeBehind(t);
       passage.advance(t, reducedMotion);
     } else {
       world.updateSight(walk.camera);

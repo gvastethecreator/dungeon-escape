@@ -107,10 +107,10 @@ export class MenuArrival {
     return this.walk(true);
   }
 
-  async reveal(caption: ReturnType<typeof holdThreshold>, signal: AbortSignal) {
+  async reveal(caption: ReturnType<typeof holdThreshold>, signal: AbortSignal, motion: number) {
     while (!menuCorridor.centreClear && !signal.aborted) await waitForFrame(32, signal);
     if (signal.aborted) return;
-    menuCorridor.setPace("arrival");
+    menuCorridor.setPace("arrival", motion);
     signal.addEventListener("abort", this.reset, { once: true });
     await Promise.all([caption.reveal(), this.walk(caption.shorten.aborted)]);
     signal.removeEventListener("abort", this.reset);
@@ -118,7 +118,7 @@ export class MenuArrival {
 
   private walk(short: boolean) {
     this.audio.setPaused(false);
-    this.audio.playFootstep("stone", 0.72);
+    if (short || this.motion.matches) this.audio.playFootstep("stone", 0.72);
     this.audio.playHurt("breath", 0.31);
     this.shell.dataset.arrival = "walk";
     this.eye.copy(this.camera.position);
@@ -126,7 +126,8 @@ export class MenuArrival {
     this.camera.getWorldDirection(this.back).negate();
     this.walking = false;
     this.pending = false;
-    this.elapsed = this.phase = 0;
+    this.elapsed = 0;
+    this.phase = short ? 0 : advanceStride(0, -menuCorridor.exitFrame().position.z, Infinity);
     this.exposed = false;
     this.darkAt = this.retry ? 0 : this.motion.matches ? 0.16 : short ? 0.42 : 0.79;
     this.depth = this.resumed || this.motion.matches ? 0 : Math.min(this.depth, short ? 1.48 : 3.6);
@@ -157,10 +158,12 @@ export class MenuArrival {
     const smooth = MathUtils.smoothstep;
     const start = this.retry ? 0.11 : 0.09;
     const progress = MathUtils.clamp((time - start) / this.duration, 0, 1);
-    const speed = time < start ? 2.85 : this.depth / this.duration;
+    const speed =
+      time < 0 ? menuCorridor.exitFrame().speed : time < start ? 2.85 : this.depth / this.duration;
     const prev = this.phase;
     this.phase = advanceStride(prev, speed * dt, dt);
-    if (footPlanted(prev, this.phase)) this.audio.playFootstep("stone", 0.78);
+    if (!this.motion.matches && footPlanted(prev, this.phase))
+      this.audio.playFootstep("stone", 0.78);
     if (time < 0) {
       this.darken(smooth(this.elapsed, 0, this.darkAt));
       return;

@@ -22,6 +22,7 @@ export class GateWalk {
   depth = 0;
   private departure?: () => void;
   private resting = 0;
+  private leaveAt = 0;
   private skipAt = Infinity;
   yaw = 0;
   private seen = false;
@@ -90,7 +91,7 @@ export class GateWalk {
     camera.position.z -= Math.sin(yaw) * side;
     camera.position.y = eye + stairElevation(this.depth) + pose.verticalOffset;
     const glance =
-      -this.offset * 0.26 * (1 - centre) +
+      this.offset * 0.26 * (1 - centre) +
       amount * (0.032 * Math.sin(t * 3.1) + 0.008 * Math.sin(this.phase));
     const pitch =
       -0.11 - amount * (0.205 * (1 - smooth(t, 0.86, 2.18)) + 0.009 * Math.cos(this.phase * 2));
@@ -108,7 +109,7 @@ export class GateWalk {
   leaveLanding(next: () => void) {
     this.departure = next;
     this.active = true;
-    this.t = 0;
+    this.leaveAt = this.t;
     this.initial.copy(this.camera.quaternion);
   }
 
@@ -123,10 +124,11 @@ export class GateWalk {
   step(dt: number, reduced: boolean, skip: boolean) {
     const before = this.t;
     if (this.departure) {
-      const t = (this.t = Math.min(0.94, before + dt));
+      this.t = Math.min(this.leaveAt + 0.94, before + dt);
+      const t = this.t - this.leaveAt;
       const amount = THREE.MathUtils.smoothstep(t, 0, 0.35);
-      const distance = amount * 2.72 * (t - before);
-      const phase = advanceStride(this.phase, distance, t - before);
+      const distance = amount * 2.72 * (this.t - before);
+      const phase = advanceStride(this.phase, distance, this.t - before);
       this.stepSound = footPlanted(this.phase, phase);
       this.phase = phase;
       this.shut = false;
@@ -139,7 +141,7 @@ export class GateWalk {
       this.camera.translateX(this.pose.rightOffset);
       this.camera.rotateZ(this.pose.roll);
       this.cover = THREE.MathUtils.smoothstep(t, 0.13, 0.91);
-      this.active = t < 0.94;
+      this.active = this.t < this.leaveAt + 0.94;
       return;
     }
     const duration = this.final ? 2.92 : 2.62;

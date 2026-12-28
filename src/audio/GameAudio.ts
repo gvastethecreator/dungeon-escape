@@ -485,6 +485,8 @@ export class GameAudio {
   private decodedMilliseconds = 0;
   private downloadedBytes = 0;
   private worldActive = false;
+  private beyondGate?: AudioAssetId;
+  private gateBed?: { source: AudioBufferSourceNode; gain: GainNode };
   private ambienceSource: AudioBufferSourceNode | null = null;
   private secondLayer: AudioBufferSourceNode | null = null;
   private loadingBed: string | null = null;
@@ -996,7 +998,53 @@ export class GameAudio {
     applyAudioListenerPose(context.listener, position, forward, context.currentTime);
   }
 
+  // Keep one destination recording beside the current route. It becomes
+  // the main bed on entry, so crossing never downloads the same bank twice.
+  prepareGate(mood: string | null) {
+    this.stopGate();
+    this.beyondGate = mood ? audioAssetForBiomeAmbience(mood) : undefined;
+    this.prefetchedRouteKey = "";
+  }
+
+  hearGate(opening: number) {
+    const id = this.beyondGate,
+      context = this.context,
+      gate = this.frame.gate;
+    if (!id || !context || !gate || opening <= 0 || id === this.ambienceAssetId) return;
+    const now = context.currentTime;
+    if (!this.gateBed) {
+      const buffer = this.buffers.get(id),
+        bus = this.groups.get("ambience");
+      if (!buffer || !bus) return;
+      const source = context.createBufferSource(),
+        gain = context.createGain(),
+        pan = context.createPanner();
+      source.buffer = buffer;
+      source.loop = true;
+      pan.refDistance = 2.4;
+      applyPannerPosition(pan, gate, now);
+      gain.gain.value = 0;
+      source.connect(pan).connect(gain).connect(bus);
+      source.start();
+      this.gateBed = { source, gain };
+    }
+    this.gateBed.gain.gain.setTargetAtTime(getAudioAsset(id).gain * opening, now, 0.14);
+  }
+
+  private stopGate() {
+    if (this.gateBed) {
+      const { source, gain } = this.gateBed;
+      const now = source.context.currentTime;
+      gain.gain.setTargetAtTime(0, now, 0.11);
+      source.stop(now + 0.55);
+      source.onended = () => gain.disconnect();
+      this.gateBed = undefined;
+    }
+    this.beyondGate = undefined;
+  }
+
   stopWorldAmbience(): void {
+    this.stopGate();
     this.cancelFirstPump();
     this.sustained.clear();
     this.freezeSeconds = 0;
@@ -1189,6 +1237,7 @@ export class GameAudio {
     if (voices.length)
       ids.unshift(...voices.map((voice) => creatureBank(voice, tone)), "pursuer-chain");
     if (this.frame.moodId) ids.push("gate-open");
+    if (this.beyondGate) ids.push(this.beyondGate);
     if (this.frame.pickupKinds.includes("shotgun"))
       ids.push("shotgun-pump", "shotgun-fire", ...shotgunLines);
     if (this.frame.pickupKinds.includes("phoenix-egg")) ids.push(...phoenixLines);
@@ -1253,7 +1302,7 @@ export class GameAudio {
 
   private onCurrentMap(id: string): boolean {
     const biome = getAudioAsset(id).biome;
-    return !biome || biome === resolveBiomeAudioKey(this.frame.moodId);
+    return id === this.beyondGate || !biome || biome === resolveBiomeAudioKey(this.frame.moodId);
   }
 
   private async ensureAssets(ids: readonly AudioAssetId[]): Promise<void> {

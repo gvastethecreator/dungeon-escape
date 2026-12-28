@@ -3,7 +3,7 @@ import { parseBiomeId, type BiomeId } from "../systems/BiomeIdentity";
 import { WORLD_TILE_SIZE, WORLD_WALL_HEIGHT } from "./WorldMetrics";
 
 const storageKey = "dungeon-escape.last-played";
-const pace = { menu: 0.94, loading: 1.65, arrival: 3.5 };
+const pace = { menu: 0.94, loading: 1.65, arrival: 2.85 };
 type Pace = keyof typeof pace | number;
 
 function savedBiome() {
@@ -152,11 +152,12 @@ export class MenuCorridor {
     return result;
   }
 
-  setPace(value: Pace) {
+  setPace(value: Pace, motion = 0) {
     this.pace = value;
     this.worker?.postMessage({
       speed: typeof value === "number" ? value : pace[value],
       arrival: value === "arrival",
+      motion,
     });
   }
 
