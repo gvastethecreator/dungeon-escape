@@ -67,13 +67,29 @@ export function updateChestPresentation(
   chest.reward.object.visible = true;
   // Slow start: the lid must be out of the way first.
   const rise = THREE.MathUtils.smoothstep(reveal, reduced ? 0.22 : 0.39, 1);
-  chest.reward.object.position.y = chest.reward.baseY - CHEST_REWARD_RISE * (1 - rise);
+  // From the hinge side the raised lid hides the entire reward. Lift the
+  // take-off point above the rim before handing the same pose to ItemMotion.
+  let clearance = 0;
+  if (viewer) {
+    const { position, matrix } = chest.root;
+    const dx = viewer.x - position.x;
+    const dz = viewer.z - position.z;
+    const distance = Math.hypot(dx, dz);
+    const behind = -(dx * matrix.elements[8] + dz * matrix.elements[10]) / Math.max(0.01, distance);
+    clearance =
+      THREE.MathUtils.smoothstep(behind, 0.22, 0.76) *
+      0.69 *
+      (1 - THREE.MathUtils.smoothstep(distance, 2.4, 3.4));
+  }
+  const toss = reduced ? 0 : 0.19 * Math.sin(Math.PI * rise);
+  chest.reward.object.position.y =
+    chest.reward.baseY - CHEST_REWARD_RISE * (1 - rise) + clearance * rise + toss;
   chest.reward.object.scale
     .copy(chest.reward.baseScale)
     .multiplyScalar(
       CHEST_REWARD_START_SCALE +
         rise * (1 - CHEST_REWARD_START_SCALE) +
-        (reduced ? 0 : Math.sin(reveal * Math.PI) * 0.08 * rise),
+        (reduced ? 0 : Math.sin(rise * Math.PI) * 0.21 * rise),
     );
   if (signal) {
     const item = chest.reward.object;

@@ -113,6 +113,7 @@ export class ItemMotion {
     }
     this.age = 0;
     this.announced = false;
+    this.urgency = 0;
     const kind = p?.kind ?? "hand-torch";
     this.full = !!take.chest || kind === "key" || kind === "shotgun" || !this.seen.has(kind);
     this.holdEnd = this.full ? PACE.pickupHold : 0;
@@ -229,14 +230,23 @@ export class ItemMotion {
     const pull = reduced ? 0 : finish;
     const weapon = !!p?.shotgunSignal;
     const toHand = weapon || p?.kind === "shell" || p?.kind === "shell-box" || !!take.fire;
+    // With a live aim, clear the firing lane as a threat closes. Keep the
+    // same pickup timing and let a real shot interrupt the inspection.
+    if (aim && take.brief) this.urgency = reduced ? 1 : Math.min(1, this.urgency + delta * 9);
     const distance = Math.max(0.115, depth * (1 - 0.57 * pull));
     const target = this.target
       .copy(player)
       .addScaledVector(look, distance)
-      .addScaledVector(this.up, -distance * half * (0.046 + 1.48 * pull * pull))
+      .addScaledVector(
+        this.up,
+        -distance * half * (0.046 + 0.22 * this.urgency + 1.48 * pull * pull),
+      )
       .addScaledVector(
         this.side,
-        distance * half * (toHand ? 0.65 * pull : 0.16 * Math.sin(Math.PI * pull)),
+        distance *
+          half *
+          ((toHand ? 0.65 * pull : 0.16 * Math.sin(Math.PI * pull)) +
+            Math.min(0.76, this.aspect * 0.58) * this.urgency * (1 - pull)),
       );
     // Start off-screen pickups below the hands to keep the path clear of walls and the near plane.
     const arrival = reduced ? 1 : reach;
@@ -258,9 +268,17 @@ export class ItemMotion {
     body.rotation.set(Math.asin(THREE.MathUtils.clamp(look.y, -1, 1)), angle, 0, "YXZ");
     if (!reduced && (!p || !isFlatPickup(body)))
       body.rotateY(weapon ? (t - 0.72) * 0.57 : (t - 0.59) * 1.04);
+    // Catch, rock back in the palm, settle. The timing matches the grip sound.
+    const catchAge = t - approach;
+    const catchBeat =
+      reduced || !this.full || catchAge <= 0
+        ? 0
+        : Math.sin(catchAge * 23) * Math.exp(-9 * catchAge);
+    body.rotateZ(catchBeat * 0.26);
     const scale = THREE.MathUtils.lerp(
       this.startScale,
-      (distance * half * 0.4 * (1 + 0.22 * pull)) / this.height,
+      (distance * half * (0.45 - this.urgency * 0.18) * (1 + 0.22 * pull + 0.35 * catchBeat)) /
+        this.height,
       arrival,
     );
     const parent = body.parent;
