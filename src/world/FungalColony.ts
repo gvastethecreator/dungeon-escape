@@ -60,7 +60,15 @@ export function bracket() {
       }
     }
   }
-  return surface(points, colors, indices);
+  const geometry = surface(points, colors, indices);
+  // Follow the fan around the scalloped rim and back along the gills.
+  const uv = new THREE.Float32BufferAttribute(new Float32Array((points.length / 3) * 2), 2);
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, Math.floor(i / profile.length) / 40, (i % profile.length) / (profile.length - 1));
+  }
+  geometry.setAttribute("uv", uv);
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 function surface(points: number[], colors: number[], indices: number[]) {

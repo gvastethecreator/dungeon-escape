@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { BiomeId } from "../systems/BiomeIdentity";
+import { salvageMaterial } from "./AbandonedPlaces";
+import { furnishings } from "./GateFurnishings";
 import { gateLanding } from "./GateLanding";
 import { stairElevation } from "../player/GateWalk";
 import { getShaderProgramModeRegistry } from "../systems/ShaderProgramMode";
@@ -12,15 +14,21 @@ function passageMaterial(
   params: THREE.MeshBasicMaterialParameters,
   aperture: THREE.Vector4,
   projection: THREE.Matrix4,
+  weathered?: THREE.MeshStandardMaterial,
 ) {
   if (getShaderProgramModeRegistry().mode === "tsl") {
     return requireTslBuilder<typeof import("./GateTunnel.tsl").passageMaterialTsl>("gate-passage")(
       params,
       aperture,
       projection,
+      weathered,
     );
   }
-  const material = new THREE.MeshBasicMaterial(params);
+  const material = weathered ? weathered.clone() : new THREE.MeshBasicMaterial(params);
+  if (weathered) {
+    material.setValues(params);
+    delete material.userData.sharedDungeonMaterial;
+  }
   // Intersect the ray to each fragment with the gate plane, before compressing
   // depth. Homogeneous coordinates also work at the instant the eye crosses it.
   material.onBeforeCompile = (shader) => {
@@ -32,7 +40,8 @@ function passageMaterial(
       header +
       shader.vertexShader.replace(
         "#include <project_vertex>",
-        `vGate = vec3(position.xy * aperture.z - aperture.xy * position.z, aperture.z - position.z);
+        `#include <project_vertex>
+      vGate = vec3(position.xy * aperture.z - aperture.xy * position.z, aperture.z - position.z);
       gl_Position = projectionMatrix * modelViewMatrix * stairProjection * vec4(position, 1.0);`,
       );
     shader.fragmentShader =
@@ -44,6 +53,17 @@ function passageMaterial(
       if(aperture.w <= 0.0 || vGate.y < 0.0 || vGate.y > aperture.w * vGate.z ||
          dot(arch, arch) > 1.14 * 1.14 * vGate.z * vGate.z) discard;`,
       );
+    if (weathered) {
+      // Light the scanned relief in eye space. The detached stair has no
+      // world lights, and the room's lights must not leak through the portal.
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        `float key = max(0.0, dot(normal, vec3(-0.32,0.54,0.78)));
+         float sheen = pow(max(0.0,normal.z),12.0) * (1.0-roughnessFactor);
+         outgoingLight = diffuseColor.rgb * ambientOcclusion * (0.48 + 2.4*key + sheen);
+         #include <opaque_fragment>`,
+      );
+    }
   };
   return material;
 }
@@ -179,7 +199,7 @@ export function createPassage() {
   // Match the room shader and the narrower horizontal courses in ResidentShell.
   const repeats = DUNGEON_SURFACE_WORLD_UV_SCALE / WORLD_TILE_SIZE;
   const pavingRepeats = FLOOR_UV_SCALE / WORLD_TILE_SIZE;
-  function surface(geometry: THREE.BufferGeometry, mat: THREE.MeshBasicMaterial) {
+  function surface(geometry: THREE.BufferGeometry, mat: typeof stone) {
     const pos = geometry.getAttribute("position"),
       uv = geometry.getAttribute("uv"),
       normal = geometry.getAttribute("normal");
@@ -241,6 +261,7 @@ export function createPassage() {
   landing.name = "Destination";
   landing.frustumCulled = false;
   root.add(landing);
+  let decor: THREE.Mesh<THREE.BufferGeometry, typeof stone> | undefined;
   let configured: BiomeId | undefined;
   let escape = false;
   let falling = false;
@@ -293,6 +314,7 @@ export function createPassage() {
     paving.color.copy(stone.color);
     veil.color.setScalar(value);
     detail.color.setScalar(value);
+    if (decor) decor.material.color.copy(salvageMaterial.color).multiplyScalar(value);
   }
   function advance(clock: number, reduced: boolean) {
     if (reduced) return;
@@ -359,9 +381,21 @@ export function createPassage() {
       configured = id;
       escape = final;
       stone.map = wall;
-      detail.map = !final && (id === "frost" || id === "obsidian") ? wall : null;
+      detail.map = !final && (id === "frost" || id === "obsidian" || id === "fungal") ? wall : null;
       paving.map = floor;
       wall.wrapS = wall.wrapT = floor.wrapS = floor.wrapT = THREE.RepeatWrapping;
+      if (decor) {
+        decor.removeFromParent();
+        decor.geometry.dispose();
+        decor.material.dispose();
+        decor = undefined;
+      }
+      if (!final && (id === "grim" || id === "ancient" || id === "fungal")) {
+        const material = passageMaterial(surfaceParams, aperture, projection, salvageMaterial);
+        decor = new THREE.Mesh(furnishings(id, material), material);
+        decor.frustumCulled = false;
+        root.add(decor);
+      }
       light.setHex(final ? 0xc3e2ff : tint);
       atmosphere(light, final);
       const furnace = id === "molten" || id === "iron";

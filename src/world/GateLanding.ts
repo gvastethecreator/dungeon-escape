@@ -2,12 +2,13 @@ import * as THREE from "three";
 import type { BiomeId } from "../systems/BiomeIdentity";
 import { fernBed } from "./VerdantFerns";
 import { trailingIvy } from "./TrailingIvy";
+import { bracket } from "./FungalColony";
 import { ridge } from "./FrozenMasonry";
 import { hangingIce } from "./FrostDetail";
 import { stairElevation } from "../player/GateWalk";
 
 // Small solid landmarks at the near piers, the bend and the room beyond.
-// Bake the light into the same untextured draw as the sky of the final exit.
+// Scanned props with their own surface maps are batched separately.
 // Positions stay in gate space until the passage shader projects the recess.
 export function gateLanding(id: BiomeId, light: THREE.Color, final: boolean) {
   const xyz: number[] = [],
@@ -19,7 +20,7 @@ export function gateLanding(id: BiomeId, light: THREE.Color, final: boolean) {
   const cone = new THREE.CylinderGeometry(0.035, 0.5, 1, 6);
   const brim = new THREE.CylinderGeometry(0.26, 0.5, 1, 9);
   const column = new THREE.CylinderGeometry(0.5, 0.5, 1, 8);
-  const leaf = new THREE.OctahedronGeometry(0.5);
+
   const ring = new THREE.TorusGeometry(0.5, 0.052, 5, 18);
 
   function place(
@@ -43,6 +44,7 @@ export function gateLanding(id: BiomeId, light: THREE.Color, final: boolean) {
       s = Math.sin(tilt);
     const floor = stairElevation(d);
     const pigment = shape.getAttribute("color");
+    const native = shape.getAttribute("uv");
     const cy = Math.cos(yaw),
       sy = Math.sin(yaw);
     paint.setHex(color);
@@ -57,7 +59,8 @@ export function gateLanding(id: BiomeId, light: THREE.Color, final: boolean) {
       const px = x + lateral * cy + z * sy;
       const pz = -d + z * cy - lateral * sy;
       xyz.push(px, floor + h, pz);
-      uv.push((px + pz * 0.77) * 0.62, (floor + h + pz * 0.16) * 0.54);
+      if (pigment && native) uv.push(native.getX(i), native.getY(i));
+      else uv.push((px + pz * 0.77) * 0.62, (floor + h + pz * 0.16) * 0.54);
       if (pigment) paint.fromBufferAttribute(pigment, i);
       const nx = normal.getX(i),
         ny = normal.getY(i);
@@ -84,6 +87,7 @@ export function gateLanding(id: BiomeId, light: THREE.Color, final: boolean) {
   if (final) {
     place(cube, 0, 1.77, 8.15, 4.2, 4.8, 0.02, 0xc3e2ff, 0, 3.8);
   } else {
+    const fan = id === "fungal" ? bracket() : undefined;
     const fern = id === "verdant" ? fernBed() : undefined;
     const vine = id === "verdant" ? trailingIvy() : undefined;
     const beam = new THREE.Object3D(),
@@ -281,32 +285,29 @@ export function gateLanding(id: BiomeId, light: THREE.Color, final: boolean) {
             break;
           }
           case "fungal": {
-            place(column, x, 1.65, d, 0.24, 3.72, 0.3, 0x513451, 0.08 * offset);
-            for (let j = 0; j < 5; j++) {
-              const lean = 0.37 + 0.24 * Math.cos(d + j * 2);
-              const h = 0.16 + 0.55 * j + 0.135 * Math.sin(d + 3 * j);
-              const reach = side * (0.93 - lean * 0.27);
-
-              const span = 0.32 + 0.37 * lean;
-              const z = d + 0.24 * Math.sin(j * 2.2);
-              place(brim, reach, h, z, span * 0.86, 0.09, span, 0x72d7bc, offset * 0.17, 1.17);
+            if (!fan) break;
+            const centre = 1.2 + 0.79 * Math.sin(d * 2.3);
+            const count = 4 + Math.round(2 * offset);
+            for (let j = 0; j < count; j++) {
+              const scale = 0.25 + 0.19 * (1 + Math.cos(d * 4 + j * 2.7));
+              const h = centre + 0.17 * (j - count / 2);
+              const z = d + 0.29 * Math.sin(j * 2.7 + d);
               place(
-                brim,
-                reach,
-                h + 0.081,
+                fan,
+                side * 1.095,
+                h,
                 z,
-                span,
-                0.112,
-                span * 1.16,
-                j % 2 ? 0xb66277 : 0x935883,
-                offset * 0.17,
+                scale * 0.79,
+                scale * 0.8,
+                scale,
+                0xffffff,
+                0.21 * Math.sin(d + j),
+                4.8,
+                (-side * Math.PI) / 2 + 0.28 * Math.cos(j),
               );
-              for (let k = -1; k <= 1; k++)
-                place(leaf, reach + 0.071 * k, h + 0.13, z - 0.082, 0.046, 0.036, 0.06, 0xeacfbf);
             }
             break;
           }
-
           case "sunken": {
             // A half-submerged sluice wheel and its iron-bound post.
             place(cube, x, 1.54, d, 0.27, 3.5, 0.32, oak);
@@ -334,20 +335,6 @@ export function gateLanding(id: BiomeId, light: THREE.Color, final: boolean) {
                 0.072,
                 0x65eade,
               );
-            break;
-          }
-          case "grim":
-          case "ancient": {
-            place(column, x, 1.68, d, 0.34, 3.45, 0.34, 0x5e5749);
-            place(cube, x, 1.04, d, 0.59, 0.21, 0.67, 0x635946);
-            for (let i = -1; i <= 1; i++) {
-              const h = 0.37 + 0.19 * Math.sin(d + i * 4);
-              place(column, x * 0.74, 1.13 + h / 2, d + i * 0.19, 0.084, h, 0.084, 0xe6ba82);
-              place(cone, x * 0.74, 1.19 + h, d + i * 0.19, 0.061, 0.164, 0.058, 0xffbe53, 0, 3.2);
-            }
-            place(cube, x * 0.83, 2.59, d, 0.34, 1.34, 0.042, id === "grim" ? 0x442735 : 0x812022);
-            place(cube, x * 0.83, 2.57, d - 0.03, 0.043, 0.79, 0.018, 0xdfa457);
-            place(cube, x * 0.83, 2.69, d - 0.03, 0.25, 0.066, 0.018, 0xdfa457);
             break;
           }
           case "ash": {
@@ -382,10 +369,11 @@ export function gateLanding(id: BiomeId, light: THREE.Color, final: boolean) {
         }
       }
     }
+    fan?.dispose();
     fern?.dispose();
     vine?.dispose();
   }
-  for (const primitive of [cube, cone, brim, column, leaf, ring]) primitive.dispose();
+  for (const primitive of [cube, cone, brim, column, ring]) primitive.dispose();
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(xyz, 3));
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(rgb, 3));
