@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { kilnPaving } from "./KilnPaving";
 import { FLOOR } from "../dungeon/generateDungeon";
 import type { DungeonData, GridCell } from "../dungeon/types";
 import type { DungeonMoodId } from "../systems/DungeonMood";
@@ -53,10 +54,11 @@ function gritTexture() {
         (heights[(i + heights.length - n) % heights.length]! - heights[(i + n) % heights.length]!);
     data[i * 4 + 2] = 128 + heights[i]! * 380;
   }
-  const texture = filtered(new Uint8Array(data.buffer), n);
+  const pixels = new Uint8Array(data.buffer);
+  const texture = filtered(pixels, n);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.needsUpdate = true;
-  return texture;
+  return { texture, pixels };
 }
 
 // Linear pigment multiplier, micro-relief, moisture retention, foot polish,
@@ -78,7 +80,7 @@ const finishes: Record<
   fungal: { stain: [0.68, 1.02, 0.23], relief: 1.14, moisture: 0.87, polish: 0.1, stretch: 0.93 },
   grim: { stain: [0.43, 0.36, 0.29], relief: 0.7, moisture: 0.16, polish: 0.08, stretch: 2.65 },
   iron: { stain: [1.04, 0.38, 0.17], relief: 0.72, moisture: 0.24, polish: 0.095, stretch: 1.29 },
-  molten: { stain: [0.41, 0.29, 0.24], relief: 1.22, moisture: 0, polish: 0.09, stretch: 1 },
+  molten: { stain: [0.41, 0.29, 0.24], relief: 1.64, moisture: 0.045, polish: 0.18, stretch: 1 },
   obsidian: {
     stain: [0.68, 0.49, 0.83],
     relief: 0.52,
@@ -106,7 +108,10 @@ export function floorDrift(mood: DungeonMoodId, row: number): number {
 export class FloorWear {
   private readonly pixels = new Uint8Array(SIZE * SIZE * 4);
   readonly mask = filtered(this.pixels, SIZE);
-  readonly grain = gritTexture();
+  private readonly baked = gritTexture();
+  readonly grain = this.baked.texture;
+  private readonly grit = this.baked.pixels;
+  private paving?: Uint8Array;
   readonly scale = new THREE.Vector2();
   readonly threshold = new THREE.Color();
   readonly deposit = new THREE.Vector3();
@@ -116,6 +121,14 @@ export class FloorWear {
    * B water margins, A the transition to the shared corridor palette. */
   bake(d: DungeonData, runtime: ResidentFloorRuntime, tile: number, mood: DungeonMoodId) {
     const f = finishes[mood];
+    const surface =
+      mood === "molten"
+        ? (this.paving ??= kilnPaving(this.grit, this.grain.image.width))
+        : this.grit;
+    if (this.grain.image.data !== surface) {
+      this.grain.image.data = surface;
+      this.grain.needsUpdate = true;
+    }
     this.finish.set(f.relief, f.moisture, f.polish, f.stretch);
     this.deposit.fromArray(f.stain);
     const pixels = this.pixels;

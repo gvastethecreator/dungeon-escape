@@ -3,6 +3,7 @@ import { gridToWorld } from "../dungeon/gridCollision";
 import type { DungeonData } from "../dungeon/types";
 import { salvagePart, type Piece } from "./AbandonedPlaces";
 import type { FireTraces } from "./FireTraces";
+import { kilnIronwork } from "./KilnIronwork";
 import { FireJoinery } from "./FireJoinery";
 import { selectKeyPlacements } from "./KeyPlacement";
 import { FloorOccupancyBit as Bit, type FloorOccupancyGrid } from "./FloorOccupancyGrid";
@@ -104,6 +105,20 @@ export class BurntHalls {
     const p = new Vector3().setFromMatrixPosition(this.frame);
     this.stone.endCell(p.x, p.z);
     this.fittings.endCell(p.x, p.z);
+    if (
+      !molten ||
+      Math.hypot(dungeon.exit.x - dungeon.spawn.x, dungeon.exit.y - dungeon.spawn.y) < 9
+    )
+      return;
+    // Repeat the crucible from the key rooms beyond the arch. Keep the
+    // fire above the path and leave the approach to the gate open.
+    const cell = { x: dungeon.spawn.x + 5 * dx, y: dungeon.spawn.y + 5 * dz };
+    if (!dungeon.grid[cell.y]?.[cell.x]) return;
+    const { x, z } = gridToWorld(dungeon, cell, tile);
+    this.face(x, z, this.yaw);
+    this.fittings.crucible(this.frame, 3.04, this.height);
+    this.fittings.endCell(x, z);
+    this.source("pot", 0, 3.12, 0, 18);
   }
 
   *passages(dungeon: DungeonData, tile: number, occupancy: FloorOccupancyGrid, molten: boolean) {
@@ -391,6 +406,35 @@ export class BurntHalls {
         -Math.atan2(rise * u, half * v),
       );
     }
-    this.source("kiln", 0, this.height - 0.86, 0.7, 14);
+    kilnIronwork(this.fittings, this.frame, half, this.height);
+    for (const side of [-1, 1]) {
+      this.piece(
+        "rocks",
+        side * (half - 0.06),
+        0.11,
+        0.67,
+        0.64,
+        0.28,
+        1.26,
+        0x806052,
+        side * 0.17,
+      );
+      this.piece(
+        "rocks",
+        side * (half - 0.22),
+        0.058,
+        0.85,
+        0.54,
+        0.14,
+        0.81,
+        0x745448,
+        side * 0.53,
+      );
+    }
+    this.source("grate", 0, 0.38, 0, 7);
+    for (const sign of [-1, 1]) {
+      this.source("duct", sign * half * 0.47, this.height - 0.68, 2.32, 9);
+    }
+    this.source("kiln", 0, this.height - 0.86, 0.7, 17);
   }
 }

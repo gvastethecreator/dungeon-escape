@@ -49,8 +49,8 @@ const BIOME_SURFACE_FINISH: Record<
     ceiling: { roughness: 1, envMapIntensity: 0.1 },
   },
   molten: {
-    floor: { roughness: 0.9, envMapIntensity: 0.24 },
-    wall: { roughness: 0.94, envMapIntensity: 0.18 },
+    floor: { roughness: 0.71, envMapIntensity: 0.4 },
+    wall: { roughness: 0.83, envMapIntensity: 0.24 },
     ceiling: { roughness: 0.99, envMapIntensity: 0.12 },
   },
   frost: {
