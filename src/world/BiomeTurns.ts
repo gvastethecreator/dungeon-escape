@@ -28,19 +28,24 @@ const landmarks: Record<PaintedMood, number[][][]> = {
 };
 const cell = 144;
 const columns = 24;
+// Match the painted shoulder height across the turn. Wide tails and crouched
+// bodies occupy less of a cell. Keep one scale through the whole stride.
+const pixelsPerUnit: Partial<Record<PaintedMood, Partial<Record<EnemyRosterKind, number>>>> = {
+  ash: { "carrion-stalker": 124 },
+  fungal: { husk: 162, spider: 158 },
+  grim: { "carrion-stalker": 124 },
+  iron: { spider: 158 },
+  molten: { "carrion-stalker": 128 },
+  obsidian: { spider: 158 },
+  sunken: { goblin: 110 },
+  verdant: { ratling: 108, husk: 126 },
+};
 
 // The first 640 columns retain the exact four drawn steps and strikes, including
 // their original eye positions. Seven full-height projections follow each pose.
 export function biomeTurns(mood: PaintedMood, kind: EnemyRosterKind, row: number): TurnSet {
   const marks = landmarks[mood][row]!;
-  // The tail has to fit inside a cell even in profile. Keep the shoulders
-  // at their painted height when switching to the wider projections.
-  const resolution =
-    mood === "sunken" && kind === "goblin"
-      ? 118
-      : mood === "verdant" && kind === "ratling"
-        ? 108
-        : cell;
+  const resolution = pixelsPerUnit[mood]?.[kind] ?? cell;
   const eyes = eyeLayout(mood, kind);
   function strip(front: number[], poses: number[]): TurnFrame[] {
     return Array.from({ length: 8 * front.length }, (_, i) => {

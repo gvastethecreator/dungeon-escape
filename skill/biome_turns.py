@@ -1266,6 +1266,50 @@ def render(mood, i, source, eye, view, phase):
     return p.finish(max(3, 5 + foot))
 
 
+def register_parts(cell, mood, row, view, phase):
+    # A wide tail or raised shell can clear its pivot after the body is fitted
+    # to the cell. Seat the loose layer behind the body before baking relief.
+    tail = (mood, row, view) == ("fungal", 3, 5)
+    shell = row == 7 and phase == 6 and (mood, view) in {("frost", 4), ("sunken", 5)}
+    hem = (mood, row) in {("iron", 9), ("sunken", 6)} or (
+        (mood, row, view, phase) == ("backrooms", 4, 4, 7)
+    )
+    if not (tail or shell or hem):
+        return cell
+    pixels = np.asarray(cell)
+    mask = pixels[:, :, 3] > 0
+    labels, count = nd.label(nd.binary_dilation(mask, iterations=2))
+    if count < 2:
+        return cell
+    body = labels == np.bincount(labels[mask]).argmax()
+    loose = mask & ~body
+    if loose.sum() < 60:
+        return cell
+    base = Image.fromarray(np.where(body[:, :, None], pixels, 0))
+    layer = Image.fromarray(np.where(loose[:, :, None], pixels, 0))
+    if tail:
+        shift = (37, -11)
+    elif shell:
+        shift = (0, 15) if view == 4 else (-13, 15)
+    else:
+        # Tattered hems move with the belt, even at full extension.
+        shift = (0, -16)
+    joined = Image.new("RGBA", cell.size)
+    joined.alpha_composite(layer, shift)
+    joined.alpha_composite(base)
+    if tail:
+        # The gap used to take up a fifth of the projection's width.
+        piece = joined.crop(joined.getbbox())
+        piece = piece.resize(
+            (round(piece.width * 1.2), round(piece.height * 1.2)),
+            Image.Resampling.NEAREST,
+        )
+        assert piece.width <= SIDE and piece.height <= 139
+        joined = Image.new("RGBA", cell.size)
+        joined.paste(piece, ((SIDE - piece.width) // 2, 139 - piece.height))
+    return joined
+
+
 def inputs(src, mood):
     key = mood + "-enemies.webp"
     sheet = Image.open(src / "sprites/enemies-v8/biomes" / key).convert("RGBA")
@@ -1323,6 +1367,7 @@ def build(src, out, mood, preview, models):
                 ImageFilter.UnsharpMask(radius=1, percent=54, threshold=3)
             )
             cell.putalpha(cell.getchannel("A").point(lambda a: 255 if a > 100 else 0))
+            cell = register_parts(cell, mood, i, v, f)
             color.paste(cell, (x, y))
             sample = np.array(cell.resize((SIDE // 2, SIDE // 2), Image.Resampling.BOX))
             shape = relief(

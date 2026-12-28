@@ -343,6 +343,18 @@ export function setEnemyBillboardFrame(
         tint?.setRGB(1, 1, 1);
       }
       if (kind === "imp" || kind === "ghost") tint?.multiplyScalar(2.8);
+      if (kind === "imp") {
+        // A small local fill separates narrow wings and tentacles from the
+        // unlit wall. Keep the room light and the eye highlights unchanged.
+        const lit = material as EnemyBillboardMaterial;
+        if (lit.userData.enemyBiomeMood === "sunken") {
+          lit.color.multiplyScalar(1.55);
+          lit.emissive.setRGB(0.055, 0.16, 0.19);
+        } else if (lit.userData.enemyBiomeMood === "molten") {
+          lit.color.multiplyScalar(1.4);
+          lit.emissive.setRGB(0.16, 0.09, 0.035);
+        }
+      }
     }
   }
   if (target.w === 1 && material.userData.enemyBiomeMood === "frost") {
