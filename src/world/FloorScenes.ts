@@ -1,3 +1,4 @@
+import { passageObjects } from "./PassageObjects";
 import * as THREE from "three";
 import { createSeededRandom } from "../core/random";
 import { gridToWorld, worldToGrid } from "../dungeon/gridCollision";
@@ -219,7 +220,8 @@ export function* dressFloor(floor: Floor) {
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     }),
-    cells.length * 5 +
+    5 +
+      cells.length * 5 +
       places.length * 16 +
       (dungeon.topology?.doorways.length ?? 0) * 2 +
       floor.fires.length * (mood === "ash" ? 8 : 1),
@@ -693,6 +695,7 @@ export function* dressFloor(floor: Floor) {
       "Grim candlelight",
       floor,
     );
+  if (staged) yield* passageObjects(floor, groups, props, mark);
   if (cloth) ancientHall(floor, groups, props, cloth);
   if (cloth && floor.cloth) yield* effects.batch(cloth, floor.cloth, "Ancient hangings", floor);
   if (glass && spill) {

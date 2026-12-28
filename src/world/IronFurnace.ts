@@ -42,6 +42,14 @@ export function furnace(b: WallBays, ceiling: number, shutter: boolean) {
     for (const y of [0.38, 0.91, 1.17, 1.92, 2.17])
       b.part(rivet, 0xbd9c7f, side * 0.735, y, y < 1 || y > 2 ? 0.45 : 0.425);
   }
+  // Three arched vents under the sill, with a yellow clinker bed
+  // behind the damper. The heat stays in the existing coals batch.
+  for (const x of [-0.42, 0, 0.42]) {
+    b.block(soot, x, 0.654, 0.356, 0.314, 0.253, 0.061);
+    for (const dx of [-0.076, 0, 0.076]) {
+      b.block(0xff8a22, x + dx, 0.65, 0.39, 0.035, dx === 0 ? 0.183 : 0.127, 0.016, 0, 1, true);
+    }
+  }
   // The hottest bed lies behind the bars. Dark scale breaks the lip.
   // Turn the gradient over so the bed glows strongest at the bottom.
   b.part(bed, 0xfc410b, 0, 1.634, 0.178, Math.PI, 0, 0, true);
