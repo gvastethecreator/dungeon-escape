@@ -585,13 +585,14 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
     "Static prop contact shadows|1|39",
   ],
   doors: 22,
-  // Includes the permanent heart and the updated ammunition placements.
-  objectOccupied: 198,
+  // The joined torch seats and objective clearance leave 197 occupied
+  // cells. The reworked piers and wall art retain those exact reservations.
+  objectOccupied: 197,
   solid: 33,
   wallSprite: 67,
   colliders: 38,
-  reservationsFingerprint: "fnv1a-db9276f4",
-  fingerprint: "fnv1a-9df7f83f",
+  reservationsFingerprint: "fnv1a-a36362e5",
+  fingerprint: "fnv1a-e53ad589",
 });
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
