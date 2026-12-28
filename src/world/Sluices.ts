@@ -3,7 +3,6 @@ import { gridToWorld, worldToGrid } from "../dungeon/gridCollision";
 import { bevelBoxGeometry } from "./ObjectGeometryKit";
 import type { ColdVault } from "./ColdVault";
 import { splitOak } from "./SunkenDetail";
-import { sunkenArches } from "./SunkenArches";
 
 const oak = 0xd79567,
   wet = 0xb6794d,
@@ -26,9 +25,9 @@ export function* sluices(
       const bounce = (3.45 - ny * 0.93 + edge * 6.6) * (cool ? 3.5 : 1);
       color.setXYZ(
         i,
-        color.getX(i) * bounce * 2.15,
-        color.getY(i) * bounce,
-        color.getZ(i) * bounce,
+        color.getX(i) * bounce * 1.09,
+        color.getY(i) * bounce * 1.15,
+        color.getZ(i) * bounce * 1.37,
       );
     }
   };
@@ -115,6 +114,32 @@ export function* sluices(
     }
     weed(x, y, z + 0.024, length, 0.29, seed);
   }
+  function waterWheel() {
+    const y = 2.03;
+    for (let i = 0; i < 16; i++) {
+      const a = (i * Math.PI) / 8 + 0.02,
+        c = Math.cos(a),
+        s = Math.sin(a),
+        t = a + Math.PI / 2;
+      if (i % 2 === 0) {
+        timber(c * 0.78, y + s * 0.78, 0.062, 1.58, 0.154, 0.135, oak, a);
+        pin(c * 1.33, y + s * 1.33, 0.189, 0.073);
+      }
+      // Broken buckets expose the second hoop and the drowned axle.
+      timber(c * 1.32, y + s * 1.32, 0.118, 0.55, 0.222, 0.115, oak, t);
+      timber(c * 1.44, y + s * 1.44, 0.136, 0.587, 0.055, 0.08, band, t);
+      if (i === 9 || i === 10 || i === 15) continue;
+      timber(c * 1.516, y + s * 1.516, 0.07, 0.306, 0.414, 0.164, i % 3 ? oak : wet, a + 0.23);
+      pin(c * 1.54, y + s * 1.54, 0.164, 0.045);
+    }
+    pin(0, y, 0.082, 0.41, 0.157, wet);
+    pin(0, y, 0.17, 0.32, 0.096, band);
+    pin(0, y, 0.222, 0.225, 0.11, oak);
+    pin(0, y, 0.302, 0.119, 0.085, 0xa3bbad);
+    for (let i = 0; i < 8; i++)
+      pin(0.28 * Math.sin((i * Math.PI) / 4), y + 0.28 * Math.cos((i * Math.PI) / 4), 0.219, 0.035);
+    weed(-0.21, y - 1.28, 0.208, 1.24, 0.51, 1);
+  }
   const { dungeon, tile } = v;
   for (const { cell, outDx: dx, outDy: dz, roomId } of dungeon.topology?.doorways ?? []) {
     yield;
@@ -139,10 +164,25 @@ export function* sluices(
         pin(0.12, 1, 0.168, 0.043, 0.128);
         v.piece(link, 0xaf8768, 0.12, 0.715, 0.193, 2.61, 2.61, 2.61);
       }
+      // The lower wheel draws from the channel. Reuse the drive with
+      // its buckets below the waterline and its axle against solid stone.
+      if (entry && s > 0 && v.hasWall(0)) {
+        timber(0, 1.04, 0.056, 0.18, 2.08, 0.13, wet);
+        pin(0, 1.011, 0.128, 0.13, 0.23, band);
+        v.finish();
+        yield;
+        v.at(
+          p.x + ux * (tile / 2 - 0.124),
+          p.z + uz * (tile / 2 - 0.124),
+          Math.atan2(-ux, -uz),
+          -0.166,
+          0.58,
+        );
+        waterWheel();
+      }
       v.finish();
     }
   }
-  yield* sunkenArches(v);
   yield* v.mouths((entry, phase, half) => {
     const side = Math.cos(phase) > 0 ? 1 : -1;
     const top = entry ? 3.16 : 3.49;
@@ -171,6 +211,31 @@ export function* sluices(
       timber(x, 0.78, 0.04, 0.39, 0.23, 0.5, 0x74834a);
       moss(x, 0.66, 0.35, 0.4, phase + s);
       moss(x, 0.88, 0.28, 0.39, phase - s);
+      // A jammed chain and drowned wood on the reverse face of the
+      // stop gate. Both straps are exposed when returning to the hall.
+      if (s === side || entry) {
+        pin(x, 1.89, -0.226, 0.062, 0.185);
+        const n = entry ? 10 : 7;
+        for (let i = 0; i < n; i++) {
+          v.piece(
+            link,
+            i % 2 ? 0xf7d08e : 0xa4a470,
+            x,
+            1.79 - i * 0.109,
+            -0.263,
+            1.38,
+            1.62,
+            1.38,
+            0,
+            i % 2 ? 0.24 : 1.81,
+          );
+        }
+        v.piece(link, 0xe2a258, x, 1.79 - n * 0.109 - 0.121, -0.263, 3.39, 3.16, 2.46);
+        v.piece("planks", 0xb2ad85, x, 0.004, -0.42, 0.56, 0.96, 0.89, 0, 0.13 * s);
+        moss(x, 1.88, -0.176, 0.42, phase + s);
+      }
+      moss(x, 0.64, -0.28, 0.42, phase - s);
+      weed(x, top - 0.09, -0.1, 0.73, 0.48, phase + s);
       if (entry && s > 0 && half > 2.5) {
         // Split boards caught on the pier. Their submerged ends and
         // stones stay below a step on the open side of the foundation.
@@ -270,30 +335,7 @@ export function* sluices(
     pin(0, 3.38, 0.48, 0.18, 0.22, wet);
     v.finish();
     v.at(x - dx * 0.56, z - dz * 0.56, yaw, 2.23, 0.585);
-    const y = 2.03;
-    for (let i = 0; i < 16; i++) {
-      const a = (i * Math.PI) / 8 + 0.02,
-        c = Math.cos(a),
-        s = Math.sin(a),
-        t = a + Math.PI / 2;
-      if (i % 2 === 0) {
-        timber(c * 0.78, y + s * 0.78, 0.062, 1.58, 0.154, 0.135, oak, a);
-        pin(c * 1.33, y + s * 1.33, 0.189, 0.073);
-      }
-      // Broken buckets expose the second hoop and the drowned axle.
-      timber(c * 1.32, y + s * 1.32, 0.118, 0.55, 0.222, 0.115, oak, t);
-      timber(c * 1.44, y + s * 1.44, 0.136, 0.587, 0.055, 0.08, band, t);
-      if (i === 9 || i === 10 || i === 15) continue;
-      timber(c * 1.516, y + s * 1.516, 0.07, 0.306, 0.414, 0.164, i % 3 ? oak : wet, a + 0.23);
-      pin(c * 1.54, y + s * 1.54, 0.164, 0.045);
-    }
-    pin(0, y, 0.082, 0.41, 0.157, wet);
-    pin(0, y, 0.17, 0.32, 0.096, band);
-    pin(0, y, 0.222, 0.225, 0.11, oak);
-    pin(0, y, 0.302, 0.119, 0.085, 0xa3bbad);
-    for (let i = 0; i < 8; i++)
-      pin(0.28 * Math.sin((i * Math.PI) / 4), y + 0.28 * Math.cos((i * Math.PI) / 4), 0.219, 0.035);
-    weed(-0.21, y - 1.28, 0.208, 1.24, 0.51, 1);
+    waterWheel();
     v.light(-0.72, 1.34, 0.34, 19);
     v.finish();
   }

@@ -164,7 +164,7 @@ export class LivingGrowth {
     }
   }
 
-  colony(x: number, z: number, yaw: number, seed: number) {
+  colony(x: number, z: number, yaw: number, seed: number, clear: boolean, ceiling: number) {
     const bed = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
     const skew = 0.92 + 0.07 * sin(seed);
     // Lean the upper forks along the wall, never out into the aisle.
@@ -172,6 +172,30 @@ export class LivingGrowth {
     bed.multiply(new THREE.Matrix4().makeShear(0, 0, lean, 0, 0, 0));
     bed.scale(new THREE.Vector3(skew, 1, 0.84 + 0.16 * cos(seed)));
     this.cords.push(bed);
+    if (!clear) return;
+    // Follow the fork where the trunk emerges from the masonry.
+    const shoot = new THREE.Matrix4().makeTranslation(0.44, 1.38, 0.041).premultiply(bed);
+    if (cos(seed * 3.96) > 0.06) this.shelves(shoot, 0.19 + 0.068 * sin(seed), 3);
+    const side = cos(seed * 1.13) > 0 ? 1 : -1;
+    if (ceiling && cos(seed * 3.73) > 0.63) {
+      const roof = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, ceiling, z);
+      const drop = Math.min(1.84, ceiling - 2.48);
+      this.cap(roof, side * 0.31, 0.55, drop, 0.54, side * 0.14);
+      this.cap(roof, -side * 0.38, 0.72, drop * 0.76, 0.32, -side * 0.12);
+      this.cap(roof, -side * 0.18, 0.41, drop * 0.9, 0.19, 0.06);
+    }
+    if (sin(seed * 2.17) < 0) return;
+    // The same cord feeds a heavy lower fan, then smaller brackets
+    // climbing the seam. Leave stretches of bare wall between colonies.
+    const at = (u: number, y: number) =>
+      new THREE.Matrix4().makeTranslation(side * u, y, 0.019).premultiply(bed);
+    this.shelves(at(0.42, 0.093), 0.29, 3);
+    this.shelves(at(0.23, 0.34 + 0.14 * cos(seed)), 0.18, 2);
+    this.shelves(at(-0.18, 1.02 + 0.39 * sin(seed)), 0.15, 2);
+    if (cos(seed * 3) > 0.18 && ceiling && cos(seed * 3.73) <= 0.63) {
+      this.shelves(at(-0.38, 2.36), 0.41, 3);
+      this.shelves(at(-0.02, 2.21), 0.21, 2);
+    }
   }
 
   private shelves(frame: THREE.Matrix4, size: number, count: number) {
@@ -794,7 +818,7 @@ export class LivingGrowth {
         const material = new THREE.MeshBasicMaterial({
           vertexColors: true,
           side: THREE.DoubleSide,
-          color: poses === lit ? 0xe4e4ad : 0x61505a,
+          color: poses === lit ? 0xe4e4ad : 0xa8875f,
         });
         const bed = new THREE.InstancedMesh(tissue, material, poses.length);
         bed.name = "Mycelium";

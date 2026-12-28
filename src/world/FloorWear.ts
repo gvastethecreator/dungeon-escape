@@ -91,12 +91,12 @@ const finishes: Record<
     relief: 2.05,
     moisture: 0.08,
     polish: 0.035,
-    stretch: 0.84,
+    stretch: 1,
   },
   frost: { stain: [2.1, 2.55, 2.85], relief: 1.3, moisture: 0.91, polish: 0.15, stretch: 1.14 },
   fungal: { stain: [0.79, 0.83, 0.39], relief: 1.26, moisture: 0.93, polish: 0.1, stretch: 0.93 },
   grim: { stain: [0.46, 0.29, 0.16], relief: 1.35, moisture: 0.04, polish: 0.075, stretch: 1.46 },
-  iron: { stain: [0.76, 0.26, 0.12], relief: 1.16, moisture: 0.12, polish: 0.14, stretch: 1 },
+  iron: { stain: [0.76, 0.26, 0.12], relief: 1.42, moisture: 0.12, polish: 0.14, stretch: 1 },
   molten: { stain: [0.41, 0.29, 0.24], relief: 1.64, moisture: 0.045, polish: 0.18, stretch: 1 },
   obsidian: {
     stain: [0.68, 0.49, 0.83],
@@ -121,7 +121,7 @@ const finishes: Record<
 const profiles: Record<DungeonMoodId, [number, number, number, number]> = {
   ancient: [0.752, 0.425, 1.14, 0.38],
   ash: [0.88, 0.41, 1.23, 0.12],
-  backrooms: [0.6, 0.805, 0.68, 0],
+  backrooms: [0.66, 0.805, 0.74, 0.06],
   frost: [0.563, 0.438, 0.58, 0.83],
   fungal: [0.59, 0.835, 0.98, 0.56],
   grim: [0.704, 0.51, 0.74, 0.38],
@@ -135,7 +135,7 @@ const profiles: Record<DungeonMoodId, [number, number, number, number]> = {
 // Interpolate a small displacement across each course of natural stone.
 // Adjacent cells use the very same endpoints. Keep machined seams straight.
 export function floorDrift(mood: DungeonMoodId, row: number): number {
-  if (mood === "iron" || mood === "grim" || mood === "obsidian") return 0;
+  if (mood === "backrooms" || mood === "iron" || mood === "grim" || mood === "obsidian") return 0;
   if (mood === "ash") return 0.052 * Math.sin(row * 1.71) + 0.028 * Math.sin(row * 0.9);
   return 0.185 * Math.sin(row * 1.31) + 0.109 * Math.sin(row * 1.97);
 }
@@ -165,14 +165,23 @@ function carpet(grit: Uint8Array, n: number) {
     const weft = Math.cos(32 * y * tau);
     for (let x = 0; x < n; x++) {
       const i = 4 * (y * n + x);
-      const bend = grit[i + 3]! / 54;
-      const loop = 64 * x * tau + bend + 0.52 * weft;
-      const track = Math.sin(3 * x * tau + 0.34 * bend + Math.sin(y * tau));
-      const nap = Math.cos(loop);
-      data[i] = grit[i]! + 44 * Math.sin(loop);
-      data[i + 1] = grit[i + 1]! + 29 * Math.sin(32 * y * tau) * nap;
-      data[i + 3] = 99 + grit[i + 3]! * 0.24 + track * 35;
-      data[i + 2] = 22 + 0.83 * data[i + 3]! + nap * 32 + weft * 14 + (grit[i + 2]! - 128) * 0.23;
+      // Quarter-turn carpet tiles. Keep alpha almost constant: it also
+      // offsets the next texture lookup and would bow the recessed seams.
+      const pitch = n / 4;
+      const u = ((x + n / 8) % pitch) - pitch / 2 + 0.5;
+      const v = ((y + n / 8) % pitch) - pitch / 2 + 0.5;
+      const cross = (Math.floor(x / pitch) + Math.floor(y / pitch)) % 2;
+      const stain = grit[i + 3]! - 128;
+      const loop = 64 * (cross ? y : x) * tau + stain / 54 + 0.52 * weft;
+      const joint = Math.max(0, 1 - Math.min(Math.abs(u), Math.abs(v)) / 2.8);
+      const fold = 69 * joint;
+      const curl = 44 * Math.sin(loop);
+      data[i] =
+        grit[i]! + (cross ? 0 : curl) - Math.sign(u) * (Math.abs(u) < Math.abs(v) ? fold : 0);
+      data[i + 1] =
+        grit[i + 1]! + (cross ? curl : 0) - Math.sign(v) * (Math.abs(v) <= Math.abs(u) ? fold : 0);
+      data[i + 3] = 128 + stain * 0.08;
+      data[i + 2] = 133 + cross * 19 - fold + Math.cos(loop) * 24 + weft * 11 + stain * 0.52;
     }
   }
   return new Uint8Array(data.buffer);

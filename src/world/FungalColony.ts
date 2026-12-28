@@ -12,8 +12,8 @@ export function fruitingBell() {
       b = color.getZ(i);
     // A wine-coloured stem bleeds into an ochre rim. Darken the folds
     // underneath, keeping the narrow growing edge luminous.
-    if (green > r) color.setXYZ(i, r * 1.34, green * 0.89, b * 0.35);
-    else color.setXYZ(i, r * 2.22, green * 1.46, b * 1.27);
+    if (green > r) color.setXYZ(i, r * 2.36, green * 1.47, b * 0.52);
+    else color.setXYZ(i, r * 3.13, green * 1.58, b * 1.49);
   }
   return g;
 }
@@ -52,6 +52,7 @@ export function bracket() {
         .multiplyScalar(
           (groove ? 0.043 : 0.59 + 0.23 * cos(i * 2.3 + j)) * (1 - 0.41 * Math.abs(sin(a))),
         );
+      if (j >= 6 && j <= 9) tint.multiplyScalar(j === 7 ? 2.8 : 1.72);
       colors.push(tint.r, tint.g, tint.b);
       if (i && j) {
         const p = i * profile.length + j,
@@ -121,7 +122,7 @@ export function mycelium() {
           .multiplyScalar(
             (0.22 + 1.32 * Math.max(0, normal.dot(light)) ** 2) * (0.78 + 0.46 * sin(i * 1.18 + j)),
           );
-        tint.multiplyScalar(pin ? 2.2 : 1.06 - 0.15 * wall);
+        tint.multiplyScalar(pin ? 3.6 : 1.24 - 0.15 * wall);
         colors.push(tint.r, tint.g, tint.b);
         if (i) {
           const a = b + j,

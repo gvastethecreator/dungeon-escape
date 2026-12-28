@@ -101,9 +101,9 @@ export function waterGrain(grit: Uint8Array, size: number) {
         Math.cos((x + y) * phase * 4) +
         grit[i + 3]! * 0.009,
     );
-    water[i] = THREE.MathUtils.clamp(118 + (grit[i]! - 128) * 1.22 + crest ** 3 * 128, 0, 255);
+    water[i] = THREE.MathUtils.clamp(118 + (grit[i]! - 128) * 0.82 + crest ** 3 * 64, 0, 255);
     water[i + 1] = THREE.MathUtils.clamp(
-      126 + (grit[i + 1]! - 128) * 1.4 + Math.sin(y * phase * 13 + crest) * 38,
+      126 + (grit[i + 1]! - 128) * 0.96 + Math.sin(y * phase * 13 + crest) * 29,
       0,
       255,
     );

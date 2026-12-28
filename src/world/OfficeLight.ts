@@ -8,6 +8,8 @@ const { smoothstep } = THREE.MathUtils;
 // Keep the spill on the surfaces. The UV channel carries the baked
 // intensity until the complete batch has its final vertex buffer.
 export class BlindLight extends SceneGeometry {
+  readonly windows: { x: number; z: number }[] = [];
+
   wash(bay: HallBay, width: number, height: number, y: number, strength: number, ceiling = false) {
     const g = new THREE.PlaneGeometry(width, height, 10, 12);
     const uv = g.getAttribute("uv");
@@ -19,14 +21,19 @@ export class BlindLight extends SceneGeometry {
     this.endCell(bay.x, bay.z);
   }
 
-  project(bay: HallBay, floor: Floor) {
+  project(bay: HallBay, floor: Floor, corner: number) {
     const { dungeon, tile } = floor;
-    this.wash(bay, tile, floor.height, floor.height * 0.54, 0.68);
+    this.windows.push({ x: bay.x, z: bay.z });
+    this.wash(bay, tile, floor.height, floor.height * 0.54, 0.54);
     const c = Math.cos(bay.yaw),
       s = Math.sin(bay.yaw);
     const towardEntry =
       (dungeon.spawn.x - dungeon.exit.x) * c - (dungeon.spawn.y - dungeon.exit.y) * s;
-    const rake = Math.abs(towardEntry) < 0.5 ? 0.23 : 1.18 * Math.sign(towardEntry);
+    const rake = corner
+      ? -0.47 * corner
+      : Math.abs(towardEntry) < 0.5
+        ? 0.24
+        : 0.64 * Math.sign(towardEntry);
     const frame = new THREE.Matrix4().makeRotationY(bay.yaw).setPosition(bay.x, 0, bay.z);
     const across = 10,
       along = 48;
@@ -45,10 +52,11 @@ export class BlindLight extends SceneGeometry {
         // Stop each column at its first wall even when the corridor bends back.
         const blocked = !dungeon.grid[gy]?.[gx] || (j > across && uv.getY(j - across - 1) === 0);
         const edge = smoothstep(Math.min(u, 1 - u), 0, 0.15 + v * 0.36);
-        const slat = 0.77 + 0.23 * Math.cos(v * 66);
+        const slat = 0.66 + 0.34 * Math.cos(v * 66);
         const grit = 0.84 + 0.16 * Math.sin(41.57 * j + i);
         const gain =
           edge *
+          2.45 *
           slat *
           grit *
           (i % 2 ? 1 : 0.76) *
@@ -71,6 +79,7 @@ export class BlindLight extends SceneGeometry {
     const uv = g.getAttribute("uv"),
       color = g.getAttribute("color");
     for (let i = 0; i < uv.count; i++) {
+      if (i % 8192 === 0) yield;
       const gain = uv.getX(i);
       color.setXYZ(i, gain, gain * 0.45, gain * 0.068);
     }

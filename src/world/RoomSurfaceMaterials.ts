@@ -17,13 +17,13 @@ const NORMAL_SCALE = new THREE.Vector2(0.45, 0.45);
 const FLOOR_NORMAL_SCALE: Record<DungeonMoodId, number> = {
   ancient: 2.34,
   ash: 1.84,
-  backrooms: 1.27,
+  backrooms: 0.54,
   frost: 0.82,
-  fungal: 1.38,
+  fungal: 0.77,
   grim: 1.73,
   iron: 1.78,
   molten: 1.91,
-  obsidian: 1.94,
+  obsidian: 0.96,
   sunken: 0.92,
   verdant: 1.52,
 };
@@ -79,7 +79,7 @@ const BIOME_SURFACE_FINISH: Record<
     ceiling: { roughness: 0.98, envMapIntensity: 0.12 },
   },
   obsidian: {
-    floor: { roughness: 0.9, envMapIntensity: 0.27 },
+    floor: { roughness: 0.97, envMapIntensity: 0.24 },
     wall: { roughness: 0.775, envMapIntensity: 0.24 },
     ceiling: { roughness: 0.82, envMapIntensity: 0.14 },
   },
@@ -89,7 +89,7 @@ const BIOME_SURFACE_FINISH: Record<
     ceiling: { roughness: 0.99, envMapIntensity: 0.11 },
   },
   fungal: {
-    floor: { roughness: 0.84, envMapIntensity: 0.21 },
+    floor: { roughness: 0.94, envMapIntensity: 0.18 },
     wall: { roughness: 0.96, envMapIntensity: 0.14 },
     ceiling: { roughness: 0.99, envMapIntensity: 0.1 },
   },

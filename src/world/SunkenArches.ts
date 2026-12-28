@@ -19,6 +19,25 @@ function voussoir(radius: number, rise: number, count: number, index: number) {
 }
 
 export function* sunkenArches(v: ColdVault) {
+  // Stone and timber used to share the same warm oak finish. Catch the
+  // water on worn edges, fading to algae along the lowest course.
+  v.finishSurface = (g, start, end) => {
+    const color = g.getAttribute("color"),
+      pos = g.getAttribute("position"),
+      normal = g.getAttribute("normal");
+    for (let i = start; i < end; i++) {
+      const high = THREE.MathUtils.smoothstep(pos.getY(i), 0, 0.9);
+      const ny = normal.getY(i);
+      const bevel = 4 * ny * ny * (1 - ny * ny);
+      const gain = 1.85 + 0.95 * high + 2.6 * bevel;
+      color.setXYZ(
+        i,
+        color.getX(i) * gain * (0.36 + 0.47 * high),
+        color.getY(i) * gain,
+        color.getZ(i) * gain * (0.48 + 0.57 * high),
+      );
+    }
+  };
   const { dungeon: g, tile } = v;
   const pieces = new Map<number, THREE.BufferGeometry>();
   const stone = bevelBoxGeometry([1, 1, 1], 0.066).translate(0, 0.5, 0);
@@ -54,11 +73,46 @@ export function* sunkenArches(v: ColdVault) {
     for (const s of [-1, 1]) {
       const side = radius * s;
       v.piece(stone, 0x718864, side, 0, 0, 0.54, 0.58, 0.76);
+      // A pair of high-water lines and a tilted deposit of rubble
+      // on the upstream shoulder. Keep the centre of the channel clear.
+      const wave = Math.sin(x * 1.93 + y + s);
+      v.piece(stone, 0x526d53, side, 0.31 + wave * 0.05, 0, 0.557, 0.074, 0.778, 0.04 * wave);
+      v.piece(stone, 0x91a273, side, 0.561, 0, 0.572, 0.046, 0.79);
+      if ((x + y) % 2 === 0 ? s > 0 : s < 0) {
+        v.piece("rocks", 0x7d977b, side, 0.001, 0.406, 0.78, 0.62, 0.94, 0, wave);
+        for (let k = 0; k < 5; k++)
+          v.piece(
+            "chip",
+            0x899c80,
+            side - s * (0.16 + 0.15 * Math.cos(k * 3)),
+            0.001,
+            0.6 + 0.09 * k,
+            1.37,
+            1.21,
+            1.69,
+            0,
+            k,
+          );
+        if (roomId === g.entranceRoomId || wave > 0.57)
+          v.piece(
+            "roots",
+            0x93ba6a,
+            side,
+            spring - 0.23,
+            0.26,
+            0.65,
+            0.44,
+            1.12,
+            0.12 * s,
+            0,
+            Math.PI / 2,
+          );
+      }
       for (let i = 0; i < 3; i++) {
         const h = (spring - 0.72) / 3;
-        v.piece(stone, i === 1 ? 0x739fac : 0x8bc1d1, side, 0.58 + i * h, 0, 0.38, h, 0.51);
+        v.piece(stone, i === 1 ? 0x6c958f : 0x82aba7, side, 0.58 + i * h, 0, 0.38, h - 0.009, 0.51);
       }
-      v.piece(stone, 0xacd7d4, side, spring - 0.14, 0, 0.52, 0.22, 0.69);
+      v.piece(stone, 0x97b9ac, side, spring - 0.14, 0, 0.52, 0.22, 0.69);
     }
     for (let i = 0; i < count; i++) {
       const key = count * 16 + i;

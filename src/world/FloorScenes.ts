@@ -24,7 +24,7 @@ import { burialShelf, grimChapel, ossuary } from "./GrimChapel";
 import { HallBay } from "./HallBay";
 import { officeBounce, officeEdges, officeCeiling } from "./OfficeFinish";
 import { BlindLight } from "./OfficeLight";
-import { officeWall, officeWindows } from "./OfficeInterior";
+import { officeReturns, officeWall, officeWindows } from "./OfficeInterior";
 import { carpetWear, dampSkirting, looseForms } from "./OfficeWear";
 import { dressBays } from "./WallBays";
 import { CrystalFaces } from "./ObsidianVeins";
@@ -33,6 +33,7 @@ import { frostRime } from "./FrostDetail";
 import { galleryRims } from "./ColdOpenings";
 import { ColdVault } from "./ColdVault";
 import { glacier } from "./Glacier";
+import { sunkenArches } from "./SunkenArches";
 import { sluices } from "./Sluices";
 import type { RoomLife } from "./RoomLife";
 import { stainTimber, washedEdge } from "./SunkenDetail";
@@ -46,7 +47,7 @@ export interface Floor {
   height: number;
   furnishing: THREE.Material;
   joinery?: THREE.Material;
-  vault?: { material: THREE.Material; life: RoomLife };
+  vault?: { material: THREE.Material; masonry?: THREE.Material; life: RoomLife };
   cloth?: THREE.Material;
   dungeon: DungeonData;
   mood: DungeonMoodId;
@@ -298,6 +299,10 @@ export function* dressFloor(floor: Floor) {
           p.z + (dz * tile) / 2,
           Math.atan2(-dx, -dz),
           x * 31 + y * 47 + dx + dz,
+          !(mask & (Bit.WallDecoration | Bit.Solid | Bit.Object)),
+          !mouth && !(mask & Bit.CeilingDecoration) && walls[0]![0] === dx && walls[0]![1] === dz
+            ? floor.height
+            : 0,
         );
     if (effects.growth && walls.length && !mouth && !mask)
       effects.growth.wall(dungeon, tile, cell, walls, floor.rim);
@@ -705,8 +710,10 @@ export function* dressFloor(floor: Floor) {
   if (cloth && floor.cloth) yield* effects.batch(cloth, floor.cloth, "Ancient hangings", floor);
   if (glass && spill) {
     officeCeiling(floor, groups, spill);
+    officeWindows(floor, groups, props, glass, spill);
+    yield* officeReturns(floor, groups, props, glass, spill);
     yield* effects.batch(
-      officeWindows(floor, groups, props, glass, spill),
+      glass,
       new THREE.MeshBasicMaterial({ vertexColors: true }),
       "Office glazing",
       floor,
@@ -762,7 +769,14 @@ export function* dressFloor(floor: Floor) {
   if (floor.vault && staged) {
     const vault = new ColdVault(dungeon, tile, floor.height, floor.vault.life, props);
     if (mood === "frost") yield* glacier(vault, floor.pickups, threshold);
-    else yield* sluices(vault, floor.pickups);
+    else {
+      if (floor.vault.masonry) {
+        const arches = new ColdVault(dungeon, tile, floor.height, floor.vault.life, props);
+        yield* sunkenArches(arches);
+        yield* effects.batch(arches, floor.vault.masonry, "Tide marks", floor);
+      }
+      yield* sluices(vault, floor.pickups);
+    }
     yield* effects.batch(
       vault,
       floor.vault.material,

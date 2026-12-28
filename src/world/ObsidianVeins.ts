@@ -66,12 +66,27 @@ function wallFracture(batch: SceneGeometry, x: number, z: number, yaw: number, h
     part.updateMatrix();
     batch.append(chip, part.matrix.premultiply(frame), i === 0 ? 0x3b214b : 0x331e42);
   }
+  if (Math.sin(phase) > 0.12) {
+    const side = offset > 0 ? -1 : 1;
+    for (let i = 0; i < 4; i++) {
+      const r = 1 - i * 0.22;
+      part.position.set(offset + side * 0.19 * i, -0.052, 0.067 + 0.025 * i);
+      part.rotation.set(0.12, 0.9 * i, -side * (0.13 + 0.23 * i));
+      part.scale.set(0.79 * r, r * (0.6 + 0.39 * Math.sin(phase)), 0.73 * r);
+      part.updateMatrix();
+      batch.append(
+        i === 0 ? basalt : lance,
+        part.matrix.premultiply(frame),
+        i === 1 ? 0x8f52da : 0x63398d,
+      );
+    }
+  }
   if (Math.cos(phase) > 0) {
     part.position.set(offset, h + 0.095, -0.024);
     part.rotation.set(0, 0, Math.PI + 0.12 * Math.sin(phase));
-    part.scale.set(0.73, 0.44 + 0.33 * Math.cos(phase), 0.44);
+    part.scale.set(0.73, 0.62 + 0.46 * Math.cos(phase), 0.44);
     part.updateMatrix();
-    batch.append(basalt, part.matrix.premultiply(frame), 0x331e46);
+    batch.append(basalt, part.matrix.premultiply(frame), 0x59317e);
   }
   batch.endCell(x, z);
 }
@@ -79,6 +94,26 @@ function wallFracture(batch: SceneGeometry, x: number, z: number, yaw: number, h
 // Most of the fan is opaque even looking straight into the light.
 const spine = blade(0.342, 2.39);
 export function geode(b: WallBays, flip: number, tall: boolean) {
+  // Grow from one tilted fault. Break up the regular fan with a
+  // darker overlapping shoulder and a trail of cold chips at its foot.
+  const phase = b.frame.elements[12] * 0.83 + b.frame.elements[14] * 0.29;
+  const lean = flip * (0.22 + 0.19 * Math.sin(phase));
+  b.part(spine, black, -flip * 0.78, -0.17, -0.009, -lean, 0.02, phase);
+  b.part(basalt, 0x55309c, -flip * 0.76, -0.17, 0.123, -lean - 0.13 * flip, 0.05, phase, true);
+  for (let i = 0; i < 9; i++) {
+    const t = i / 8;
+    b.part(
+      chip,
+      i % 3 ? 0x523084 : 0x9061da,
+      flip * (t * 1.57 - 0.9),
+      -0.055,
+      0.42 + 0.25 * Math.sin(t * 3.14) + 0.07 * Math.cos(i + phase),
+      i * 0.9,
+      0.68,
+      i + phase,
+      true,
+    );
+  }
   if (tall) {
     b.part(spine, black, -0.47 * flip, 0.82, -0.018, -0.042 * flip, 0.035, 1.4);
     b.part(tooth, ash, 0.414 * flip, 0.82, -0.055, 0.118 * flip, 0.045, 0.54);
@@ -121,9 +156,9 @@ export function geode(b: WallBays, flip: number, tall: boolean) {
   }
   b.part(basalt, black, -0.16, 1.1, 0, 0.34, 0.022, 0.38);
   b.part(basalt, black, 0.17, 1.11, 0, -0.39, 0.056, 1.37);
-  b.part(lance, iris, 0.04, 1.04, 0.194, flip * 0.09, 0.039, 1, true);
-  b.part(lance, 0x7237b1, -0.08, 1.03, 0.12, 0.48, 0.123, 2.19, true);
-  b.part(lance, 0x7b42ce, 0.071, 1.06, 0.115, -0.52, 0.086, 0.83, true);
+  b.part(lance, iris, 0.04, 1.04, 0.194, lean, 0.039, 1, true);
+  b.part(lance, 0x7237b1, -0.08, 1.03, 0.12, 0.48 + lean, 0.123, 2.19, true);
+  b.part(lance, 0x7b42ce, 0.071, 1.06, 0.115, -0.52 + lean, 0.086, 0.83, true);
   for (let i = -3; i <= 3; i++) {
     const light = i % 3 !== 0;
     b.part(sliver, light ? 0xf7baff : ash, i * 0.111, 0.89, 0.31, -i * 0.189, 0.19, i, light);
