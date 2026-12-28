@@ -183,6 +183,15 @@ export class Panel {
       button(t("Fresh torch", "Antorcha nueva"), () => a.torch("fresh")),
     );
     row(
+      el(
+        "span",
+        t(
+          "At 25% or less, pass a wall torch to take it. One third of the starting time, no protection. Caged lamps stay fixed.",
+          "Con un 25 % o menos, recogés antorchas al pasar. Duran un tercio de la inicial, sin protección. Los faroles con rejas son fijos.",
+        ),
+      ),
+    );
+    row(
       button(t("Shotgun", "Escopeta"), () => a.give("shotgun")),
       field(t("Count", "Cantidad"), shells),
       button(t("Shells", "Cartuchos"), () => a.shells(+shells.value)),

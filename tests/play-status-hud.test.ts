@@ -64,7 +64,12 @@ describe("PlayStatusHud", () => {
     hud.sync({ handTorch: 2, handTorchDuration: 146 });
     expect(torch.root.dataset.spent).toBe("77%");
     expect(torch.root.dataset.barSpent).toBe("98.6%");
-    hud.sync({ handTorch: 0, handTorchDuration: 146 });
+    hud.sync({ handTorch: 49, handTorchDuration: 49 });
+    expect(torch.root.dataset.spent).toBe("0%");
+    expect(torch.root.dataset.barSpent).toBe("0%");
+    hud.sync({ handTorch: 12.25, handTorchDuration: 49 });
+    expect(torch.root.dataset.barSpent).toBe("75%");
+    hud.sync({ handTorch: 0, handTorchDuration: 49 });
     expect(torch.root.dataset.barSpent).toBe("100%");
     expect(torch.root.hidden).toBe(true);
 

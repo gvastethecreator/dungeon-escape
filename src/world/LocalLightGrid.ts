@@ -1015,7 +1015,7 @@ export class LocalLightGrid {
         (1 - THREE.MathUtils.smoothstep(distance, 15, 21));
       this.color.setHex(profile.fire);
       const exposed = fire.losOpen && hasGridLineOfSight(dungeon, viewer, p, tile);
-      if (this.mood === "backrooms") {
+      if (this.mood === "backrooms" && fire.flame.material instanceof THREE.MeshStandardMaterial) {
         const tube = tubeStrength(time, i, reduced);
         if (tube > 0) {
           this.spill(dungeon, tile, p, profile.radius, tube * 17, 7, 0);

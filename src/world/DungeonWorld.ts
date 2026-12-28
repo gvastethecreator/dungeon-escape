@@ -4,7 +4,8 @@ import { ancientBreakSample } from "./AncientItems";
 import { lightForPickup } from "./PickupLight";
 import { ItemMotion } from "./ItemMotion";
 import { campaignMapIndex } from "../systems/BiomeCampaign";
-import { FLASK_HEAL } from "../game/Hearts";
+import { extinguishTakenWallTorch, takeNearbyTorch, torchId } from "./WallTorchTake";
+import { FLASK_HEAL, heartSteps } from "../game/Hearts";
 import { eyeSeats, type ItemProgress } from "../game/ItemRules";
 import { attachEye } from "./AncientScenery";
 import { response } from "./PowerReactions";
@@ -16,6 +17,7 @@ import { AcousticMap } from "../audio/AcousticMap";
 import type { AudioAnchor, CreatureVoice, DungeonAudioFrame, EnemySound } from "../audio/GameAudio";
 import {
   gridToWorld,
+  worldToGrid,
   worldToGridInto,
   type WorldCollider,
   type WorldPoint,
@@ -1647,6 +1649,22 @@ export class DungeonWorld {
       if (collectedPickup.kind === "resolve") resolveGain += FLASK_HEAL;
       this.practicePickup = undefined;
     }
+    if (
+      this.dungeon &&
+      !gateDescent &&
+      !firePressed &&
+      !collectedPickup &&
+      !this.itemMotion.waiting &&
+      resolve > heartSteps(damage)
+    ) {
+      const torch = takeNearbyTorch(this.powers, this.fireEffects, this.dungeon, enemyPlayer);
+      if (torch) {
+        this.removeTorchMarker(torch);
+        if (aim && !this.reducedMotion) this.pickupBurstPool?.attract(player, aim, 0xffac43);
+        const { x, y, z } = this.worldPositionOf(torch.root);
+        collectedPickup = { kind: "hand-torch", position: { x, y, z } };
+      }
+    }
     out.collectedPickup = collectedPickup;
     out.timeFreezeRemaining = this.powers.timeFreezeSeconds;
     out.luminousWardRemaining = this.powers.luminousWardSeconds;
@@ -2222,9 +2240,12 @@ export class DungeonWorld {
       firstChest: this.firstChest,
       ...this.itemMotion.snapshot(),
       bitten: floor?.chests.filter((c) => c.eye?.bitten).map((c) => c.id) ?? [],
-      collected:
-        floor?.pickups.flatMap((p) => (p.collected && p.id && p.kind !== "key" ? [p.id] : [])) ??
-        [],
+      collected: [
+        ...(floor?.pickups.flatMap((p) =>
+          p.collected && p.id && p.kind !== "key" ? [p.id] : [],
+        ) ?? []),
+        ...this.fireEffects.flatMap((fire) => (fire.taken ? [torchId(fire)] : [])),
+      ],
     };
   }
 
@@ -2413,6 +2434,12 @@ export class DungeonWorld {
     const items = progress.items;
     const floor = this.activeFloorRuntime;
     if (items && floor) {
+      for (const fire of floor.fires) {
+        if (fire.takeable && !fire.taken && items.collected.includes(torchId(fire))) {
+          extinguishTakenWallTorch(fire);
+          this.removeTorchMarker(fire);
+        }
+      }
       this.firstChest = items.firstChest;
       this.itemMotion.restoreSeen(items.seen ?? []);
       for (const pickup of floor.pickups) {
@@ -2483,6 +2510,17 @@ export class DungeonWorld {
     this.activeMinimapProjection = runtime?.minimapProjection ?? null;
     this.minimapFeatures = this.activeMinimapProjection?.features ?? this.emptyMinimapFeatures;
     this.minimapFeatureRevision += 1;
+  }
+
+  private removeTorchMarker(torch: StaticFireEffect): void {
+    if (!this.dungeon) return;
+    const { x, y } = worldToGrid(this.dungeon, torch.root.position, this.tileSize);
+    const markers = this.minimapFeatures.fires;
+    const index = markers.findIndex((cell) => cell.x === x && cell.y === y);
+    if (index >= 0) {
+      markers.splice(index, 1);
+      this.minimapFeatureRevision++;
+    }
   }
 
   private refreshMinimapFeatures(): void {

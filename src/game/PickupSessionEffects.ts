@@ -62,6 +62,7 @@ const PICKUP_SESSION_EFFECTS: Readonly<Partial<Record<SessionPickupKind, PickupS
   },
   "hand-torch": {
     pickup: { label: COPY.pickup.handTorch, handTorch: true },
+    sessionChanged: true,
     flash: "event",
   },
   "swarm-curse": {

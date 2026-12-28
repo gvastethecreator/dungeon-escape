@@ -76,9 +76,7 @@ export function createWallLantern(
   root.rotation.y = Math.atan2(facing.x, facing.z);
 
   const socketPosition = flameSocketPosition(root, "Lantern flame socket", [0, 0.03, 0.42]);
-  // The oil lamp stays visible through the bars even when the flame
-  // particles fade. Batch its mantle with the detachable cage, keeping
-  // the same two materials and the same removal path when taken.
+  // The glowing wick remains visible through the fixed cage even at a distance.
   if (lit) {
     const bowl = root.getObjectByName("Lantern brass oil reservoir") as THREE.Mesh;
     const cage = root.getObjectByName("Lantern square iron cage") as THREE.Mesh;
