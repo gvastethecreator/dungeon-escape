@@ -356,7 +356,9 @@ export class LightingRig {
       else this.forwardScratch.set(0, 0, -1);
       this.target.addScaledVector(this.forwardScratch, -PLAYER_LANTERN_TUNING.backwardOffset);
     }
-    this.target.y += 0.82;
+    // At arm's length a low attacker must still catch the cool fill.
+    // Keep the beam, fog and the distant silhouette unchanged.
+    this.target.y += THREE.MathUtils.lerp(0.08, 0.82, burn);
     if (handLight) {
       this.target.lerp(handLight, burn);
       this.target.y += flutter * 0.5;
@@ -403,11 +405,10 @@ export class LightingRig {
     }
     const lanternMul = THREE.MathUtils.clamp(lanternIntensityMultiplier, 0.05, 1.75);
     const boost = (clarity ? 4.6 : 1) * (1 + flutter);
-    // Preserve the hand's throw and the illuminated side of nearby props.
-    // The fuel multiplier already cuts most of the light when empty.
+    // The short, cool fill recedes as the hand flame takes over.
     this.playerFill.intensity = THREE.MathUtils.damp(
       this.playerFill.intensity,
-      this.basePlayerLightIntensity * (0.21 + burn * 0.035) * lanternMul * boost,
+      this.basePlayerLightIntensity * THREE.MathUtils.lerp(0.48, 0.245, burn) * lanternMul * boost,
       3.2,
       delta,
     );

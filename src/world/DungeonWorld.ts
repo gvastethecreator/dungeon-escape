@@ -34,7 +34,6 @@ import {
   interactionScore,
   inInteractionRange3d,
 } from "./InteractionReach";
-import { torchDurationForMap } from "./TorchRoute";
 import { DOOR_DEFAULT_OPEN_DISTANCE, resolveDoorTargetOpen } from "./DoorOpenPolicy";
 import { updateDoorLeafPresentation } from "./DoorLeafPresentation";
 import { advanceBite, openChest, revealReward, updateChestPresentation } from "./ChestPresentation";
@@ -89,12 +88,7 @@ import {
   ANNIHILATION_PULSE_REPEL_SPEED_MULTIPLIER,
 } from "../game/AnnihilationPulse";
 import { AnnihilationPulseVfx } from "./AnnihilationPulseVfx";
-import {
-  handTorchBurnFactor,
-  HAND_TORCH_REPEL_RADIUS,
-  HAND_TORCH_SLOW_MULTIPLIER,
-  HAND_TORCH_SLOW_RADIUS,
-} from "../game/HandTorch";
+import { handTorchBurnFactor, TORCH_SECONDS } from "../game/HandTorch";
 import { EnemyPathField } from "./EnemyPathField";
 import { PowerMatter } from "./PowerMatter";
 import { SunBlessing } from "./SunBlessing";
@@ -117,7 +111,6 @@ import {
 import {
   applyPickupToRunPowers,
   createRunPowerRuntime,
-  torchRepels,
   isAnnihilationPulseOn,
   isCullBrandOn,
   isFogClearOn,
@@ -325,6 +318,7 @@ export class DungeonWorld {
   private sunBlessing: SunBlessing | null = null;
   private mobilityBoostVfx: MobilityBoostVfx | null = null;
   private annihilationPulseVfx: AnnihilationPulseVfx | null = null;
+  private readonly wick = new THREE.Vector3();
   private shotgunBlastVfx: ShotgunBlastVfx | null = null;
   /** The play loop mirrors the system preference here. */
   reducedMotion = false;
@@ -821,7 +815,6 @@ export class DungeonWorld {
       });
       resetRunPowerRuntime(this.powers, {
         carryPhoenix: true,
-        torchDuration: torchDurationForMap(dungeon, plan.floors[0]!.objectives),
       });
       return plan;
     } finally {
@@ -1047,9 +1040,9 @@ export class DungeonWorld {
       keysFound: this.collectedKeys.size,
       swarmCurseActive: this.powers.swarmCurseActive,
       pulseActive: isAnnihilationPulseOn(this.powers),
-      torchActive: torchRepels(this.powers),
+      torchActive: false,
       pulseRadius: ANNIHILATION_PULSE_REPEL_RADIUS,
-      torchRadius: HAND_TORCH_SLOW_RADIUS,
+      torchRadius: 0,
     };
   }
 
@@ -1073,11 +1066,13 @@ export class DungeonWorld {
     );
     this.approachFrom = null;
     this.lockedExitCooldown = Math.max(0, this.lockedExitCooldown - delta);
+    const lit = this.handTorchRemaining > 0;
     const { pulseCount } = tickRunPowerRuntime(this.powers, delta);
+    if (lit && !this.handTorchRemaining && !this.isShotgunEquipped && !gateDescent)
+      this.shotgunBlastVfx?.extinguish(this.wick, this.reducedMotion);
     const enemiesFrozen = isTimeFreezeOn(this.powers) || !!this.practice?.freeze;
     const annihilationPulseActive = isAnnihilationPulseOn(this.powers);
     const handTorchActive = isHandTorchOn(this.powers);
-    const repel = torchRepels(this.powers);
     const frenzyActive = isFrenzyCurseOn(this.powers);
     const activeEnemyRuntime = this.activeEnemyRuntime;
     const enemyPlayer = activeEnemyRuntime?.localPlayerPosition(player) ?? player;
@@ -1145,17 +1140,12 @@ export class DungeonWorld {
         player: enemyPlayer,
         lockedGate: this.getLockedGateCollider(),
         tileSize: this.tileSize,
-        repelRadius: Math.max(
-          annihilationPulseActive
-            ? ANNIHILATION_PULSE_REPEL_RADIUS * Math.min(1, Math.max(0, this.phoenixAge))
-            : 0,
-          repel ? HAND_TORCH_REPEL_RADIUS : 0,
-        ),
+        repelRadius: annihilationPulseActive
+          ? ANNIHILATION_PULSE_REPEL_RADIUS * Math.min(1, Math.max(0, this.phoenixAge))
+          : 0,
         repelSpeedMultiplier: annihilationPulseActive
           ? ANNIHILATION_PULSE_REPEL_SPEED_MULTIPLIER
           : 1,
-        slowRadius: repel ? HAND_TORCH_SLOW_RADIUS : 0,
-        slowSpeedMultiplier: repel ? HAND_TORCH_SLOW_MULTIPLIER : 1,
         moodId: this.activeMood.id,
         difficulty: composeDifficultyWithBiomeEvent(this.difficulty, biomeEvent.enemyPressureScale),
         pursuitSpeedMultiplier: frenzyActive ? FRENZY_CURSE_SPEED_MULTIPLIER : 1,
@@ -1954,6 +1944,7 @@ export class DungeonWorld {
     );
     this.controlCurseVfx?.update(this.powers.spinCurseSeconds, dustTime, viewer, this.enemies);
     this.staticScene.swingChains(this.reducedMotion ? 0 : this.powers.spinCurseSeconds);
+    if (handLight && this.handTorchRemaining > 0) this.wick.copy(handLight);
     this.shotgunBlastVfx?.update(
       delta,
       viewer,
@@ -2335,11 +2326,11 @@ export class DungeonWorld {
   }
 
   get handTorchDuration(): number {
-    return this.powers.handTorchDuration;
+    return TORCH_SECONDS;
   }
 
   get handTorchBurn(): number {
-    return handTorchBurnFactor(this.handTorchRemaining, this.handTorchDuration);
+    return handTorchBurnFactor(this.handTorchRemaining, this.reducedMotion);
   }
 
   get handTorchRemaining(): number {

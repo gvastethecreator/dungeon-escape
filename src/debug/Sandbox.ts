@@ -1,10 +1,5 @@
 import { SUPPLIES, ITEM_RULES } from "../game/ItemRules";
-import {
-  activateShotgun,
-  createShotgunState,
-  isShotgunEquipped,
-  SHOTGUN_SHELLS,
-} from "../game/Shotgun";
+import { activateShotgun, isShotgunEquipped, SHOTGUN_SHELLS } from "../game/Shotgun";
 import { canOccupy } from "../dungeon/gridCollision";
 import { applyPickupToRunPowers, type RunPowerPickupKind } from "../game/RunPowerRuntime";
 import type { InputFrame } from "../input/actions";
@@ -101,15 +96,6 @@ export class Sandbox {
     this.p.camera.position.set(v.x, v.y, v.z);
     this.p.camera.rotation.set(v.pitch, v.yaw, 0, "YXZ");
     this.p.camera.updateMatrixWorld();
-  }
-  torch(mode: "on" | "off" | "fresh") {
-    const bag = this.p.world.powers;
-    if (mode === "off") {
-      bag.handTorchSeconds = 0;
-      return;
-    }
-    Object.assign(bag.shotgun, createShotgunState(), { spare: bag.shotgun.spare });
-    if (mode === "fresh" || !bag.handTorchSeconds) bag.handTorchSeconds = bag.handTorchDuration;
   }
   shells(n: number) {
     const gun = this.p.world.powers.shotgun;

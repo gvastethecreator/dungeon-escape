@@ -4,6 +4,7 @@ import type { DungeonDomainState } from "../src/domain/bridge";
 import {
   LOCAL_RUN_SAVE_KEY,
   LOCAL_RUN_SAVE_VERSION,
+  canContinueCampaign,
   canContinueLocalRun,
   clearLocalRunSave,
   readLocalRunSave,
@@ -106,7 +107,7 @@ describe("local dungeon continue save", () => {
     const storage = memoryStorage();
     const payload = resume({
       mapProgress: { startSeconds: 0, startDistance: 0, defeated: 0, hallRunId: "run_12345678" },
-      handTorchRemaining: 240,
+      handTorchRemaining: 30,
       luminousWardRemaining: 15,
       items: {
         spare: 7,
@@ -117,6 +118,26 @@ describe("local dungeon continue save", () => {
       },
     });
     const run = state({ resolve: 110, maxHearts: 6 });
+    for (const seconds of [132, 44, 7]) {
+      storage.setItem(
+        LOCAL_RUN_SAVE_KEY,
+        JSON.stringify({
+          version: 7,
+          savedAt: 987,
+          runSource: "campaign",
+          state: run,
+          resume: { ...payload, handTorchRemaining: seconds },
+        }),
+      );
+      const migrated = readLocalRunSave(storage);
+      expect(canContinueCampaign(migrated)).toBe(true);
+      expect(migrated?.state.foundKeyIds).toEqual(["bone"]);
+      expect(migrated?.resume).toEqual({ ...payload, handTorchRemaining: 0 });
+      expect(JSON.parse(storage.getItem(LOCAL_RUN_SAVE_KEY)!)).toEqual(migrated);
+    }
+    const current = { ...payload, handTorchRemaining: 7 };
+    expect(writeLocalRunSave(run, storage, 1000, current, "campaign")).toBe(true);
+    expect(readLocalRunSave(storage)?.resume).toEqual(current);
     expect(writeLocalRunSave(run, storage, 5678, payload)).toBe(true);
     const loaded = readLocalRunSave(storage);
     expect(loaded?.version).toBe(LOCAL_RUN_SAVE_VERSION);
@@ -251,7 +272,7 @@ describe("local dungeon continue save", () => {
       { annihilationPulseRemaining: 13.01 },
       { mobilityBoostRemaining: 14.01 },
       { fogClearRemaining: 20.01 },
-      { handTorchRemaining: 240.1 },
+      { handTorchRemaining: 30.1 },
       { items: { spare: 13, load: 0, armed: false, bitten: [], collected: [] } },
     ]) {
       storage.setItem(

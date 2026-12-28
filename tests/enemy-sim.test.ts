@@ -29,12 +29,6 @@ import {
   getEnemySpriteRenderMetrics,
   getEnemyVisualBodySize,
 } from "../src/world/EnemyArchetypes";
-import {
-  HAND_TORCH_REPEL_RADIUS,
-  HAND_TORCH_SLOW_MULTIPLIER,
-  HAND_TORCH_SLOW_RADIUS,
-} from "../src/game/HandTorch";
-
 function body(kind: EnemySimBody["kind"], x: number, z: number): EnemySimBody {
   const arch = ENEMY_ARCHETYPES[kind];
   return {
@@ -621,7 +615,7 @@ describe("EnemySim", () => {
     );
   });
 
-  test("held torch makes close enemies flee and blocks contact", () => {
+  test("a repelling field makes close enemies flee and blocks contact", () => {
     const dungeon = generateDungeon("SIM-WARD", { roomTarget: 10 });
     const lane = openLane(dungeon);
     const enemy = body("zombie-orc", lane.origin.x + 0.7 * lane.direction, lane.origin.z);
@@ -632,15 +626,14 @@ describe("EnemySim", () => {
       dungeon,
       solidColliders: [],
       tileSize: 2.4,
-      repelRadius: HAND_TORCH_REPEL_RADIUS,
+      repelRadius: 4.8,
     });
-    expect(HAND_TORCH_REPEL_RADIUS).toBeLessThan(HAND_TORCH_SLOW_RADIUS);
     expect(result.damage).toBe(0);
     expect((enemy.position.x - lane.origin.x) * lane.direction).toBeGreaterThan(0.7);
     expect(enemy.hitCooldown).toBe(0);
   });
 
-  test("held torch slows approaching enemies inside the slow ring", () => {
+  test("a field slows approaching enemies inside the slow ring", () => {
     const dungeon = generateDungeon("SIM-WARD", { roomTarget: 10 });
     const lane = openLane(dungeon);
     const player = { x: lane.origin.x, y: 1.6, z: lane.origin.z };
@@ -659,8 +652,8 @@ describe("EnemySim", () => {
     tickEnemySim([full], ctx);
     tickEnemySim([slowed], {
       ...ctx,
-      slowRadius: HAND_TORCH_SLOW_RADIUS,
-      slowSpeedMultiplier: HAND_TORCH_SLOW_MULTIPLIER,
+      slowRadius: 7.4,
+      slowSpeedMultiplier: 0.45,
     });
     const movedFull = (startX - full.position.x) * lane.direction;
     const movedSlowed = (startX - slowed.position.x) * lane.direction;

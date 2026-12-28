@@ -5,7 +5,8 @@ import { CULL_BRAND_DURATION_SECONDS } from "./CullBrand";
 import { SHOTGUN_PUMP_SECONDS, SHOTGUN_SHELLS } from "./Shotgun";
 import { LUMINOUS_WARD_DURATION_SECONDS } from "./LuminousWard";
 import { FOG_CLEAR_DURATION_SECONDS } from "./FogClear";
-import { ITEM_RULES, validItems, type ItemProgress } from "./ItemRules";
+import { TORCH_SECONDS } from "./HandTorch";
+import { validItems, type ItemProgress } from "./ItemRules";
 import { FRENZY_CURSE_DURATION_SECONDS } from "./FrenzyCurse";
 import { GLOOM_CURSE_DURATION_SECONDS } from "./GloomCurse";
 import { MIRROR_CURSE_DURATION_SECONDS } from "./MirrorCurse";
@@ -18,7 +19,7 @@ import { TIME_FREEZE_DURATION_SECONDS } from "./TimeFreeze";
 import { KEY_ORDER, type KeyId } from "../ui/copy";
 
 export const LOCAL_RUN_SAVE_KEY = "blackflag.dungeon.run.v1";
-export const LOCAL_RUN_SAVE_VERSION = 7 as const;
+export const LOCAL_RUN_SAVE_VERSION = 8 as const;
 export type CustomMapKind = "procedural" | "undercroft";
 
 /** Player + clock fields that domain session sync does not carry. */
@@ -174,7 +175,7 @@ function isDungeonDomainState(value: unknown): value is DungeonDomainState {
   return true;
 }
 
-function isLocalRunResumeState(value: unknown): value is LocalRunResumeState {
+function isLocalRunResumeState(value: unknown, torchLimit: number): value is LocalRunResumeState {
   if (!isRecord(value)) return false;
   if (
     !isFiniteNumber(value.runSeconds) ||
@@ -280,7 +281,7 @@ function isLocalRunResumeState(value: unknown): value is LocalRunResumeState {
     value.handTorchRemaining !== undefined &&
     (!isFiniteNumber(value.handTorchRemaining) ||
       value.handTorchRemaining < 0 ||
-      value.handTorchRemaining > ITEM_RULES.fuelLimit)
+      value.handTorchRemaining > torchLimit)
   )
     return false;
   if (
@@ -377,10 +378,11 @@ export function readLocalRunSave(
       parsed.customMapKind === undefined ||
       parsed.customMapKind === "procedural" ||
       parsed.customMapKind === "undercroft";
-    if (parsed.version !== LOCAL_RUN_SAVE_VERSION || !knownMapKind) {
+    const legacyTorch = parsed.version === 7;
+    if ((!legacyTorch && parsed.version !== LOCAL_RUN_SAVE_VERSION) || !knownMapKind) {
       if (
         typeof parsed.version === "number" &&
-        [1, 2, 3, 4, 5, 6, LOCAL_RUN_SAVE_VERSION].includes(parsed.version)
+        [1, 2, 3, 4, 5, 6, 7, LOCAL_RUN_SAVE_VERSION].includes(parsed.version)
       ) {
         clearLocalRunSave(storage);
         onObsolete?.(
@@ -393,7 +395,7 @@ export function readLocalRunSave(
     const resume =
       parsed.resume === undefined
         ? undefined
-        : isLocalRunResumeState(parsed.resume)
+        : isLocalRunResumeState(parsed.resume, legacyTorch ? 240 : TORCH_SECONDS)
           ? parsed.resume
           : null;
     if (resume === null) return null;
@@ -402,8 +404,22 @@ export function readLocalRunSave(
       parsed.customMapKind === "procedural" || parsed.customMapKind === "undercroft"
         ? parsed.customMapKind
         : undefined;
+    // A v7 clock can be the free starting light even below 30 seconds.
+    // Validate the whole old save before replacing that clock exactly once.
+    if (legacyTorch) {
+      if (resume) resume.handTorchRemaining = 0;
+      writeLocalRunSave(
+        parsed.state,
+        storage,
+        parsed.savedAt,
+        resume,
+        runSource,
+        customMapKind,
+        typeof parsed.customMap === "string" ? parsed.customMap : undefined,
+      );
+    }
     return {
-      version: parsed.version,
+      version: LOCAL_RUN_SAVE_VERSION,
       savedAt: parsed.savedAt,
       state: parsed.state,
       resume,

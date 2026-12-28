@@ -4,9 +4,6 @@ import * as THREE from "three";
 import {
   handTorchBurnFactor,
   HAND_TORCH_LIT_LANTERN_MUL,
-  HAND_TORCH_REPEL_RADIUS,
-  HAND_TORCH_SLOW_MULTIPLIER,
-  HAND_TORCH_SLOW_RADIUS,
   HAND_TORCH_UNLIT_LANTERN_MUL,
   handTorchFogMultiplier,
   handTorchLanternMultiplier,
@@ -17,14 +14,9 @@ import {
   createRunPowerRuntime,
   resetRunPowerRuntime,
   restoreRunPowerRuntime,
-  torchRepels,
   isHandTorchOn,
   tickRunPowerRuntime,
 } from "../src/game/RunPowerRuntime";
-import { generateDungeonBuild } from "../src/dungeon/DungeonGenerationEngine";
-import { biomeCampaignParams } from "../src/systems/BiomeCampaign";
-import { torchDurationForMap } from "../src/world/TorchRoute";
-import { selectKeyPlacements } from "../src/world/KeyPlacement";
 import { createNoiseFlame } from "../src/world/ProceduralFlameVfx";
 import type { StaticFireEffect } from "../src/world/StaticDungeonScene";
 import {
@@ -34,23 +26,17 @@ import {
 } from "../src/world/WallTorchTake";
 
 describe("hand torch fuel", () => {
-  test("the opening protection expires before the light", () => {
-    expect(HAND_TORCH_REPEL_RADIUS).toBeLessThan(HAND_TORCH_SLOW_RADIUS);
-    expect(HAND_TORCH_SLOW_MULTIPLIER).toBeGreaterThan(0);
-    expect(HAND_TORCH_SLOW_MULTIPLIER).toBeLessThan(1);
+  test("only game time spends a found torch", () => {
     const state = createRunPowerRuntime();
-    resetRunPowerRuntime(state, { torchDuration: 180 });
-    expect(torchRepels(state)).toBe(true);
-    tickRunPowerRuntime(state, 30);
-    expect(torchRepels(state)).toBe(false);
+    resetRunPowerRuntime(state);
+    expect(state.handTorchSeconds).toBe(0);
+    restoreRunPowerRuntime(state, { handTorchRemaining: 30 });
+    tickRunPowerRuntime(state, 0);
+    expect(state.handTorchSeconds).toBe(30);
+    for (let i = 0; i < 1799; i++) tickRunPowerRuntime(state, 1 / 60);
     expect(isHandTorchOn(state)).toBe(true);
-    restoreRunPowerRuntime(state, {
-      handTorchRemaining: 59,
-      items: { spare: 0, load: 0, bitten: [], collected: ["torch:12:34"] },
-    });
-    expect(state.handTorchDuration).toBe(60);
-    expect(state.handTorchSeconds).toBe(59);
-    expect(torchRepels(state)).toBe(false);
+    tickRunPowerRuntime(state, 1 / 60);
+    expect(isHandTorchOn(state)).toBe(false);
     expect(tickHandTorch(15, 4)).toBeCloseTo(11);
     expect(tickHandTorch(0.4, 1)).toBe(0);
     expect(isHandTorchActive(0)).toBe(false);
@@ -58,34 +44,18 @@ describe("hand torch fuel", () => {
 
   test("held torch lifts lantern and fog; unarmed stays dim", () => {
     expect(handTorchLanternMultiplier(0)).toBe(HAND_TORCH_UNLIT_LANTERN_MUL);
-    expect(handTorchLanternMultiplier(handTorchBurnFactor(45, 180))).toBe(
-      HAND_TORCH_LIT_LANTERN_MUL,
-    );
+    expect(handTorchLanternMultiplier(handTorchBurnFactor(5))).toBe(HAND_TORCH_LIT_LANTERN_MUL);
     expect(HAND_TORCH_LIT_LANTERN_MUL).toBeGreaterThan(HAND_TORCH_UNLIT_LANTERN_MUL * 4);
-    expect(handTorchFogMultiplier(handTorchBurnFactor(22, 180))).toBeLessThan(
-      handTorchFogMultiplier(0),
-    );
-    expect(handTorchLanternMultiplier(handTorchBurnFactor(22, 180))).toBeLessThan(
+    expect(handTorchFogMultiplier(handTorchBurnFactor(2))).toBeLessThan(handTorchFogMultiplier(0));
+    expect(handTorchLanternMultiplier(handTorchBurnFactor(2))).toBeLessThan(
       HAND_TORCH_LIT_LANTERN_MUL,
     );
   });
 
-  test("the four-key route sets the clock and a continue never refuels it", () => {
-    const duration = (seed: string) => {
-      const { dungeon } = generateDungeonBuild({ seed, params: biomeCampaignParams("iron") });
-      return torchDurationForMap(dungeon, selectKeyPlacements(dungeon));
-    };
-    const full = duration("sundial");
-    expect(full).toBeGreaterThanOrEqual(120);
-    expect(full).toBeLessThanOrEqual(240);
-    expect(full).not.toBe(duration("w105-1"));
-    expect(handTorchBurnFactor(full / 4, full)).toBe(1);
-    expect(handTorchBurnFactor(full / 8, full)).toBeGreaterThan(handTorchBurnFactor(6, full));
-    expect(handTorchBurnFactor(3, full)).toBeCloseTo(0.21);
+  test("a continue never refuels a torch", () => {
     const state = createRunPowerRuntime();
-    resetRunPowerRuntime(state, { torchDuration: full });
     restoreRunPowerRuntime(state, {});
-    expect(state.handTorchSeconds).toBe(full);
+    expect(state.handTorchSeconds).toBe(0);
     restoreRunPowerRuntime(state, { handTorchRemaining: 3 });
     tickRunPowerRuntime(state, 2);
     expect(state.handTorchSeconds).toBeCloseTo(1);

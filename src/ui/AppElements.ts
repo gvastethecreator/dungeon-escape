@@ -93,8 +93,6 @@ export const elements = {
   fogClearValue: requireElement<HTMLTimeElement>("#fog-clear-value"),
   mobilityStatus: requireElement<HTMLElement>("#mobility-status"),
   mobilityValue: requireElement<HTMLTimeElement>("#mobility-value"),
-  handTorchStatus: requireElement<HTMLElement>("#hand-torch-status"),
-  handTorchValue: requireElement<HTMLTimeElement>("#hand-torch-value"),
   slowCurseStatus: requireElement<HTMLElement>("#slow-curse-status"),
   slowCurseValue: requireElement<HTMLTimeElement>("#slow-curse-value"),
   frenzyCurseStatus: requireElement<HTMLElement>("#frenzy-curse-status"),

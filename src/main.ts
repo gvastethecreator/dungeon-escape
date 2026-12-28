@@ -4068,7 +4068,7 @@ function syncSoundscape(
     audio.syncPower("cull-brand", world.cullBrandRemaining);
     audio.syncPower("mobility", world.mobilityBoostRemaining);
     audio.syncPower("clarity", world.fogClearRemaining);
-    audio.syncPower("hand-torch", world.handTorchRemaining, world.handTorchDuration);
+    audio.syncPower("hand-torch", world.handTorchRemaining);
     audio.syncPower("slow-curse", world.slowCurseRemaining);
     audio.syncPower("frenzy-curse", world.frenzyCurseRemaining);
     audio.syncPower("gloom-curse", world.gloomCurseRemaining);

@@ -294,7 +294,7 @@ describe("run resume mapping", () => {
     expect(plan.runtimeProgress?.progress).toMatchObject({
       shotgunShells: 0,
       shotgunPumpRemaining: 0,
-      handTorchRemaining: undefined,
+      handTorchRemaining: 6,
       items: { spare: 9, load: 0, bitten: [], collected: [] },
     });
     expect(planRunResumeRestore(domain(), local).mapProgress).toEqual(local.mapProgress);
