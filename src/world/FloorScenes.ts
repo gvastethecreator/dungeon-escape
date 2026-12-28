@@ -19,6 +19,7 @@ import { RoomGroups } from "./RoomGroups";
 import { grimVigils } from "./GrimVigils";
 import { burialShelf, grimChapel, ossuary } from "./GrimChapel";
 import { HallBay } from "./HallBay";
+import { officeWindows } from "./OfficeInterior";
 import { carpetWear, dampSkirting, looseForms } from "./OfficeWear";
 import { chippedFeet } from "./ObsidianShards";
 import { frostRime } from "./FrostDetail";
@@ -601,6 +602,13 @@ export function* dressFloor(floor: Floor) {
   }
   if (mood === "grim" && staged) grimVigils(dungeon, tile, props, occupancy, debris, floor.site);
   if (mood === "grim" && staged) grimChapel(floor, groups, props);
+  if (mood === "backrooms" && staged)
+    effects.batch(
+      officeWindows(floor, groups, props),
+      new THREE.MeshBasicMaterial({ vertexColors: true }),
+      "Office glazing",
+      floor,
+    );
   if (mood === "obsidian") chippedFeet(props, dungeon, tile);
   if (effects.growth) {
     effects.growth.gate(dungeon, tile, props, floor.site);

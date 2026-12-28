@@ -1,0 +1,83 @@
+import * as THREE from "three";
+import { gridToWorld } from "../dungeon/gridCollision";
+import { HallBay } from "./HallBay";
+import type { Floor } from "./FloorScenes";
+import { SceneGeometry } from "./SceneGeometry";
+
+const enamel = 0xe2d2a7,
+  trim = 0x736048;
+
+// Shallow borrowed-light windows. The opaque backing stays just forward of
+// the wallpaper. Missing and bent blinds expose the light from the next office.
+function blind(bay: HallBay, glass: SceneGeometry, index: number) {
+  const split = index % 3;
+  for (const side of [-1, 1]) {
+    bay.rail(trim, side * 0.994, 1.83, 0.025, 0.092, 1.71, 0.074);
+    bay.rail(enamel, 0, 1.83 + side * 0.814, 0.031, 1.98, 0.106, 0.099);
+    bay.rail(0x958670, side * 0.73, 1.84, 0.071, 0.013, 1.53, 0.012);
+  }
+  bay.rail(trim, 0, 1.83, 0.008, 0.045, 1.58, 0.024);
+  bay.rail(trim, 0, 1.024, 0.06, 2.14, 0.044, 0.154);
+  bay.rail(0xbba681, 0, 2.545, 0.07, 1.95, 0.116, 0.077);
+  for (let i = 0; i < 16; i++) {
+    if (i === 4 + split * 3) continue;
+    const jam = i === 5 + split * 3 || i === 6 + split * 3;
+    const roll = jam ? 0.036 * (split === 1 ? -1 : 1) : 0;
+    bay.rail(
+      i % 3 ? 0xbcb093 : enamel,
+      0,
+      2.452 - i * 0.088,
+      0.061,
+      1.92,
+      0.016,
+      0.099,
+      roll,
+      jam ? 0.27 : 0.81,
+    );
+  }
+  for (let i = 0; i < 4; i++) {
+    const x = i % 2 ? 0.478 : -0.478;
+    bay.geometry(
+      new THREE.PlaneGeometry(0.95, 0.76),
+      i === split ? 0x756c44 : i > 1 ? 0x978d64 : 0xc4bb87,
+      x,
+      i > 1 ? 1.45 : 2.21,
+      0.016,
+      0,
+      0,
+      0,
+      glass,
+    );
+  }
+  glass.endCell(bay.x, bay.z);
+}
+
+export function officeWindows(floor: Floor, groups: SceneGeometry, props: SceneGeometry) {
+  const glass = new SceneGeometry();
+  const { dungeon: d, tile } = floor;
+  const dx = Math.sign(d.exit.x - d.spawn.x),
+    dz = Math.sign(d.exit.y - d.spawn.y);
+  let count = 0;
+  for (const step of [4, 3, 5]) {
+    for (const side of [-1, 1]) {
+      const sx = side * dz,
+        sz = -side * dx;
+      let x = d.spawn.x + dx * step,
+        y = d.spawn.y + dz * step;
+      if (!d.grid[y]?.[x]) continue;
+      while (d.grid[y + sz]?.[x + sx]) {
+        x += sx;
+        y += sz;
+      }
+      if (Math.abs((x - d.spawn.x) * sx + (y - d.spawn.y) * sz) > 1) continue;
+      const p = gridToWorld(d, { x, y }, tile);
+      const yaw = Math.atan2(-sx, -sz);
+      const bay = new HallBay(groups, props, p.x + sx * tile * 0.5, p.z + sz * tile * 0.5, yaw);
+      blind(bay, glass, count++);
+      bay.finish(floor.site);
+      if (step === 4) floor.rim(p.x, p.z, yaw);
+    }
+    if (count >= 3) break;
+  }
+  return glass;
+}
