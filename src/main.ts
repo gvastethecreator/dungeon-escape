@@ -6,8 +6,8 @@ import { GateWalk } from "./player/GateWalk";
 import { runMetal, showMetal } from "./ui/Patina";
 import { DeathBlood } from "./systems/DeathBlood";
 import { MenuArrival } from "./game/MenuArrival";
-import { menuCorridor } from "./world/MenuCorridor";
 import { shellDescent } from "./shellRoute";
+import { menuCorridor } from "./world/MenuCorridor";
 import { GateCompass } from "./ui/GateCompass";
 import { GateNeedle } from "./ui/GateNeedle";
 import { InteractionPrompt } from "./ui/InteractionPrompt";
@@ -89,7 +89,7 @@ import {
 import { contactFor, HurtState } from "./systems/HurtState";
 import { type DamageWashKind } from "./systems/HazardFeel";
 import { RunHud } from "./ui/RunHud";
-import { createSceneFade, waitMs } from "./ui/SceneFade";
+import { createSceneFade } from "./ui/SceneFade";
 import { FrameGapProfiler, type FrameGapSnapshot } from "./systems/FrameGapProfiler";
 import type { BiomeEventSnapshot } from "./systems/BiomeEventDirector";
 import {
@@ -447,12 +447,10 @@ let warmth = 0,
 // Cached once — reading matchMedia every frame is wasteful and some browsers do
 // non-trivial work on each call. The live MediaQueryList keeps .matches current.
 const REDUCED_MOTION_QUERY = window.matchMedia("(prefers-reduced-motion: reduce)");
-const { isSceneFadeCovering, setSceneLoaderVisible, setIntroTheaterRevealed, setSceneFadeOpaque } =
-  createSceneFade({
-    moodId: resolveSceneLoaderMoodId,
-    introActive: isRunIntroActive,
-    reducedMotion: REDUCED_MOTION_QUERY,
-  });
+const { isSceneFadeCovering, setSceneLoaderVisible, setSceneFadeOpaque } = createSceneFade({
+  moodId: resolveSceneLoaderMoodId,
+  reducedMotion: REDUCED_MOTION_QUERY,
+});
 let dungeon: DungeonData | null = null;
 let mapExpanded = false;
 let lastMapDraw = 0;
@@ -1052,24 +1050,13 @@ function setMusicMutedPreference(muted: boolean, options: { playClick?: boolean 
   setStatus(muted ? "Music off." : "Music on.");
 }
 
-function setRunIntroActive(active: boolean, statusText = ""): void {
-  if (active) {
-    elements.shell.dataset.runIntro = arrival.active ? "corridor" : "true";
-    elements.editorWorkspace.hidden = false;
-    elements.editorWorkspace.setAttribute("aria-busy", "true");
-    // Announce the stage without covering the corridor.
-    elements.runIntroStatus.hidden = false;
-    elements.runIntroStatus.textContent = statusText || COPY.status.drawingMap;
-  } else {
-    delete elements.shell.dataset.runIntro;
-    elements.editorWorkspace.removeAttribute("aria-busy");
-    elements.runIntroStatus.hidden = true;
-    elements.runIntroStatus.textContent = "";
-  }
+function setRunIntroActive(active: boolean): void {
+  elements.runIntroStatus.hidden = !active;
+  elements.runIntroStatus.textContent = active ? COPY.status.preparingDungeon : "";
 }
 
 function isRunIntroActive(): boolean {
-  return elements.shell.dataset.runIntro !== undefined;
+  return !elements.runIntroStatus.hidden;
 }
 
 function setRunIntroStatus(statusText: string): void {
@@ -1114,9 +1101,8 @@ const runIntroDirector = new RunIntroDirector({
     } else {
       const mood = resolveSceneLoaderMoodId();
       const restore = trace && introRestores.get(trace);
-      if (!restore || !request.runSource) arrival.begin(mood, !!restore);
-      holdThreshold(mood);
-      // The vista now covers the world. Retire the exit veil left under the results.
+      arrival.begin(mood, !!restore);
+      // Retire any veil left over from a previous session.
       if (isSceneFadeCovering()) void setSceneFadeOpaque(false, { instant: true });
     }
     void audio.unlock();
@@ -1143,24 +1129,16 @@ const runIntroDirector = new RunIntroDirector({
         loadEditor: false,
       });
     }
-    setIntroTheaterRevealed(false);
-    setRunIntroActive(true, arrival.active ? COPY.status.preparingDungeon : COPY.status.drawingMap);
-    if (arrival.active) return;
-    setEditorSurface("undercroft");
-    setMapToolsOpen(false);
+    setRunIntroActive(true);
   },
   setTheaterStatus() {
     setRunIntroStatus(COPY.status.enteringDungeon);
   },
   leaveTheater() {
-    setIntroTheaterRevealed(false);
     setRunIntroActive(false);
   },
   waitFrames(count, signal) {
     return waitAnimationFrames(count, signal);
-  },
-  waitDelay(durationMs, signal) {
-    return waitMs(durationMs, signal);
   },
   async buildWorld(seed, signal) {
     if (signal.aborted) return { ok: false, message: "cancelled" };
@@ -1189,21 +1167,8 @@ const runIntroDirector = new RunIntroDirector({
     }
     return renderWarmupReady ? "ready" : "degraded";
   },
-  async startPresentation({ dungeon: map, animate }, signal) {
-    const mood = resolveActiveMood(map).id;
-    if (arrival.active) return arrival.present(mood, signal);
-    const crossing = holdThreshold(mood);
-    try {
-      const [{ presentMap }] = await Promise.all([loadUndercroft(), crossing.ready]);
-      if (signal.aborted) return { ok: false, reason: "unavailable" };
-      const session = presentMap(crossing.surface, map, mood, animate, crossing.shorten);
-      playCue("metal");
-      return { ok: true, session };
-    } catch (error) {
-      await crossing.ready;
-      console.warn("Could not draw the map intro", error);
-      return { ok: false, reason: "unavailable" };
-    }
+  async startPresentation({ dungeon: map }, signal) {
+    return arrival.present(resolveActiveMood(map).id, signal);
   },
   activatePlayMode() {
     setEngineMode("play", { hydrate: false, deferController: true });
@@ -1217,8 +1182,7 @@ const runIntroDirector = new RunIntroDirector({
     if (!dungeon) throw new Error("Could not enter the dungeon.");
     const mood = resolveActiveMood(dungeon).id;
     setMusicBed(musicTrackForBiome(mood, { gateOpen: false }));
-    if (arrival.active) await arrival.reveal(mood, signal);
-    else await holdThreshold(mood).reveal();
+    await arrival.reveal(holdThreshold(mood), signal);
     if (!signal.aborted) closeThreshold();
   },
   async restorePlayInputAndFocus(signal) {
@@ -1251,7 +1215,6 @@ const runIntroDirector = new RunIntroDirector({
     closeThreshold();
     finishDungeonLoadTrace(activeRunIntroTrace, "error", message ?? "Run intro recovery");
     delete elements.shell.dataset.runIntroInputGate;
-    setIntroTheaterRevealed(false);
     setSceneLoaderVisible(false);
     setRunIntroActive(false);
     setWelcomeOpen(true);
@@ -1267,7 +1230,6 @@ const runIntroDirector = new RunIntroDirector({
     );
     controller.setEnabled(false);
     if (destination !== "superseded") delete elements.shell.dataset.runIntroInputGate;
-    setIntroTheaterRevealed(false);
     setSceneLoaderVisible(false);
     setRunIntroActive(false);
     void setSceneFadeOpaque(false, { instant: true, showLoader: false });
@@ -1276,12 +1238,12 @@ const runIntroDirector = new RunIntroDirector({
 });
 
 /**
- * New Game, Hall and Continue approach through the menu. Gate descents
- * retain their separate results presentation.
+ * Campaign New Game, Hall and Continue enter through the menu. The gate
+ * already covers the world and uses the existing covered rebuild.
  */
 function startPlayWithSeed(
   seed: string,
-  options: { runSource?: RunSource; restore?: RunResumeActivationPlan } = {},
+  options: { runSource?: RunSource; restore?: RunResumeActivationPlan; gate?: boolean } = {},
 ): Promise<RunIntroResult> {
   audio.startPlayerRun();
   const normalizedSeed = seed.trim() || makeSeed();
@@ -1295,7 +1257,7 @@ function startPlayWithSeed(
   const request: RunIntroRequest = {
     seed: normalizedSeed,
     runSource: options.runSource,
-    skip: launchConfig.skipRunIntro,
+    skip: launchConfig.skipRunIntro || !!options.gate,
     reducedMotion: REDUCED_MOTION_QUERY.matches,
   };
   const trace = openDungeonLoadTrace();
@@ -3547,7 +3509,7 @@ function crossed(final: boolean) {
       runHasStarted = false;
       forcedPlayMoodId = mood;
       document.body.dataset.biomeId = mood;
-      void startPlayWithSeed(rootSeed, { runSource, restore });
+      void startPlayWithSeed(rootSeed, { runSource, restore, gate: true });
     },
   );
   localRunSave.flush();

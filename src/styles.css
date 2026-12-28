@@ -370,19 +370,6 @@ body.is-booting .app-shell {
   }
 }
 
-/* Hide every host chrome while the isometric map theater runs. */
-.app-shell[data-run-intro="true"]
-  > *:not(#editor-workspace):not(#scene-fade):not(#run-intro-status) {
-  visibility: hidden !important;
-  pointer-events: none !important;
-}
-
-.app-shell[data-run-intro="true"] #scene,
-.app-shell[data-run-intro="true"] .view-falloff,
-.app-shell[data-run-intro="true"] .crt-overlay {
-  opacity: 0 !important;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .scene-fade {
     transition: none;

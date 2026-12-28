@@ -722,51 +722,6 @@
   }
 }
 
-/* New-game theater keeps only the drawn map. */
-.app-shell[data-run-intro="true"]
-  > *:not(#editor-workspace):not(#scene-fade):not(#run-intro-status) {
-  visibility: hidden !important;
-  pointer-events: none !important;
-}
-
-.app-shell[data-run-intro="true"] .editor-workspace {
-  position: fixed;
-  z-index: 40;
-  inset: 0;
-  grid-template-rows: minmax(0, 1fr);
-  border: 0;
-  background: #000;
-  box-shadow: none;
-  visibility: visible !important;
-  pointer-events: auto !important;
-}
-
-.app-shell[data-run-intro="true"][data-intro-reveal="true"] .editor-workspace {
-  z-index: 70;
-}
-
-.app-shell[data-run-intro="true"] .editor-toolbar,
-.app-shell[data-run-intro="true"] .editor-readout,
-.app-shell[data-run-intro="true"] #editor-status,
-.app-shell[data-run-intro="true"] .editor-tabs,
-.app-shell[data-run-intro="true"] .debug-panel {
-  display: none !important;
-}
-
-.app-shell[data-run-intro="true"] .editor-surface {
-  grid-row: 1;
-  visibility: visible !important;
-  pointer-events: auto !important;
-}
-
-.app-shell[data-run-intro="true"] #editor-runtime-surface {
-  display: none !important;
-}
-
-.app-shell[data-run-intro="true"] .undercroft {
-  display: block !important;
-}
-
 /* The Undercroft has its own bar and desk, so it takes the whole page. */
 .app-shell[data-engine-mode="editor"] .editor-workspace[data-editor-surface="undercroft"] {
   z-index: 24;

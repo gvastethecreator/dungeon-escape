@@ -86,7 +86,6 @@ export const COPY = {
     preparingDungeon: "Preparing the dungeon…",
     restoringDungeon: "Restoring saved dungeon…",
     openingUndercroft: "Opening the Undercroft…",
-    drawingMap: "Drawing the map…",
     enteringDungeon: "Entering the depths…",
     exploring: (label: Label) =>
       [

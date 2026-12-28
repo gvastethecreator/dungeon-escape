@@ -94,10 +94,9 @@ export class MenuArrival {
     return { ok: true, session: { completion, stop: () => this.reset() } };
   }
 
-  async reveal(mood: string, signal: AbortSignal) {
+  async reveal(caption: ReturnType<typeof holdThreshold>, signal: AbortSignal) {
     const canvas = document.getElementById("menu-corridor");
     if (!canvas) throw new Error("The corridor closed before arrival.");
-    const caption = holdThreshold(mood);
     menuCorridor.setPace("arrival");
     this.audio.setPaused(false);
     const title = caption.reveal();

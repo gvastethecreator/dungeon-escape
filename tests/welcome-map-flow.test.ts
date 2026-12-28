@@ -60,7 +60,7 @@ describe("welcome and map flow", () => {
     expect(main).toContain('setEditorSurface("runtime")');
   });
 
-  test("deferred Continue paints a busy state before its blocking build, and Custom Run builds none", async () => {
+  test("Continue uses the covered intro and Custom Run builds no world", async () => {
     const main = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
     const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
     const continueAt = main.indexOf('elements.welcomeContinue.addEventListener("click"');
@@ -79,11 +79,10 @@ describe("welcome and map flow", () => {
       "setWelcomeTransitionBusy(true, COPY.status.restoringDungeon)",
     );
     expect(css).toContain(".welcome-card .welcome-status:empty");
-    expect(continueHandler).toContain("await waitAnimationFrames(2)");
-    expect(continueHandler).toContain(
-      "await setSceneFadeOpaque(true, { instant: true, showLoader: true })",
-    );
-    expect(continueHandler).toContain("await waitForRendererWarmup(10_000)");
+    expect(continueHandler).toContain("await startPlayWithSeed(restore.generation.seed, { restore })");
+    expect(continueHandler).not.toContain("setSceneFadeOpaque(");
+    expect(main).toContain("await waitForRendererWarmup(timeoutMs, signal)");
+    expect(main).toContain("arrival.begin(mood, !!restore)");
     expect(customHandler).toContain(
       "setWelcomeTransitionBusy(true, COPY.status.openingUndercroft)",
     );
@@ -119,7 +118,8 @@ describe("welcome and map flow", () => {
     expect(source).toMatch(
       /welcomeCustom[\s\S]*setEngineMode\("editor"[\s\S]*setEditorSurface\("undercroft"\)/,
     );
-    expect(source).toMatch(/welcomeContinue[\s\S]*setEngineMode\("play"/);
+    expect(source).toMatch(/welcomeContinue[\s\S]*planRunResumeRestore[\s\S]*startPlayWithSeed/);
+    expect(source).toMatch(/activatePlayMode\(\) \{\s*setEngineMode\("play"/);
   });
 
   test("M uses the large map state and keeps the compact map available", async () => {

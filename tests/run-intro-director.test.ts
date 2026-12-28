@@ -103,11 +103,6 @@ class FakeRunIntroPort implements RunIntroPort {
     return abortableResolution(signal);
   }
 
-  waitDelay(durationMs: number, signal: AbortSignal): Promise<void> {
-    this.events.push(`delay:${durationMs}`);
-    return abortableResolution(signal);
-  }
-
   buildWorld(seed: string, signal: AbortSignal): Promise<RunIntroBuildResult> {
     this.events.push(`build:${seed}`);
     if (signal.aborted) return Promise.resolve({ ok: false, message: "cancelled" });
@@ -161,7 +156,7 @@ class FakeRunIntroPort implements RunIntroPort {
 }
 
 describe("run intro director", () => {
-  test("owns the complete map theater transaction and restores input once", async () => {
+  test("owns the complete corridor transaction and restores input once", async () => {
     const port = new FakeRunIntroPort();
     const director = new RunIntroDirector(port);
 
@@ -170,7 +165,7 @@ describe("run intro director", () => {
     expect(result).toMatchObject({
       kind: "entered-play",
       seed: "INTRO-DIRECTOR",
-      path: "map",
+      path: "corridor",
       warmup: "ready",
       animation: "completed",
     });
@@ -196,18 +191,17 @@ describe("run intro director", () => {
     });
   });
 
-  test("keeps reduced motion in the theater with no black cover or map animation", async () => {
+  test("keeps reduced motion in the corridor with no black cover or camera walk", async () => {
     const port = new FakeRunIntroPort();
     const director = new RunIntroDirector(port);
 
     const result = await director.start(request({ reducedMotion: true }));
 
-    expect(result).toMatchObject({ kind: "entered-play", path: "map" });
+    expect(result).toMatchObject({ kind: "entered-play", path: "corridor" });
     expect(port.events).toContain("present:false");
     expect(port.events.filter((event) => event.startsWith("fade:"))).toEqual([]);
     expect(port.events).toContain("play:reveal");
     expect(port.events).toContain("warmup:10000");
-    expect(port.events).not.toContain("delay:600");
     expect(port.restoreCount).toBe(1);
   });
 
@@ -237,7 +231,7 @@ describe("run intro director", () => {
     expect(port.lastPresentation).toBeNull();
   });
 
-  test("treats an unavailable drawing as a timed fallback instead of stranding the run", async () => {
+  test("returns to Welcome if the corridor is unavailable", async () => {
     const port = new FakeRunIntroPort();
     port.presentationAvailable = false;
     const director = new RunIntroDirector(port);
@@ -245,12 +239,12 @@ describe("run intro director", () => {
     const result = await director.start(request());
 
     expect(result).toMatchObject({
-      kind: "entered-play",
-      path: "map-fallback",
+      kind: "failed",
+      stage: "intro",
     });
-    expect(port.events).toContain("delay:900");
-    expect(port.events).toContain("play:restore");
-    expect(port.restoreCount).toBe(1);
+    expect(port.events).toContain("welcome:Could not enter the corridor.");
+    expect(port.events).not.toContain("play:restore");
+    expect(port.restoreCount).toBe(0);
   });
 
   test("build failure clears the theater and recovers Welcome without restoring play input", async () => {
@@ -313,7 +307,7 @@ describe("run intro director", () => {
     expect(director.cancel()).toBe(false);
   });
 
-  test("cancellation during map presentation stops its owned session exactly once", async () => {
+  test("cancellation during corridor presentation stops its owned session exactly once", async () => {
     const port = new FakeRunIntroPort();
     port.autoCompletePresentation = false;
     const director = new RunIntroDirector(port);

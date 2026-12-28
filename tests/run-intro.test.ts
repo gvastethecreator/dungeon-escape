@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-describe("new-game map theater intro", () => {
+describe("new-game corridor", () => {
   test("host markup includes fade and intro status surfaces", async () => {
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
     expect(host).toContain('id="scene-fade"');
@@ -29,33 +29,29 @@ describe("new-game map theater intro", () => {
     expect(source).toContain("generateDungeonBuild");
     expect(source).toContain("runIntroInputGate");
 
-    expect(source).toContain("presentMap(crossing.surface, map");
-    expect(director).toContain('"map-fallback"');
+    expect(source).not.toContain("presentMap(");
+    expect(source).toContain("arrival.present(resolveActiveMood(map).id, signal)");
+    expect(director).toContain('path: "corridor"');
     expect(director).toContain("restorePlayInputAndFocus");
   });
 
-  test("copy exposes drawing and entering status lines", async () => {
+  test("copy exposes loading and entering status lines", async () => {
     const copy = await Bun.file(new URL("../src/ui/copy.ts", import.meta.url)).text();
     expect(copy).toContain("pleaseWait:");
     expect(copy).toContain("preparingDungeon:");
     expect(copy).toContain("restoringDungeon:");
     expect(copy).toContain("openingUndercroft:");
-    expect(copy).toContain("drawingMap:");
+    expect(copy).not.toContain("drawingMap:");
     expect(copy).toContain("enteringDungeon:");
   });
 
-  test("shell CSS keeps generation screen map-only over full black", async () => {
+  test("the corridor stays above Play without exposing the editor or HUD", async () => {
     const editorCss = await Bun.file(new URL("../src/styles/editor.css", import.meta.url)).text();
     const shellCss = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
-    expect(editorCss).toContain('.app-shell[data-run-intro="true"] .editor-workspace');
-    expect(editorCss).toContain('.app-shell[data-run-intro="true"] .editor-toolbar');
-    expect(editorCss).toContain("display: none !important");
-    expect(editorCss).toContain('.app-shell[data-run-intro="true"] .undercroft');
+    expect(editorCss).not.toContain("data-run-intro");
     expect(shellCss).toContain(".scene-fade");
     expect(shellCss).toContain(".scene-fade.is-opaque");
-    expect(shellCss).toMatch(
-      /\.app-shell\[data-run-intro="true"\]\s*>\s*\*:not\(#editor-workspace\):not\(#scene-fade\):not\(#run-intro-status\)/,
-    );
-    expect(editorCss).toContain('data-intro-reveal="true"');
+    expect(shellCss).toContain(".app-shell[data-arrival]");
+    expect(shellCss).toContain(":not(#menu-corridor, #scene, #run-intro-status");
   });
 });
