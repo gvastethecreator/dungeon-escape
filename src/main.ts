@@ -4088,7 +4088,9 @@ function lightView(delta: number): number {
         (0.83 + 0.14 * hurt.tick + (world.reducedMotion ? 0 : 0.09 * Math.sin(hurt.clock * 17))),
       playerPosition,
     );
-  if (world.shotgunFlash) lighting.flashShotgun(world.shotgunFlash, playerPosition, lanternForward);
+  const bounce = world.shotBounce;
+  if (world.shotgunFlash || bounce)
+    lighting.flashShotgun(world.shotgunFlash, playerPosition, lanternForward, bounce);
   else if (playView.feedback.light > 0.02 && !hurt.fire)
     lighting.rewardLight(playView.feedback.light, playView.feedback.heal);
   return lanternMul;

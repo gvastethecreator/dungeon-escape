@@ -15,9 +15,14 @@ export function prepareFluidMaterial(material: THREE.MeshStandardMaterial, energ
   tagOwnedMaterialTextures(material, [ambient]);
 }
 
+export const machineOil = { dark: 0x110e16, bright: 0x657598, bone: 0x9e7a44, mist: 0x535c84 };
 const capacity = 576;
-const fans = [26, 12, 6, 8, 6];
-const stride = fans.reduce((total, count) => total + 1 + count, 0);
+const rim = 24;
+const fans = [rim, 10, 8, 10, 8];
+// A fine drop cannot spend the reserve for the next group of kills.
+const primaryReserve = 96;
+const stride = rim + fans.reduce((total, count) => total + 1 + count, 0);
+const indicesPerMark = (stride - fans.length + rim) * 3;
 const smooth = THREE.MathUtils.smoothstep;
 const clamp = THREE.MathUtils.clamp;
 
@@ -33,6 +38,9 @@ function mark() {
     normal: new THREE.Vector3(),
     color: new THREE.Color(),
     age: 0,
+    radius: 0,
+    pigment: 0,
+    primary: false,
     nextUpdate: 0,
     priority: 0,
     angle: NaN,
@@ -50,6 +58,7 @@ export class ImpactStains {
   private cursor = 0;
   private readonly frustum = new THREE.Frustum();
   private readonly projection = new THREE.Matrix4();
+  private readonly ink = new THREE.Color();
   private readonly eye = new THREE.Vector3();
   private hasView = false;
   private readonly reusable: ReturnType<typeof mark>[] = [];
@@ -66,13 +75,15 @@ export class ImpactStains {
     );
     this.eye.setFromMatrixPosition(camera.matrixWorld);
   }
-  private reserve() {
-    if (this.cursor < capacity) return this.marks[this.cursor++]!;
+  private reserve(primary: boolean) {
+    if (this.cursor < (primary ? capacity : capacity - primaryReserve))
+      return this.marks[this.cursor++]!;
     // Rank at most once per frame, even for simultaneous landings.
     if (!this.ranked) {
       this.ranked = true;
       this.reusable.length = 0;
-      for (const m of this.marks) {
+      for (let slot = 0; slot < this.cursor; slot++) {
+        const m = this.marks[slot]!;
         if (m.age >= m.life) m.priority = Infinity;
         else {
           if (!this.hasView) continue;
@@ -95,16 +106,29 @@ export class ImpactStains {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   constructor() {
     const g = new THREE.BufferGeometry();
-    const indices = new Uint16Array(capacity * (stride - fans.length) * 3);
+    const indices = new Uint16Array(capacity * indicesPerMark);
     let index = 0;
     for (let i = 0; i < capacity; i++) {
       let base = i * stride;
       for (const n of fans) {
         for (let j = 0; j < n; j++) {
+          const a = base + j + 1,
+            b = base + 1 + ((j + 1) % n);
           indices[index++] = base;
-          indices[index++] = base + j + 1;
-          indices[index++] = base + 1 + ((j + 1) % n);
+          indices[index++] = a;
+          indices[index++] = b;
+          if (base === i * stride) {
+            // A separate narrow rim keeps a wet glint from interpolating
+            // across the whole print like a bright triangular wedge.
+            indices[index++] = a;
+            indices[index++] = a + rim;
+            indices[index++] = b + rim;
+            indices[index++] = a;
+            indices[index++] = b + rim;
+            indices[index++] = b;
+          }
         }
+        if (base === i * stride) base += rim;
         base += n + 1;
       }
     }
@@ -119,7 +143,7 @@ export class ImpactStains {
         vertexColors: true,
         transparent: true,
         depthWrite: false,
-        roughness: 0.32,
+        roughness: 0.47,
         polygonOffset: true,
         polygonOffsetFactor: -2,
         polygonOffsetUnits: -4,
@@ -151,6 +175,7 @@ export class ImpactStains {
     delay: number,
     seed: number,
     flight?: Flight,
+    primary = false,
   ) {
     const { tile, dungeon, floor = 0 } = room;
     const i = (p.x + n.x * 0.01) / tile + dungeon.width / 2,
@@ -165,8 +190,36 @@ export class ImpactStains {
     const index = z * dungeon.width + x;
     const liquid = !support && n.y > 0 && !wall && !!(masks?.pools[index] || masks?.lakes[index]);
     if (liquid && (room.mood === "molten" || room.mood === "obsidian")) return;
-    const m = this.reserve();
+    // Consolidate coalescing drops only on the same rigid face. Do not
+    // reset their spread or lift a dry stain off the surface.
+    const packed = this.cursor >= capacity;
+    if (!primary || packed) {
+      const start = primary ? 0 : Math.max(0, this.cursor - 36);
+      for (let k = this.cursor - 1; k >= start; k--) {
+        const old = this.marks[k]!;
+        if (
+          old.age >= old.life ||
+          old.water ||
+          old.support !== support ||
+          old.normal.dot(n) < 0.999
+        )
+          continue;
+        if (!primary && (old.pigment !== color || old.radius < r * 0.86)) continue;
+        if (old.center.distanceToSquared(p) > (old.radius * (primary ? 0.98 : 0.52)) ** 2) continue;
+        if (primary) {
+          old.color.lerp(this.ink.setHex(color), 0.9);
+          old.pigment = color;
+        }
+        if (old.age > 2.9) old.age = 2.9;
+        old.nextUpdate = 0;
+        return;
+      }
+    }
+    const m = this.reserve(primary);
     if (!m) return;
+    m.radius = r;
+    m.primary = primary;
+    m.pigment = color;
     m.nextUpdate = 0;
     m.support = support;
     m.floor = floor;
@@ -184,6 +237,9 @@ export class ImpactStains {
     if (support) m.anchor.addScaledVector(face, 0.006);
     this.align(m);
     m.color.setHex(color);
+    // Keep the transmitted red at the rim. Deeper pools absorb it.
+    if (m.color.r > m.color.g * 5 && m.color.r > m.color.b * 4)
+      m.color.multiply(this.ink.setRGB(0.56, 1.8, 1.35));
     // u cross v = receiver normal. On a wall, v is always up.
     const a = v.dot(m.u),
       b = v.dot(m.v);
@@ -195,7 +251,7 @@ export class ImpactStains {
       ? 1.1
       : room.mood === "frost" && !wall
         ? 2.6
-        : 1 + Math.min(1.12, Math.hypot(a, b) * 0.08);
+        : 1 + Math.min(0.82, Math.hypot(a, b) * 0.055);
     const reach = Math.min(tile * 0.42, r * 4);
     let left = -reach,
       right = reach,
@@ -250,41 +306,61 @@ export class ImpactStains {
     let k = 0;
     for (let f = 0; f < fans.length; f++) {
       const count = fans[f]!;
-      const drip = (f === 1 || f === 3) && wall;
-      const base = f === 0 ? 0 : f === 1 ? -0.34 : 1.05 + 0.58 * Math.sin(seed * 79 + f * 19);
-      const side = f === 0 ? 0 : (f % 2 ? 1 : -1) * (0.36 + 0.58 * Math.sin(f + seed * 7) ** 2);
-      const radius = f === 0 ? 1 : f === 1 ? 0.52 : 0.07 + 0.16 * Math.cos(f * 13 + seed * 47) ** 2;
+      // Each wall rivulet has a continuous channel and a round pendant
+      // bead. Both use the same travel, including at the bottom of a leaf.
+      const run = wall && f > 0;
+      const bead = run && f % 2 === 0;
+      const wide = f <= 2;
+      const offset = wide ? 0.37 * seed - 0.27 : 0.59 - 0.28 * seed;
+      const down = Math.min(-low, r * (wide ? 1.1 + seed * 2.35 : 0.77 + (1 - seed) * 1.46));
+      const width = wide ? 0.055 + 0.035 * seed : 0.038 + 0.026 * seed;
+      const base = f === 0 ? 0 : f === 1 ? -0.24 : 1.14 + 0.56 * Math.sin(seed * 79 + f * 19);
+      const side = f === 0 ? 0 : (f % 2 ? 1 : -1) * (0.31 + 0.53 * Math.sin(f + seed * 7) ** 2);
+      const radius =
+        f === 0 ? 1 : f === 1 ? 0.51 : 0.084 + 0.096 * Math.cos(f * 13 + seed * 47) ** 2;
       for (let q = -1; q < count; q++) {
         const t = (q * Math.PI * 2) / count;
-        const jitter =
-          Math.sin(13 * t + seed * 127 + f) * 0.21 + Math.cos(3 * t + seed * 17) * 0.17;
-        // Narrow fingers and satellite beads are strongest downrange.
-        const finger =
-          f || q < 0
-            ? 0
-            : Math.max(0, Math.sin(seed * 213 + q * 23)) ** 9 * (0.31 + 0.22 * Math.cos(t));
-        const edge = q < 0 ? 0 : radius * (0.76 + jitter * 0.63 + finger);
-        const along = (base + edge * Math.cos(t)) * skid;
-        const across = side + edge * Math.sin(t) * (0.83 - 0.16 * Math.cos(t));
-        const u = drip
-          ? (f === 1 ? 0.43 * seed - 0.22 : 0.81 - seed * 0.41) +
-            edge *
-              Math.cos(t) *
-              (f === 1 ? 0.16 : 0.26) *
-              (1 + 0.6 * Math.max(0, -Math.sin(t)) ** 5)
-          : c * along - s * across;
-        const h = drip ? edge * Math.sin(t) * 0.44 : s * along + c * across;
+        const dx = q < 0 ? 0 : Math.cos(t),
+          dy = q < 0 ? 0 : Math.sin(t);
+        let u: number,
+          h: number,
+          fall = 0;
+        if (run) {
+          const fraction = bead ? 1 : (1 - dy) * 0.5;
+          const bend = 0.08 * Math.sin(seed * 97 + (wide ? 0 : 3)) * fraction;
+          u = offset + bend + width * dx * (bead ? 1.52 : 0.69 + 0.27 * dy);
+          h = dy * (bead ? width * 1.95 : 0.119);
+          fall = -down * fraction;
+        } else {
+          // Low-frequency lobes follow the incoming tangent. A second,
+          // smaller scale breaks up their edges without radial spikes.
+          const edge =
+            radius *
+            (0.78 +
+              0.124 * Math.sin(3 * t + seed * 19 + f) +
+              0.086 * Math.cos(5 * t + seed * 53) +
+              0.049 * Math.sin(8 * t + seed * 27));
+          const along = (base + edge * dx) * skid;
+          const across = side + edge * dy * (0.86 - 0.18 * dx);
+          u = c * along - s * across;
+          h = s * along + c * across;
+        }
+        if (!f && q >= 0) {
+          const outer = k + rim * 4;
+          m.shape[outer] = clamp(r * u, left, right);
+          m.shape[outer + 1] = clamp(r * h, low, high);
+          m.shape[outer + 2] = 0;
+          m.shape[outer + 3] = Math.max(0, 0.71 * dy - 0.7 * dx) ** 5;
+          u *= 0.915;
+          h *= 0.915;
+        }
         const y = clamp(r * h, low, high);
         m.shape[k++] = clamp(r * u, left, right);
         m.shape[k++] = y;
-        m.shape[k++] = drip
-          ? Math.max(
-              low - y,
-              -r * ((f === 1 ? 1.4 : 0.45) + seed * 3.2) * (q < 0 ? 0.5 : 0.5 - 0.5 * Math.sin(t)),
-            )
-          : 0;
-        m.shape[k++] = q < 0 ? 0.52 : 0.14 + 0.72 * Math.max(0, Math.cos(t + angle - 1.4)) ** 12;
+        m.shape[k++] = Math.max(low - y, fall);
+        m.shape[k++] = q < 0 || f === 0 ? 0 : 0.38 * Math.max(0, dy * 0.71 - dx * 0.7) ** 8;
       }
+      if (!f) k += rim * 4;
     }
   }
 
@@ -332,7 +408,9 @@ export class ImpactStains {
         : 0.38 + 0.45 * smooth(age, 0, 0.09) + 0.17 * smooth(age, 0.09, 1.35);
       const run = smooth(age, 0.04, 2.9);
       const wet = 1 - smooth(age, 0.45, 6);
-      const alpha = water ? 0.68 * (1 - f) ** 2 : 0.81 * (1 - smooth(f, 0.82, 1));
+      const alpha = water ? 0.68 * (1 - f) ** 2 : m.primary ? 0.68 : 0.48;
+      const edgeScale = (0.36 * wet) / Math.max(0.015, m.radius);
+      const oil = m.pigment === machineOil.bright || m.pigment === machineOil.dark;
       const shape = m.shape;
       for (let i = 0; i < stride; i++) {
         const k = i * 4;
@@ -344,19 +422,35 @@ export class ImpactStains {
           center.y + u * m.u.y + v * m.v.y,
           center.z + u * m.u.z + v * m.v.z,
         );
-        this.normals.setXYZ(count, n.x, n.y, n.z);
-        const value = 0.044 + wet * shape[k + 3]! * 0.42;
+        // The meniscus curves towards the perimeter. Only this edge
+        // catches a sharp reflection. The centre lets the grain show.
+        const lip = shape[k + 3]!;
+        const du = u * edgeScale,
+          dv = shape[k + 1]! * edgeScale;
+        this.normals.setXYZ(
+          count,
+          n.x + m.u.x * du + m.v.x * dv,
+          n.y + m.u.y * du + m.v.y * dv,
+          n.z + m.u.z * du + m.v.z * dv,
+        );
+        const edge = wet * lip;
+        const value = (n.y > 0.7 ? 0.038 : 0.062) + wet * (oil ? 0.105 : 0.167) + edge * 0.21;
+        const shine = edge * (oil ? 0.16 : 0.034);
         this.colors.setXYZW(
           count++,
-          color.r * value,
-          color.g * value,
-          color.b * value,
-          i === 0 ? alpha : water ? alpha * 0.23 : alpha * (0.43 + 0.47 * shape[k + 3]!),
+          color.r * value + shine * 0.78,
+          color.g * value + shine * 0.85,
+          color.b * value + shine,
+          i === 0
+            ? alpha
+            : water
+              ? alpha * 0.23
+              : alpha * ((i <= rim ? 0.67 : i <= 2 * rim ? 0.36 : 0.68) + 0.24 * lip),
         );
       }
     }
     this.mesh.visible = active;
-    this.mesh.geometry.setDrawRange(0, this.cursor * (stride - fans.length) * 3);
+    this.mesh.geometry.setDrawRange(0, this.cursor * indicesPerMark);
     if (last)
       for (const attr of [this.positions, this.normals, this.colors]) {
         attr.clearUpdateRanges();

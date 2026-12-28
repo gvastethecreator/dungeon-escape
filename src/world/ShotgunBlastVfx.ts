@@ -3,7 +3,7 @@ import * as THREE from "three";
 import type { EnemyPresentationActor } from "./EnemyPresentation";
 import type { EnemyKind } from "./EnemyArchetypes";
 import { FlashShadows } from "./ShotgunShadows";
-import { ImpactStains, prepareFluidMaterial } from "./ImpactStains";
+import { ImpactStains, machineOil as oil, prepareFluidMaterial } from "./ImpactStains";
 import { ShotgunFragments } from "./ShotgunFragments";
 import { shotSurface, shotScenery, type ShotgunRoom } from "./ShotgunSurface";
 export { shotSurface } from "./ShotgunSurface";
@@ -51,7 +51,6 @@ const dust = { dark: 0x543523, bright: 0xc09a65, bone: 0xede5c6, mist: 0xe1c388 
 const spirit = { dark: 0x39284c, bright: 0xc3bde7, bone: 0xfff6cc, mist: 0xaf97cd };
 const cinder = { dark: 0x451a05, bright: 0xff5905, bone: 0xffdd68, mist: 0xe86a2b };
 const sap = { dark: 0x373709, bright: 0xc89116, bone: 0x6f9232, mist: 0xd1b65d };
-const oil = { dark: 0x110e16, bright: 0x595379, bone: 0x9e7a44, mist: 0xffb54b };
 const brine = { dark: 0x102c34, bright: 0x54bcc4, bone: 0xb0d8ba, mist: 0x8cdfd8 };
 const media = [blood, slime, dust, cinder, spirit, sap, oil, brine];
 const tissue: Record<EnemyKind, typeof blood> = {
@@ -126,6 +125,7 @@ function particle() {
     nearby: [] as Support[],
     surface: new THREE.Vector3(),
     stain: 0,
+    primary: false,
     pattern: 0,
     room: undefined as ShotgunRoom | undefined,
     bounces: 0,
@@ -371,7 +371,13 @@ export class ShotgunBlastVfx {
         );
         bit.room = room;
         bit.surface.copy(normal);
-        bit.stain = tail || (impact ? i !== 0 : !jet && !rope && !heavy && i % 3 !== 0) ? 0 : size;
+        // The thread shares a footprint. Mist and the smallest secondary
+        // particles join that print instead of competing with later kills.
+        bit.primary = i === 0 && !impact;
+        bit.stain =
+          tail || (impact ? count === 1 || i !== 0 : !bit.primary && !jet && !heavy && i % 11 !== 0)
+            ? 0
+            : size;
         bit.pattern = this.random();
         bit.hard = stuff === dust || stuff === oil || stuff === cinder;
         if (path) {
@@ -418,6 +424,7 @@ export class ShotgunBlastVfx {
       0,
       bit.pattern,
       flight,
+      bit.primary,
     );
   }
   private readonly contact = {
@@ -509,6 +516,10 @@ export class ShotgunBlastVfx {
     this.root.add(...this.pools, this.splashes.mesh);
     this.root.visible = false;
   }
+  // Continue the reflected part of the same pulse at the wound. Its
+  // world position stays fixed through recoil and while turning away.
+  readonly bounce = { point: new THREE.Vector3(), gain: 0 };
+  private bounceActive = false;
   get flash() {
     return this.elapsed < 0.083;
   }
@@ -740,6 +751,9 @@ export class ShotgunBlastVfx {
     this.elapsed = 0;
     this.fragmentFlashPending = true;
     this.backsplash = undefined;
+    this.bounceActive = !!impacts.length && !reduced;
+    this.bounce.gain = 0;
+    let nearest = Infinity;
     let closest = 3.95;
     this.reduced = !!reduced;
 
@@ -804,6 +818,17 @@ export class ShotgunBlastVfx {
       const d = outward.length(),
         close = d < 4.25;
       outward.normalize();
+      if (this.bounceActive && d < nearest) {
+        nearest = d;
+        this.bounce.point
+          .copy(impact)
+          .addScaledVector(outward, -Math.min(d * 0.31, 0.48))
+          .addScaledVector(right, 0.32);
+        this.bounce.point.y = Math.min(
+          (room?.floor ?? 0) + (room?.height ?? 4) - 0.14,
+          impact.y + 0.64,
+        );
+      }
       if (++bodies > 10) break;
       const stuff = impact.kind ? tissueFor(impact.kind, room) : blood;
       if (!reduced && d < closest) {
@@ -1016,6 +1041,9 @@ export class ShotgunBlastVfx {
     }
     this.splashes.view(camera);
     this.elapsed += frameDelta;
+    this.bounce.gain = this.bounceActive
+      ? 1 - THREE.MathUtils.smoothstep(this.elapsed, 0.14, 0.88)
+      : 0;
     this.torch = torch;
     // The flash burns off in real time. Keep the victim and spray together during hit stop.
     const flash = this.fragmentFlashPending && this.elapsed < 0.05 ? this.illumination : 0;

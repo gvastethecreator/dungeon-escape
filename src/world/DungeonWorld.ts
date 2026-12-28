@@ -2119,6 +2119,10 @@ export class DungeonWorld {
   takeFluidContact() {
     return this.shotgunBlastVfx?.takeContact();
   }
+  get shotBounce() {
+    const bounce = this.shotgunBlastVfx?.bounce;
+    return bounce?.gain && !this.reducedMotion && !this.handTorchBurn ? bounce : undefined;
+  }
   get shotgunFlash() {
     return this.shotgunBlastVfx?.illumination ?? 0;
   }
