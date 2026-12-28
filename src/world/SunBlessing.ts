@@ -51,6 +51,10 @@ export class SunBlessing {
     for (const part of this.parts) part.visible = on || part === this.relic;
   }
 
+  get sunPhase(): "idle" | "charge" | "fall" {
+    return !this.victim || this.interruptedAt >= 0 ? "idle" : this.charging ? "fall" : "charge";
+  }
+
   get charging() {
     return !!this.victim && this.interruptedAt < 0 && this.age >= contact - 0.135;
   }

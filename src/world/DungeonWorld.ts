@@ -1432,7 +1432,8 @@ export class DungeonWorld {
       interactionPrompt = null;
     }
 
-    if (firePressed && isShotgunOn(this.powers)) {
+    const trigger = firePressed && isShotgunOn(this.powers);
+    if (trigger) {
       if (tryFireShotgun(this.powers.shotgun)) {
         const aimLength = aim ? Math.hypot(aim.x, aim.y, aim.z) : 0;
         const direction = this.shotDirection;
@@ -1651,7 +1652,7 @@ export class DungeonWorld {
     if (
       this.dungeon &&
       !gateDescent &&
-      !firePressed &&
+      !trigger &&
       !collectedPickup &&
       !this.itemMotion.waiting &&
       resolve > heartSteps(damage)
@@ -2114,6 +2115,10 @@ export class DungeonWorld {
     return this.powers.timeFreezeSeconds;
   }
 
+  get sunPhase() {
+    return this.sunBlessing?.sunPhase ?? "idle";
+  }
+
   get sunCharging(): boolean {
     return !!this.sunBlessing?.charging;
   }
@@ -2172,7 +2177,7 @@ export class DungeonWorld {
       );
   }
 
-  contactEffects(player: ControllerState, result: ControllerUpdate, dt: number, floor: string) {
+  contactEffects(player: ControllerState, result: ControllerUpdate, floor: string) {
     const fx = this.shotgunBlastVfx;
     if (
       fx &&
@@ -2180,9 +2185,7 @@ export class DungeonWorld {
       fx.contacts.update(
         player,
         result,
-        dt,
         this.shotRoom,
-        this.isShotgunEquipped,
         this.reducedMotion,
         floor,
         this.crouchOffset,

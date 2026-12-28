@@ -5,7 +5,7 @@ import type { GameAudio } from "../audio/GameAudio";
 import type { DungeonData } from "../dungeon/types";
 import { parseBiomeId } from "../systems/BiomeIdentity";
 import { waitForFrame } from "../ui/waitForFrame";
-import { holdThreshold } from "../ui/Threshold";
+import { holdThreshold, takeArrivalMovement } from "../ui/Threshold";
 import { menuCorridor } from "../world/MenuCorridor";
 import { findRoomEntrance } from "../world/RoomEntrance";
 import type { DungeonWorld } from "../world/DungeonWorld";
@@ -30,9 +30,7 @@ export class MenuArrival {
   phase = 0;
   private pending = false;
   private walking = false;
-  private readonly held = new Set<string>();
-  private movement?: AbortController;
-  equipment = 0;
+  private movement?: ReturnType<typeof takeArrivalMovement>;
 
   constructor(
     private shell: HTMLElement,
@@ -49,36 +47,19 @@ export class MenuArrival {
     return !!this.crossing || this.retry;
   }
 
-  // A key can go down in the results passage, before the threshold eats
-  // shortcuts and before the mapper clears menu actions. Track releases too.
+  // Results and retries start before there is a caption to take over.
   listenForMovement() {
-    if (this.movement) return;
-    this.movement = new AbortController();
-    const options = { capture: true, signal: this.movement.signal };
-    window.addEventListener(
-      "keydown",
-      (e) => {
-        if (!e.repeat && !e.altKey && !e.metaKey && !e.ctrlKey && /^Key[WASD]$/.test(e.code))
-          this.held.add(e.code);
-      },
-      options,
-    );
-    window.addEventListener("keyup", (e) => this.held.delete(e.code), options);
-    // Moving focus from the results button to the canvas also fires a
-    // capturing blur. Clear physical state only if the window loses focus.
-    window.addEventListener("blur", () => this.held.clear(), { signal: options.signal });
-    document.addEventListener("visibilitychange", () => this.held.clear(), options);
+    this.movement ??= takeArrivalMovement();
   }
 
   restoreMovement(input: InputMapper, playable: boolean) {
     if (!this.movement) return;
-    if (playable && this.pending && this.held.size) {
+    if (playable && this.pending && this.movement.held.size) {
       input.setContext({ menuOpen: false });
-      for (const key of this.held) input.keyDown(key);
+      for (const key of this.movement.held) input.keyDown(key);
     }
-    this.movement.abort();
+    this.movement.stop();
     this.movement = undefined;
-    this.held.clear();
   }
 
   begin(mood: string, resume: boolean) {
@@ -221,7 +202,6 @@ export class MenuArrival {
       menuCorridor.park();
     }
     this.darken(1 - smooth(progress, 0, 0.84));
-    this.equipment = smooth(progress, 0.23, 0.9);
     const camera = this.camera;
     camera.position.copy(this.eye);
     camera.quaternion.copy(this.orientation);
@@ -255,9 +235,8 @@ export class MenuArrival {
       this.finish = undefined;
     }
     if (!this.pending) {
-      this.movement?.abort();
+      this.movement?.stop();
       this.movement = undefined;
-      this.held.clear();
     }
     this.veil?.remove();
     this.veil = undefined;

@@ -82,7 +82,7 @@ export class ItemBreaks {
   private lastShells = 0;
   private load = 0;
 
-  private jam = 0;
+  private breakSoundDelay = 0;
   constructor(
     private readonly audio: GameAudio,
     private readonly onBreak: () => void,
@@ -98,7 +98,7 @@ export class ItemBreaks {
     this.wasArmed = world.isShotgunEquipped;
     this.load = 0;
     this.lastShells = world.shotgunShells;
-    this.left = this.jam = 0;
+    this.left = this.breakSoundDelay = 0;
     this.pending.length = 0;
 
     this.line.textContent = "";
@@ -265,13 +265,10 @@ export class ItemBreaks {
   }
   cross(world: DungeonWorld) {
     if (world.isShotgunEquipped) {
-      this.jam = 0.001;
+      this.breakSoundDelay = 0.055;
       this.queue("shotgun");
     }
     if (world.isMapRevealed) this.queue("map");
-  }
-  get breakAge() {
-    return this.jam;
   }
   frame(delta: number, world: DungeonWorld, playing: boolean, crossing: boolean) {
     if (!playing && !crossing) {
@@ -281,11 +278,9 @@ export class ItemBreaks {
     if (this.root.hidden) this.root.hidden = false;
     this.age += delta;
     this.advance(delta);
-    if (this.jam > 0) {
-      // Follow the visible fracture even if the first gate frame takes a while.
-      if (this.jam < 0.056 && this.jam + delta >= 0.056) this.audio.playShotgunBreak();
-      this.jam += delta;
-      if (this.jam > 0.45) this.jam = 0;
+    if (this.breakSoundDelay > 0) {
+      this.breakSoundDelay = Math.max(0, this.breakSoundDelay - delta);
+      if (!this.breakSoundDelay) this.audio.playShotgunBreak();
     }
     if (crossing) {
       this.wasArmed = false;

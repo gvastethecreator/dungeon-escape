@@ -165,11 +165,14 @@ const STARTUP_AUDIO_ASSETS: readonly AudioAssetId[] = [
   "ui-metal",
 ];
 
+const SUN_SOUNDS = ["sun-charge", "sun-fall", "sun-strike"] as const;
+
 /**
  * Play-path sounds that must be resident before the first likely interaction.
  * They stay out of the blocking unlock set and enter the throttled route queue.
  */
 const PLAY_AUDIO_PREFETCH_ASSETS: readonly AudioAssetId[] = [
+  ...SUN_SOUNDS,
   "chest-open",
   "chest-reward",
   "dash",
@@ -561,7 +564,7 @@ export class GameAudio {
   private voiceRoom?: GainNode;
   private roomSize: RoomSize = "room";
   private duckUntil = 0;
-  private sunHush = false;
+  private sunPhase: "idle" | "charge" | "fall" = "idle";
   private blastUntil = 0;
   private firstPump?: { at: number; source?: AudioBufferSourceNode };
 
@@ -810,7 +813,7 @@ export class GameAudio {
       this.play("pickup");
       return;
     }
-    if (pickup.kind === "luminous-ward") void this.ensureAsset("sun-strike");
+    if (pickup.kind === "luminous-ward") void this.ensureAssets(SUN_SOUNDS);
     this.playAsset(audioAssetForPickup(pickup.kind), pickup.position);
     this.preparePlayerLines(pickup.kind === "shotgun", pickup.kind === "phoenix-egg");
     if (pickup.kind === "key" && pickup.keyId)
@@ -1208,7 +1211,7 @@ export class GameAudio {
     if (paused) {
       this.stopLine();
       this.endPhoenixMix();
-      this.sunHush = false;
+      for (const voice of this.voices) if (voice.id.startsWith("sun-")) this.fade(voice);
     } else if (this.paused) {
       this.previewRequest++;
       this.previewSource?.stop();
@@ -1291,11 +1294,12 @@ export class GameAudio {
     this.secondLayer = null;
     this.loadingBed = null;
     this.strides.clear();
-    for (const voice of this.voices) if (voice.point) this.fade(voice);
+    for (const voice of this.voices)
+      if (voice.point || voice.id.startsWith("sun-")) this.fade(voice);
     this.pendingPlayback.clear();
     this.duckUntil = 0;
     this.blastUntil = 0;
-    this.sunHush = false;
+    this.sunPhase = "idle";
     this.applyMix();
     if (this.ambienceSource) {
       try {
@@ -1896,28 +1900,27 @@ export class GameAudio {
     this.musicTrack = null;
   }
 
-  hushForSun(charging: boolean): void {
-    if (this.sunHush === charging) return;
-    this.sunHush = charging;
-    if (this.context && this.master && !this.muted && !this.paused)
-      this.master.gain.setTargetAtTime(
-        charging ? SILENT_GAIN : 0.76,
-        this.context.currentTime,
-        charging ? 0.016 : 0.004,
-      );
+  syncSun(phase: typeof this.sunPhase): void {
+    if (this.sunPhase === phase) return;
+    this.sunPhase = phase;
+    // Follow simulation edges. A lost target can cancel either cue without a strike.
+    for (const voice of this.voices)
+      if (voice.id === "sun-charge" || voice.id === "sun-fall") this.fade(voice);
+    this.applyMix();
+    if (phase !== "idle") this.playAsset(phase === "charge" ? "sun-charge" : "sun-fall");
   }
 
   private lastRupture = -Infinity;
   playEnemySound(sound: EnemySound): void {
-    if ((sound.power || sound.kind === "sunlight") && this.context) {
+    if (sound.power && this.context) {
       const now = this.context.currentTime;
       // Limit overlapping cries in a cascade. Leave room for the bell.
-      if (now - this.lastRupture < 0.058 && sound.power && sound.power !== "brand") return;
+      if (now - this.lastRupture < 0.058 && sound.power !== "brand") return;
       this.lastRupture = now;
       const dry = sound.voice === "husk" || sound.voice === "imp";
       const spectral = sound.voice === "ghost" || sound.voice === "white-eyed-shadow";
       const ice = sound.power === "ice";
-      const hot = sound.power === "fire" || sound.kind === "sunlight";
+      const hot = sound.power === "fire";
       const tear = this.playAsset(
         ice
           ? "ice-break"
@@ -2106,7 +2109,8 @@ export class GameAudio {
     let candidate: Voice | undefined;
     let farthest = priority || !point ? -1 : this.distance(point);
     for (const voice of this.voices) {
-      if (voice.id === "pursuer" || voice.source === this.speaking) continue;
+      if (voice.id === "pursuer" || voice.id.startsWith("sun-") || voice.source === this.speaking)
+        continue;
       const distance = voice.point ? this.distance(voice.point) : 0;
       if (distance > farthest) {
         candidate = voice;
@@ -2139,6 +2143,11 @@ export class GameAudio {
       return;
     }
     if (!buffer) {
+      // A late decode could play after cancellation or over the next phase.
+      if (id.startsWith("sun-")) {
+        void this.ensureAsset(id);
+        return;
+      }
       this.pendingPlayback.set(id, {
         position: position ? { ...position } : undefined,
         gainScale,
@@ -2164,7 +2173,7 @@ export class GameAudio {
       }
       return;
     }
-    if (!this.reserve(position, id === "pursuer")) return;
+    if (!this.reserve(position, id === "pursuer" || id === "sun-strike")) return;
     const call = take?.action === "alert" || take?.action === "hunt";
     if (id === "pursuer" || call) this.room?.duck();
     if (
@@ -2365,15 +2374,21 @@ export class GameAudio {
     return this.nearestAnchor(this.frame.enemies, maxDistance) as EnemyAudioAnchor | null;
   }
 
+  private get sunDuck(): number {
+    if (this.paused || !this.effectsVolume || !this.groupLevels.sfx) return 1;
+    if (this.sunPhase === "fall") return 0.18;
+    return this.sunPhase === "charge" ? 0.48 : 1;
+  }
+
   private applyMix(): void {
     const context = this.context;
     const master = this.master;
     if (!context || !master) return;
     const now = context.currentTime;
     master.gain.setTargetAtTime(
-      this.muted || this.away ? 0 : this.sunHush ? SILENT_GAIN : 0.76 * this.mix.masterVolume,
+      this.muted || this.away ? 0 : 0.76 * this.mix.masterVolume,
       now,
-      this.sunHush ? 0.016 : 0.03,
+      0.03,
     );
     for (const [group, gain] of this.channelOutputs) {
       const gate = this.groups.get(group)!;
@@ -2381,7 +2396,7 @@ export class GameAudio {
       const active = gate === gain || !this.paused;
       const level = group === "music" && this.musicMuted ? 0 : this.outputLevel(group);
       const bed = group === "music" || group === "ambience";
-      const attack = this.blastUntil && (bed || group === "threat");
+      const attack = (this.blastUntil && (bed || group === "threat")) || (bed && this.sunDuck < 1);
       gain.gain.setTargetAtTime(
         level,
         now,
@@ -2405,8 +2420,12 @@ export class GameAudio {
     const bed = group === "music" || group === "ambience";
     const duck =
       this.blastUntil && (bed || group === "threat") ? 0.32 : this.duckUntil && bed ? 0.66 : 1;
+    const attenuation = bed ? Math.min(this.sunDuck, duck) : duck;
     return (
-      this.groupLevels[group] * preference * duck * (group === "ambience" && this.hunted ? 0.63 : 1)
+      this.groupLevels[group] *
+      preference *
+      attenuation *
+      (group === "ambience" && this.hunted ? 0.63 : 1)
     );
   }
 }

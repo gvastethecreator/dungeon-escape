@@ -12,9 +12,7 @@ type Throw = (
   delay?: number,
 ) => void;
 
-// Contact only. Hands own the swing, the simulation still owns all damage.
 export class ContactDust {
-  private age = 1;
   private dashing = false;
   private readonly origin = new Vector3();
   private readonly at = new Vector3();
@@ -27,36 +25,25 @@ export class ContactDust {
   update(
     player: ControllerState,
     step: ControllerUpdate,
-    dt: number,
     room: ShotgunRoom,
-    armed: boolean,
     reduced: boolean,
     floor: string,
     crouch: number,
   ) {
-    const last = this.age;
-    this.age = armed ? 1 : last + dt;
-    if (step.firePressed && !armed && this.age >= 0.32) this.age = 0;
-    const punch = !armed && last < 0.14 && this.age >= 0.14;
     const land = step.landed && player.landingSpeed > 2;
     const brake = this.dashing && !player.dashing && player.grounded;
     this.dashing = player.dashing;
-    if (!punch && !step.wallJumped && !step.dashStarted && !land && !brake) return false;
-    const rushing =
-      !punch && step.dashStarted && Math.hypot(player.velocityX, player.velocityZ) > 1;
+    if (!step.wallJumped && !step.dashStarted && !land && !brake) return false;
+    const rushing = step.dashStarted && Math.hypot(player.velocityX, player.velocityZ) > 1;
     const yaw = rushing ? Math.atan2(-player.velocityX, -player.velocityZ) : player.lookYaw;
     const x = Math.cos(yaw),
       z = -Math.sin(yaw);
     const origin = this.origin.copy(player.position);
     origin.y -= crouch;
-    if (punch || step.wallJumped) {
-      const pitch = player.lookPitch;
-      this.ray.set(z * Math.cos(pitch), Math.sin(pitch), -x * Math.cos(pitch));
-      if (step.wallJumped) {
-        this.ray.set(-player.velocityX, 0, -player.velocityZ).normalize();
-        origin.y -= 0.32;
-      }
-      return this.strike(room, punch, reduced);
+    if (step.wallJumped) {
+      this.ray.set(-player.velocityX, 0, -player.velocityZ).normalize();
+      origin.y -= 0.32;
+      return this.wallJump(room, reduced);
     }
     if (reduced) return false;
     // The first scuff is overtaken at dash speed. The braking foot
@@ -120,34 +107,16 @@ export class ContactDust {
     return true;
   }
 
-  private strike(room: ShotgunRoom, punch: boolean, reduced: boolean) {
+  private wallJump(room: ShotgunRoom, reduced: boolean) {
     const { ray, origin, normal, at, velocity, surface } = this;
-    const limit = punch ? 1.12 : 0.97;
-    const border = shotSurface(room, origin, ray, punch ? 1.7 : limit, normal);
-    let depth = shotScenery(room, origin, ray, border, normal, surface);
-    let flesh = false;
-    if (punch)
-      for (const a of room.props?.enemyRuntime?.actors ?? []) {
-        if (a.defeated || a.phaseVisibility < 0.2 || a.spawnReveal < 0.3) continue;
-        const dx = a.position.x - origin.x,
-          dz = a.position.z - origin.z;
-        const forward = dx * ray.x + dz * ray.z;
-        const flat = Math.hypot(ray.x, ray.z);
-        if (flat < 0.1 || forward < 0.16 || Math.abs(dx * ray.z - dz * ray.x) > 0.46 * flat)
-          continue;
-        const d = forward / (flat * flat);
-        if (d > 1.7 || d >= depth) continue;
-        const h = origin.y + ray.y * d - (room.floor ?? 0);
-        if (Math.abs(h - a.position.y) > a.baseScale.y * 0.52) continue;
-        depth = d;
-        flesh = true;
-        normal.copy(ray).negate();
-      }
-    if (!Number.isFinite(depth) || (!flesh && depth > limit)) return false;
-    at.copy(origin).addScaledVector(ray, Math.max(0.18, depth - (flesh ? 0.24 : 0.08)));
-    const metal = !flesh && room.metal && !surface.wood;
-    const tint = flesh ? 0xf7dab0 : surface.wood ? 0xd3975d : 0xd1c3aa;
-    for (let i = 0; i < (reduced ? 3 : punch ? 13 : 18); i++) {
+    const limit = 0.97;
+    const border = shotSurface(room, origin, ray, limit, normal);
+    const depth = shotScenery(room, origin, ray, border, normal, surface);
+    if (!Number.isFinite(depth) || depth > limit) return false;
+    at.copy(origin).addScaledVector(ray, Math.max(0.18, depth - 0.08));
+    const metal = room.metal && !surface.wood;
+    const tint = surface.wood ? 0xd3975d : 0xd1c3aa;
+    for (let i = 0; i < (reduced ? 3 : 18); i++) {
       const a = i * 2.4 + Math.random() * 0.84;
       velocity.set(Math.sin(a), Math.cos(a), Math.sin(a + 1.1));
       velocity
@@ -155,18 +124,9 @@ export class ContactDust {
         .multiplyScalar(0.61 + Math.random() * 1.8);
       velocity.addScaledVector(normal, 0.25 + Math.random() * 0.91);
       if (metal) velocity.y += 0.5;
-      if (flesh) velocity.y += 0.85;
       const wait = Math.random() * 0.047;
       if (i < 3) {
-        this.emit(
-          "powder",
-          at,
-          velocity,
-          (flesh ? 0.46 : 0.31) + Math.random() * 0.23,
-          tint,
-          0.29 + 0.07 * i,
-          wait,
-        );
+        this.emit("powder", at, velocity, 0.31 + Math.random() * 0.23, tint, 0.29 + 0.07 * i, wait);
       } else if (metal && i % 4) {
         this.emit(
           "ember",
@@ -179,7 +139,7 @@ export class ContactDust {
         );
       } else {
         this.emit(
-          !flesh && surface.wood ? "debris" : "chip",
+          surface.wood ? "debris" : "chip",
           at,
           velocity,
           0.014 + Math.random() * 0.023,

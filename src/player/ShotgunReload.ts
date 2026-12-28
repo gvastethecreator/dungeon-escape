@@ -1,7 +1,5 @@
 import {
-  Euler,
   MathUtils,
-  Quaternion,
   CylinderGeometry,
   RingGeometry,
   BoxGeometry,
@@ -15,13 +13,14 @@ import { cartridge } from "../world/Cartridge";
 import { preserveItemExposure } from "../world/PickupMaterial";
 import { softenCloseLight } from "../world/CloseLight";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { createReloadHand } from "./ReloadHand";
 import { ITEM_RULES } from "../game/ItemRules";
 
 const ease = MathUtils.smoothstep;
 
 // Feed the shell along -Z. The throat is a real open tube, deep enough
 // to conceal the primer as it passes the lip, even from the side.
-const feedX = -0.057,
+const feedX = -0.068,
   feedY = 0.004,
   lipZ = -0.076;
 function loadingGate() {
@@ -40,7 +39,7 @@ function loadingGate() {
   const throat = new CylinderGeometry(0.022, 0.022, 0.13, 16, 1, true)
     .rotateX(Math.PI / 2)
     .translate(0, 0, -0.065);
-  const bed = new BoxGeometry(0.012, 0.054, 0.113).translate(0.021, 0, 0.052);
+  const bed = new BoxGeometry(0.012, 0.054, 0.113).translate(0.028, 0, 0.052);
   const collar = new CylinderGeometry(0.028, 0.028, 0.019, 16, 1, true)
     .rotateX(Math.PI / 2)
     .translate(0, 0, -0.0095);
@@ -56,55 +55,73 @@ function loadingGate() {
 
 export function createReload(gun: PumpShotgunAssembly) {
   const round = cartridge(false);
-  const wrist = new Quaternion();
-  const angle = new Euler();
+  const hand = gun.support!;
+  const glove = createReloadHand(hand);
   round.scale.setScalar(1.06);
   const gate = loadingGate();
-  gun.root.add(round, gate);
-  const hand = gun.support!;
+  gun.root.add(round, gate, glove);
   let cant = 0;
+  let feeding = false;
   return {
     round,
     gate,
+    glove,
     reset() {
       cant = 0;
-      gate.visible = round.visible = false;
+      feeding = false;
+      hand.visible = true;
+      glove.visible = gate.visible = round.visible = false;
     },
-    // The left wrist leaves the slide, dips below the frame, lifts a fresh
-    // round to the open receiver, then drives it home with the thumb.
     pose(dt: number, remaining: number, reduced: boolean, interrupted: boolean) {
-      cant = interrupted ? 0 : MathUtils.clamp(cant + dt * (remaining ? 7 : -6), 0, 1);
+      cant = interrupted ? 0 : MathUtils.clamp(cant + dt * (remaining ? 7 : -4.8), 0, 1);
       const hold = ease(cant, 0, 1);
-      gate.visible = round.visible = false;
-      if (!hold) return 0;
+      gate.visible = round.visible = glove.visible = false;
+      hand.visible = true;
+      if (!hold) {
+        feeding = false;
+        return 0;
+      }
       const t = remaining ? 1 - remaining / ITEM_RULES.loadSeconds : 1;
-      const dip = ease(t, 0, 0.2) - ease(t, 0.21, 0.46);
-      const push = ease(t, 0.55, 0.96);
       const weight = reduced ? 0.32 : 1;
-      const pull = dip * weight;
-      const enter = ease(t, 0.24, 0.46);
-      const z = lipZ + 0.041 + 0.07 * (1 - enter) - 0.121 * push;
-      const x = feedX - 0.071 * (1 - enter);
-      const y = feedY - 0.46 * pull;
-      // Thumb stays on the brass head while the paper hull slides under the rim.
-      const release = ease(t, 0.96, 1);
-      hand.position.set(
-        (x + 0.012) * hold,
-        (y + 0.038) * hold,
-        (z + 0.433 + 0.055 * release) * hold,
-      );
-      // Counter the receiver roll so the elbow stays below the sight line.
-      hand.quaternion.premultiply(
-        wrist.setFromEuler(
-          angle.set(-0.105 * hold * weight, -0.63 * hold * weight, 0.67 * hold * weight, "ZXY"),
-        ),
-      );
       gun.bolt.position.z += 0.109 * hold;
-      gate.visible = hold > 0.32;
-      round.visible = t > 0.2 && t < 0.98;
-      round.rotation.set(-Math.PI / 2, 0, 0.23 * (1 - enter), "ZXY");
-      round.position.set(x, y, z);
-      return hold * weight;
+      gate.visible = true;
+      gate.position.x = feedX * hold;
+
+      // Change grips below the frame. The same loaded glove carries every
+      // subsequent round until it has released the last one.
+      const pickup = 0.19;
+      if (remaining && t >= pickup) feeding = true;
+      if (!remaining && cant <= 0.55) feeding = false;
+      hand.visible = !feeding;
+      glove.visible = feeding;
+      if (!feeding) {
+        const pull = remaining ? ease(t, 0, pickup) : ease(cant, 0, 0.55);
+        hand.position.set(-0.15 * pull, -0.56 * pull, 0.32 * pull);
+      } else {
+        const collecting = t < pickup;
+        const dip = !remaining
+          ? 1 - ease(cant, 0.55, 1)
+          : collecting
+            ? ease(t, 0, pickup)
+            : (1 - ease(t, pickup, 0.54)) ** 1.6;
+        const push = collecting ? 1 : ease(t, 0.54, 0.91);
+        const clear = ease(dip, 0, 0.45);
+        const lift = ease(dip, 0.05, 1);
+        const tilt = 0.32 * clear * weight;
+        const x = feedX - 0.076 * clear - 0.09 * lift;
+        const y = feedY - 0.49 * dip;
+        const z = lipZ + 0.041 + 0.059 * clear + 0.094 * lift;
+        // The thumb extends 53 mm past the retreating fingers. The spring
+        // takes the last few millimetres once the rim has cleared the lip.
+        glove.position.set(x, y, z - 0.039 * push);
+        glove.rotation.x = tilt;
+        glove.morphTargetInfluences![0] = push * (1 - clear);
+        round.visible = !collecting && t < 0.97;
+        round.rotation.x = -Math.PI / 2 + tilt;
+        round.position.set(x, y, z - 0.092 * push - 0.024 * ease(t, 0.91, 0.97));
+      }
+      const pressure = ease(t, 0.67, 0.89) - ease(t, 0.89, 1);
+      return hold * weight * (1 - 0.055 * pressure * weight);
     },
   };
 }

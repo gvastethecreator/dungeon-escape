@@ -149,7 +149,14 @@ describe("first-person hand torch", () => {
     expect(Math.max(...offsets) - Math.min(...offsets)).toBeGreaterThan(0.004);
     const restPitch = torch.flame.rotation.x;
     const restRoll = torch.flame.rotation.z;
-    const restFlameX = torch.flame.position.x;
+    const wick = torch.root.getObjectByName("Torch flame socket")!;
+    const root = wick.position.clone();
+    const rings = torch.flame.geometry.getAttribute("position");
+    expect(torch.flame.position.equals(root)).toBe(true);
+    expect(
+      new THREE.Box3().setFromBufferAttribute(rings as THREE.BufferAttribute).max.z,
+    ).toBeGreaterThan(0.1);
+    const tip = rings.getX(0);
 
     for (let i = 0; i < 24; i += 1) {
       torch.update(1 / 30, i * 0.033, {
@@ -163,12 +170,14 @@ describe("first-person hand torch", () => {
       });
     }
     expect(torch.flame.rotation.z).toBeLessThan(restRoll);
-    expect(torch.flame.position.x).toBeGreaterThan(restFlameX);
+    expect(torch.flame.position.equals(root)).toBe(true);
+    expect(rings.getX(0)).toBeGreaterThan(tip);
 
     const flameMaterial = Array.isArray(torch.flame.material)
       ? torch.flame.material[0]
       : torch.flame.material;
     expect(isNoiseFlameMaterial(flameMaterial)).toBe(true);
+    expect(flameMaterial.depthTest).toBe(true);
     const leanHandles = (flameMaterial as THREE.ShaderMaterial).userData?.noiseFlameHandles as
       | { uLean: { value: number } }
       | undefined;
@@ -195,6 +204,22 @@ describe("first-person hand torch", () => {
     }
     expect(torch.flame.rotation.x).toBeGreaterThan(restPitch);
     expect(emberHandles!.uWind.value.y).toBeGreaterThan(0);
+
+    const runningPitch = torch.flame.rotation.x;
+    const runningRoll = torch.flame.rotation.z;
+    torch.update(1 / 60, 2, { ...idle, swayYaw: 0.07 });
+    expect(torch.flame.rotation.x).toBeGreaterThan(0);
+    expect(torch.flame.rotation.x).toBeLessThan(runningPitch);
+    expect(torch.flame.rotation.z).toBeGreaterThan(runningRoll);
+    torch.update(1 / 60, 2 + 1 / 60, { ...idle, swayYaw: 0.07 });
+    expect(torch.flame.rotation.z).toBeGreaterThan(restRoll);
+    for (let i = 0; i < 60; i++) torch.update(1 / 60, 2 + (i + 2) / 60, idle);
+    expect(torch.flame.rotation.x).toBeCloseTo(0, 4);
+    expect(torch.flame.rotation.z).toBeCloseTo(0, 4);
+    torch.update(1 / 30, 3, { ...idle, motionScale: 0, velocityX: 5, swayYaw: 0.07 });
+    expect(torch.flame.rotation.z).toBe(0);
+    expect(rings.getX(0)).toBeCloseTo(0, 5);
+    expect(torch.flame.position.equals(root)).toBe(true);
 
     expect(setNoiseFlameLean(flameMaterial, 0.2)).toBe(true);
     expect(setNoiseFlameWind(flameMaterial, 0.1, -0.05)).toBe(true);

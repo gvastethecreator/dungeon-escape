@@ -1,4 +1,3 @@
-import { createShotgunFracture } from "./ShotgunFracture";
 import * as THREE from "three";
 import { createReload } from "./ShotgunReload";
 import { softenCloseLight } from "../world/CloseLight";
@@ -16,8 +15,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
   const torchSoftness = new THREE.Uniform(0);
   softenCloseLight(gun.material, torchSoftness);
   softenCloseLight(gun.support!.material, torchSoftness);
-  const detach = batchPumpShotgunForRuntime(gun)!;
-  const fracture = createShotgunFracture(gun, detach);
+  batchPumpShotgunForRuntime(gun);
   const root = new THREE.Group();
   root.name = "First-person shotgun";
   root.add(gun.root);
@@ -51,20 +49,13 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
     dry = 1,
     tuck = 0,
     drop = 0,
+    brace = 0,
     slide = 0,
     fired = false;
   const pose = new THREE.Euler(0, 0, 0, "YXZ"),
     offset = new THREE.Quaternion();
   const resources = new ThreeResourceDisposer();
-  function poseGun(
-    x: number,
-    y: number,
-    z: number,
-    pitch: number,
-    yaw: number,
-    roll = 0,
-    view = camera,
-  ) {
+  function poseGun(x: number, y: number, z: number, pitch: number, yaw: number, roll = 0) {
     // Zero the upper bore at 4.5 m, even when the viewmodel compresses near stone.
     const range = SHOTGUN_ZERO_DISTANCE / root.scale.x + z;
     const horizontal = Math.hypot(x, range);
@@ -77,9 +68,9 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       .applyQuaternion(root.quaternion)
       .multiplyScalar(root.scale.x)
       .add(root.position);
-    if (view) {
-      root.position.applyQuaternion(view.quaternion).add(view.position);
-      root.quaternion.premultiply(view.quaternion);
+    if (camera) {
+      root.position.applyQuaternion(camera.quaternion).add(camera.position);
+      root.quaternion.premultiply(camera.quaternion);
     }
   }
   function ignite(on: boolean) {
@@ -88,7 +79,6 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
   }
   return {
     root,
-    glove: gun.support!,
     shellPort: gun.shellPort,
     muzzleOffset,
     attach(view: THREE.Camera, scene: THREE.Object3D) {
@@ -100,19 +90,17 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
     },
     setWarmupVisible(show: boolean) {
       root.visible = show;
-      detach(show);
-      reload.round.visible = reload.gate.visible = show;
+      reload.glove.visible = reload.round.visible = reload.gate.visible = show;
       ignite(show);
       if (show) poseGun(0.176, -0.227, -0.591, 0, 0);
     },
     reset() {
       reload.reset();
-      fracture(0, false);
       age = 2;
       frames = 3;
       raise = 1;
       dry = 1;
-      slide = tuck = drop = 0;
+      slide = brace = tuck = drop = 0;
       fired = false;
       ignite(false);
     },
@@ -140,9 +128,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       reduced = false,
       warmth = 0,
       exposure = 1,
-      breakAge = 0,
       torchBurn = 0,
-      view = camera,
     ) {
       const motion = reduced ? 0 : m.motionScale;
       // End the whole return with the rack, including a restored or cancelled pump.
@@ -150,27 +136,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       const heat = fired || (++frames < 2 && t < 0.041);
       ignite(heat);
       thread.visible = t > 0.09 && t < 0.74;
-      // Reuse the warm smoke batch for a brief fan of hot filings at the breech.
-      if (breakAge > 0 && !reduced) {
-        thread.visible = true;
-        threadMaterial.opacity = ease(breakAge, 0.025, 0.05) * (1 - ease(breakAge, 0.16, 0.36));
-        threadMaterial.color.setHex(0xffbc52);
-        for (let i = 0; i < thread.count; i++) {
-          const angle = i * 2.4;
-          const reach = (1.05 + 0.48 * Math.sin(i * 17)) * Math.max(0, breakAge - 0.035);
-          puff.position.set(
-            -0.035 + Math.cos(angle) * reach,
-            (1.13 + Math.sin(angle)) * reach - 5 * breakAge * breakAge,
-            0.79 - reach * 0.34,
-          );
-          puff.rotation.z = angle - 1.57;
-          puff.scale.set(0.022, 0.072 + 0.021 * Math.sin(i), 1);
-          puff.updateMatrix();
-          thread.setMatrixAt(i, puff.matrix);
-        }
-        thread.instanceMatrix.needsUpdate = true;
-      } else if (thread.visible) {
-        threadMaterial.color.setHex(0xd7c4ab);
+      if (thread.visible) {
         threadMaterial.opacity = (reduced ? 0.09 : 0.215) * (1 - ease(t, 0.17, 0.74));
         for (let i = 0; i < thread.count; i++) {
           const h = (i + 0.4) / thread.count;
@@ -197,10 +163,9 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       // Tucking against a wall turns the gun away from the fire. Leave room
       // for that grazing light and for the brief pulse of the muzzle flash.
       const peak = 11 + 5 * wall + 48 * power;
-      // The exit camera passes through the lantern while the pieces separate.
-      torchSoftness.value = breakAge > 0 ? 1 / 6 : torchBurn / peak;
+      torchSoftness.value = torchBurn / peak;
       // The muzzle light is very close to the camera. Limit its peak without tinting the albedo.
-      const gain = breakAge > 0 ? 0.52 : 1.12 / (1 + 0.58 * warmth + 0.35 * exposure + power * 3.5);
+      const gain = 1.12 / (1 + 0.58 * warmth + 0.35 * exposure + power * 3.5);
       gun.material.color.setScalar(gain);
       gun.support!.material.color.setScalar(gain);
       // Strike on the firing frame, then settle the shoulder before the muzzle.
@@ -242,11 +207,14 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       tuck += (Math.max(wall, m.sprinting ? 1 : 0) - tuck) * smooth;
       drop += ((m.grounded ? 0 : 1) - drop) * smooth;
       slide += (pace - slide) * smooth;
+      // Draw the stock into the shoulder as the feet go forward. The elbow
+      // catches up after the initial dip and trails the rise out of the slide.
+      brace += ((m.sliding ? 1 : 0) - brace) * (1 - Math.exp(-dt * 9));
+      const fold = brace * motion;
       const draw = 1 - ease(raise, 0, 0.46);
       const inspect = Math.sin(Math.PI * ease(raise, 0, 0.78));
       gun.support!.position.set(0, 0, 0);
-      const split = fracture(breakAge, reduced);
-      const cant = reload.pose(dt, load, reduced, fired || breakAge > 0);
+      const cant = reload.pose(dt, load, reduced, fired);
       const reach = reduced ? 0 : draw;
       const lower = reduced ? 0 : 1 - ease(raise, 0.086, 0.241);
       const bob =
@@ -260,48 +228,37 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       // Compress about the eye as stone approaches. This preserves the screen
       // pose and keeps the slide and its hand on the same side of the wall.
       root.scale.setScalar(THREE.MathUtils.lerp(viewScale, 0.215, ease(wall, 0.4, 0.95)));
-      if (split) {
-        const { turn, angle } = split;
-        root.scale.setScalar(0.34);
-        poseGun(
-          0.176 - 0.2 * turn,
-          -0.227 + 0.12 * turn,
-          -0.591 - 0.3 * turn,
-          angle.x,
-          angle.y,
-          angle.z,
-          view,
-        );
-      } else
-        poseGun(
-          0.176 -
-            0.104 * down +
-            0.039 * Math.sin(step - 0.49) * slide +
-            m.swayYaw * 0.38 * motion -
-            0.025 * inspect * rackWeight +
-            0.038 * cant,
-          -0.227 -
-            0.042 * down +
-            bob -
-            0.38 * lower -
-            dip +
-            0.018 * recoil -
-            0.022 * rack.dip * rackWeight +
-            0.006 * inspect * rackWeight +
-            m.swayPitch * 0.4 * motion +
-            0.063 * cant,
-          -0.591 -
-            0.065 * reach +
-            0.153 * recoil +
-            0.063 * lean -
-            0.018 * inspect * rackWeight +
-            0.006 * tap -
-            0.047 * cant,
-          0.204 * recoil + 0.105 * cant - 0.31 * lower - 0.018 * tap + rack.pitch * rackWeight,
-          0.09 * reach + 0.021 * inspect * rackWeight + 0.023 * side * recoil + 0.63 * cant,
-          -0.67 * cant - 0.063 * recoil * motion,
-          view,
-        );
+      poseGun(
+        0.176 -
+          0.104 * down +
+          0.039 * Math.sin(step - 0.49) * slide +
+          m.swayYaw * 0.38 * motion -
+          0.054 * fold -
+          0.025 * inspect * rackWeight +
+          0.038 * cant,
+        -0.227 -
+          0.042 * down +
+          bob -
+          0.38 * lower -
+          dip +
+          0.026 * fold +
+          0.018 * recoil -
+          0.022 * rack.dip * rackWeight +
+          0.006 * inspect * rackWeight +
+          m.swayPitch * 0.4 * motion +
+          0.063 * cant,
+        -0.591 -
+          0.065 * reach +
+          0.153 * recoil +
+          0.046 * fold +
+          0.063 * lean -
+          0.018 * inspect * rackWeight +
+          0.006 * tap -
+          0.047 * cant,
+        0.204 * recoil + 0.105 * cant - 0.31 * lower - 0.018 * tap + rack.pitch * rackWeight,
+        0.09 * reach + 0.021 * inspect * rackWeight + 0.023 * side * recoil + 0.63 * cant,
+        -0.67 * cant - 0.063 * recoil * motion,
+      );
       age += dt;
       dry += dt;
       raise += dt;

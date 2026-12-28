@@ -285,11 +285,6 @@ cue("power-phoenix-revive",-19,(0,thud,.79),(.11,airborne,1),(.26,flap,.65),
     (1.2,take(hearth,1.33,1.4,.88),.27))
 cue("power-cull-brand-kill",-20,(0,swish,.91),(.028,steel,.62),(.079,take(bone,.39,0,.72),.68),(.12,take(pop,.469,.02,.85),.34))
 
-# A short flare over a low body hit, then a thin bronze ring in the room.
-cue("sun-strike",-20,(0,thud,.91),(.009,take(flare,.71,.02,1.23),.94),
-    (.045,take(pop,.45,.02,.88),.66),(.052,take(bell,.97,.01,.83,180,5400),.38),
-    (.14,take(tinkle,.56,.17,.7),.29))
-
 pickups = {
     "resolve":[(0,take(cloth,.29,.08),.36),(.045,sap,.83),(.145,take(ceramic,.19,0,1.16),.51)],
     "time-freeze":[(0,crust,1),(.12,shards,.46),(.27,take(glacier/"Ice,Block,Slide,Medium_02.wav",.59),.48)],

@@ -97,8 +97,35 @@ export function lightThreshold(welcome: HTMLElement) {
   }).observe(picker, { attributeFilter: ["hidden"] });
 }
 
+// The picker can cover the page before the game module starts. Observe
+// movement before the caption consumes shortcuts, then transfer ownership
+// to the walk so a release during the fade still cancels the held key.
+function trackArrivalMovement() {
+  const controller = new AbortController();
+  const held = new Set<string>();
+  const options = { capture: true, signal: controller.signal };
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (!e.repeat && !e.altKey && !e.metaKey && !e.ctrlKey && /^Key[WASD]$/.test(e.code))
+        held.add(e.code);
+    },
+    options,
+  );
+  window.addEventListener("keyup", (e) => held.delete(e.code), options);
+  // Moving focus from the results button to the canvas also fires a
+  // capturing blur. Clear physical state only if the window loses focus.
+  window.addEventListener("blur", () => held.clear(), { signal: options.signal });
+  document.addEventListener("visibilitychange", () => held.clear(), options);
+  return { held, stop: () => controller.abort() };
+}
+
 // Keep the live corridor and the selected lettering across the runtime import.
 let threshold: ReturnType<typeof crossThreshold> | undefined;
+
+export function takeArrivalMovement() {
+  return threshold?.takeMovement() ?? trackArrivalMovement();
+}
 
 export function closeThreshold() {
   threshold?.dispose();
@@ -144,6 +171,7 @@ export function crossThreshold(from?: HTMLElement, biome = from?.dataset.biomeId
     delay: !from && document.querySelector(".map-results")?.checkVisibility() ? 100 : 0,
     fill: "backwards",
   });
+  let movement = from ? trackArrivalMovement() : undefined;
   const hurry = () => {
     if (opening.playState === "finished") shorten.abort();
   };
@@ -176,6 +204,11 @@ export function crossThreshold(from?: HTMLElement, biome = from?.dataset.biomeId
     surface,
     ready,
     shorten: shorten.signal,
+    takeMovement() {
+      const tracking = movement;
+      movement = undefined;
+      return tracking;
+    },
     async reveal() {
       const duration = motion.matches ? 180 : shorten.signal.aborted ? 100 : 260;
       const fade = surface.animate([{ opacity: 1 }, { opacity: 1, offset: 0.14 }, { opacity: 0 }], {
@@ -188,6 +221,7 @@ export function crossThreshold(from?: HTMLElement, biome = from?.dataset.biomeId
       surface.style.pointerEvents = "none";
     },
     dispose() {
+      movement?.stop();
       events.abort();
       opening.cancel();
       for (const animation of surface.getAnimations({ subtree: true })) animation.cancel();

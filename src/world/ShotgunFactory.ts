@@ -84,24 +84,13 @@ export function createPumpShotgun(_materials?: DungeonMaterials, held = false) {
 export type PumpShotgunAssembly = ReturnType<typeof createPumpShotgun>;
 
 export function batchPumpShotgunForRuntime({ stock, barrel, support }: PumpShotgunAssembly) {
-  if (support) {
-    // Keep the original barrel available for the split without a second draw while intact.
-    const stockCount = stock.geometry.index!.count;
-    const combined = mergeGeometries([stock.geometry, barrel.geometry]);
-    stock.geometry.dispose();
-    stock.geometry = combined;
-    barrel.visible = false;
-    return (broken: boolean) => {
-      if (broken === barrel.visible) return;
-      barrel.visible = broken;
-      combined.setDrawRange(0, broken ? stockCount : Infinity);
-    };
-  }
-  const merged = mergeGeometries([barrel.geometry, stock.geometry]);
-  stock.removeFromParent();
-  stock.geometry.dispose();
-  barrel.geometry.dispose();
-  barrel.geometry = merged;
+  // The runner uses the held stock, while pickups use the barrel.
+  const [keep, extra] = support ? [stock, barrel] : [barrel, stock];
+  const merged = mergeGeometries([keep.geometry, extra.geometry]);
+  extra.removeFromParent();
+  extra.geometry.dispose();
+  keep.geometry.dispose();
+  keep.geometry = merged;
 }
 
 export function createShotgunPickup(materials: DungeonMaterials) {

@@ -30,6 +30,7 @@ import {
   tickShotgun,
   tryFireShotgun,
 } from "../src/game/Shotgun";
+import { ITEM_RULES } from "../src/game/ItemRules";
 import { createFirstPersonShotgun } from "../src/player/FirstPersonShotgun";
 import { createFirstPersonTorch } from "../src/player/FirstPersonTorch";
 import { createDungeonMaterials } from "../src/world/MaterialLibrary";
@@ -350,6 +351,21 @@ describe("shotgun", () => {
       expect(flash.visible).toBe(false);
       expect(hand.getWorldPosition(new THREE.Vector3()).z).toBeGreaterThan(rest.z);
       shotgun.update(1 / 60, 1, motion, 0);
+      expect(hand.getWorldPosition(new THREE.Vector3()).distanceTo(rest)).toBeLessThan(0.001);
+
+      // The next shell must start where the thumb seated the previous one.
+      const load = ITEM_RULES.loadSeconds;
+      for (let remaining = load - 0.005; remaining > 0; remaining -= 0.01)
+        shotgun.update(0.01, 1 + load - remaining, motion, 0, remaining);
+      const glove = shotgun.root.getObjectByName("Loading glove")!;
+      expect(glove.visible).toBe(true);
+      expect(hand.visible).toBe(false);
+      const seated = glove.getWorldPosition(new THREE.Vector3());
+      shotgun.update(0.01, 1 + load + 0.005, motion, 0, load - 0.005);
+      expect(glove.getWorldPosition(new THREE.Vector3()).distanceTo(seated)).toBeLessThan(0.005);
+      shotgun.update(0.25, 2, motion, 0);
+      expect(glove.visible).toBe(false);
+      expect(hand.visible).toBe(true);
       expect(hand.getWorldPosition(new THREE.Vector3()).distanceTo(rest)).toBeLessThan(0.001);
     } finally {
       shotgun.dispose();

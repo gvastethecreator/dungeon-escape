@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { Node, PointsNodeMaterial } from "three/webgpu";
 import { gauntlet } from "../world/ShotgunHands";
 import type { ViewmodelMotion } from "./FirstPersonMotion";
 
@@ -51,10 +52,6 @@ export const FIRST_PERSON_TORCH_POSE = Object.freeze({
 export const FIRST_PERSON_FLAME_LEAN_MAX = 0.42;
 /** How quickly the flame catches up to walk inertia. */
 export const FIRST_PERSON_FLAME_LEAN_RESPONSE = 9;
-/** Shader curl lean scale from camera-local lateral speed. */
-export const FIRST_PERSON_FLAME_SHADER_LEAN = 0.085;
-/** Ember wind scale from camera-local velocity (m/s → local offset). */
-export const FIRST_PERSON_FLAME_WIND_SCALE = 0.028;
 
 /** Parts that only make sense on masonry — strip for the handheld grip. */
 const WALL_ONLY_PART_NAMES = Object.freeze([
@@ -91,6 +88,44 @@ export interface FirstPersonTorchHandle {
   dispose(): void;
 }
 
+function limitLean(value: number) {
+  return THREE.MathUtils.clamp(value, -FIRST_PERSON_FLAME_LEAN_MAX, FIRST_PERSON_FLAME_LEAN_MAX);
+}
+
+// Wrap the fire field around the wick. Below the iron tips the bed stays
+// inside the basket. Only the outward faces render, and the
+// opaque prongs occlude the near side through the normal depth test.
+function shapeHeldFire(flame: THREE.Mesh) {
+  const shell = new THREE.CylinderGeometry(1, 1, 1, 16, 14, true);
+  const position = shell.getAttribute("position") as THREE.BufferAttribute;
+  const uv = shell.getAttribute("uv");
+  const ease = THREE.MathUtils.smoothstep;
+  for (let i = 0; i < position.count; i++) {
+    const y = uv.getY(i);
+    const x = position.getX(i);
+    const z = position.getZ(i);
+    const spread = ease(y, 0.16, 0.5);
+    // Sink the skirt into the coals, leaving a broad hot foot at the socket.
+    const radius =
+      (0.14 + 0.068 * ease(y, 0, 0.08) + 0.26 * spread) * (1 - 0.63 * ease(y, 0.55, 1));
+    position.setXYZ(i, x * radius, y * 1.06 - 0.06, z * radius * 0.64);
+    uv.setX(i, 0.5 + x * (0.24 + 0.26 * spread));
+  }
+  flame.geometry.dispose();
+  flame.geometry = shell;
+  const rest = position.array.slice();
+  position.setUsage(THREE.DynamicDrawUsage);
+  // Bend the upper rings only. The socket and the bed never slide on the rim.
+  return (side: number, back: number) => {
+    for (let i = 0; i < position.count; i++) {
+      const h = Math.max(0, position.getY(i) - 0.14);
+      position.setX(i, rest[i * 3]! + side * h * h);
+      position.setZ(i, rest[i * 3 + 2]! + back * h * h);
+    }
+    position.needsUpdate = true;
+  };
+}
+
 /**
  * First-person grip of the authored wall-torch sculpt: same handle, basket, and
  * procedural flame, without the wall plate / bracket / scene PointLight (the
@@ -113,12 +148,17 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   grip.frustumCulled = false;
   assembly.root.frustumCulled = false;
   assembly.flame.frustumCulled = false;
+  const bend = shapeHeldFire(assembly.flame);
   const flameMaterial = assembly.flame.material;
   for (const layer of Array.isArray(flameMaterial) ? flameMaterial : [flameMaterial]) {
-    // The gate eye and bars can reach past the tucked grip. Only the
-    // handheld flame belongs in front of them, never a wall sconce.
-    layer.depthTest = false;
+    layer.side = THREE.FrontSide;
     preserveFlameCoverage(layer);
+    // Match the 150 px GLSL point scale even when tucked close to the eye.
+    const embers = layer.userData.emberMaterial as PointsNodeMaterial;
+    if (embers.userData.emberPrimitive === "sprite") {
+      embers.sizeAttenuation = false;
+      embers.sizeNode = (embers.sizeNode as Node<"float">).mul(150);
+    }
   }
   // The viewmodel origin is the palm centre on the bound shaft, +Y toward the fire.
   assembly.root.position.set(0, -0.22, -0.61).multiply(assembly.root.scale);
@@ -153,11 +193,10 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   );
   grip.position.copy(restPosition);
   grip.rotation.copy(restEuler);
-  const flameRestPosition = assembly.flame.position.clone();
   const bob = { x: 0, y: 0, z: 0, roll: 0 };
   const inertia = { yaw: 0, pitch: 0, landing: 0 };
   let motionScale = 1;
-  const lean = { pitch: 0, roll: 0, shader: 0, windX: 0, windZ: 0 };
+  const lean = { pitch: 0, roll: 0, tipPitch: 0, tipRoll: 0, lift: 0 };
   const worldVelocity = new THREE.Vector3();
   const localVelocity = new THREE.Vector3();
   const cameraPos = new THREE.Vector3();
@@ -307,6 +346,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       const target = lowered ? 1 : 0;
       const step = equipped ? dt * 4.8 : 1;
       lowering += THREE.MathUtils.clamp(target - lowering, -step, step);
+      const resetFire = !equipped || motionScale === 0;
       equipped = true;
       hand.visible = assembly.root.visible = lowering < 1;
       const rush = motion.dashing || motion.sliding;
@@ -373,55 +413,40 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       } else {
         localVelocity.copy(worldVelocity);
       }
-      const targetPitch = THREE.MathUtils.clamp(
-        -localVelocity.z * (motion.sprinting ? 0.087 : 0.055),
-        -FIRST_PERSON_FLAME_LEAN_MAX,
-        FIRST_PERSON_FLAME_LEAN_MAX,
+      // The hand sways with acceleration and camera turns. Airborne lift
+      // and the arm's vertical speed compress or stretch the rising column.
+      const pitch = limitLean(
+        -localVelocity.z * (motion.sprinting ? 0.072 : 0.05) -
+          inertia.pitch * 2.4 +
+          gust * motionScale * 0.2,
       );
-      const targetLeanRoll = THREE.MathUtils.clamp(
-        localVelocity.x * 0.055,
-        -FIRST_PERSON_FLAME_LEAN_MAX,
-        FIRST_PERSON_FLAME_LEAN_MAX,
+      const roll = limitLean(
+        localVelocity.x * 0.059 +
+          inertia.yaw * 4.6 -
+          bob.roll * motionScale +
+          gust * motionScale * 0.4,
       );
-      const targetShaderLean = THREE.MathUtils.clamp(
-        -localVelocity.x * FIRST_PERSON_FLAME_SHADER_LEAN -
-          (motion.swayYaw * 5 + speed * 0.043) * motionScale,
-        -1.2,
-        1.2,
+      const liftForce = THREE.MathUtils.clamp(
+        (speed * 0.018 - swing * 0.26) * motionScale + inertia.landing * 3,
+        -0.27,
+        0.28,
       );
-      const targetWindX = THREE.MathUtils.clamp(
-        -localVelocity.x * FIRST_PERSON_FLAME_WIND_SCALE,
-        -0.35,
-        0.35,
-      );
-      const targetWindZ = THREE.MathUtils.clamp(
-        -localVelocity.z * FIRST_PERSON_FLAME_WIND_SCALE,
-        -0.35,
-        0.35,
-      );
-      const leanFollow = 1 - Math.exp(-FIRST_PERSON_FLAME_LEAN_RESPONSE * Math.max(0, delta));
-      lean.pitch += (targetPitch - lean.pitch) * leanFollow;
-      lean.roll += (targetLeanRoll - lean.roll) * leanFollow;
-      lean.shader += (targetShaderLean - lean.shader) * leanFollow;
-      lean.windX += (targetWindX - lean.windX) * leanFollow;
-      lean.windZ += (targetWindZ - lean.windZ) * leanFollow;
+      const followBody = 1 - Math.exp(-18 * dt);
+      const followTip = 1 - Math.exp(-FIRST_PERSON_FLAME_LEAN_RESPONSE * dt);
+      if (resetFire) {
+        lean.pitch = lean.roll = lean.tipPitch = lean.tipRoll = lean.lift = 0;
+      }
+      lean.pitch += (pitch - lean.pitch) * followBody;
+      lean.roll += (roll - lean.roll) * followBody;
+      lean.lift += (liftForce - lean.lift) * followBody;
+      lean.tipPitch += (lean.pitch - lean.tipPitch) * followTip;
+      lean.tipRoll += (lean.roll - lean.tipRoll) * followTip;
 
-      if (motionScale === 0)
-        Object.assign(lean, { pitch: 0, roll: 0, shader: 0, windX: 0, windZ: 0 });
-      // Noise within an almost white core scarcely moves its silhouette.
-      // Curl the tip about the wick and carry that displacement to the lamp.
       const pulse = flameStrength(elapsed, 0, motionScale === 0) - 1;
       const curl = motionScale * (0.085 * Math.sin(6.3 * elapsed) + 0.49 * pulse);
-      assembly.flame.rotation.set(
-        lean.pitch + gust * 0.23,
-        -localEuler.y,
-        lean.roll + curl + gust * 0.46 - localEuler.z * 0.65,
-      );
-      assembly.flame.position.set(
-        flameRestPosition.x - lean.roll * 0.012,
-        flameRestPosition.y,
-        flameRestPosition.z + lean.pitch * 0.012,
-      );
+      assembly.flame.rotation.set(lean.pitch * 0.58, 0, lean.roll * 0.48);
+      const side = -lean.tipRoll - curl;
+      bend(side, lean.tipPitch * 0.75);
 
       const visibility = THREE.MathUtils.clamp(flameVisibility, 0, 1);
       firelight.material.color.setScalar(
@@ -430,13 +455,16 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       applyFlameMaterials((material) => {
         tickNoiseFlame(material, motionScale === 0 ? elapsed * 0.35 : elapsed, visibility);
         if (isNoiseFlameMaterial(material)) {
-          setNoiseFlameLean(material, lean.shader - curl * 2);
-          setNoiseFlameWind(material, lean.windX, lean.windZ);
+          setNoiseFlameLean(material, side * 0.94);
+          setNoiseFlameWind(material, side * 0.38, lean.tipPitch * 0.27);
         }
       });
       assembly.flame.scale.set(
         flameSize.x * (0.84 + 0.16 * flameScale),
-        flameSize.y * (1.19 + pulse * 1.75) * flameScale * (0.45 + visibility * 0.55),
+        flameSize.y *
+          (1.22 + pulse * 1.52 + lean.lift - 0.55 * Math.abs(lean.pitch)) *
+          flameScale *
+          (0.45 + visibility * 0.55),
         flameSize.z,
       );
       // The lighting pass precedes the hands. Cache only the camera-local

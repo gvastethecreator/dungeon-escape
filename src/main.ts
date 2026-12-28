@@ -220,7 +220,6 @@ import { createRendererInspector, type RendererDiagnostics } from "./debug/Rende
 import { elements } from "./ui/AppElements";
 import { createDisplayPostFxLab } from "./ui/DisplayPostFxLab";
 import { PauseSession } from "./ui/PauseSession";
-import { createGateMurmur } from "./ui/GateMurmur";
 import { createReloadHint } from "./ui/ReloadHint";
 import { input as mapper, controls } from "./ui/Controls";
 import { connectSettings, mountSettings, updateUserSettings } from "./ui/SettingsPages";
@@ -463,7 +462,6 @@ const compositeReady =
 const initialEnvironment = webGlRenderer ? lighting.bindEnvironment(renderer) : undefined;
 if (shellDescent()) await yieldMapLoadFrame();
 const itemBreaks = new ItemBreaks(audio, () => playView.feedback.impact(0.32, 0.018, -0.65));
-const gateMurmur = createGateMurmur(elements.playHud);
 const reloadHint = createReloadHint(elements.shotgunStatus);
 const powerMoment = new PowerMoment(povPost.power);
 const displayLab = createDisplayPostFxLab({
@@ -692,6 +690,13 @@ const playView = new PlayView({
 // The shell starts accepting preferences before it releases the prepared renderer.
 connectSettings(applyPreferences);
 applyPreferences(userSettings);
+// An unchanged texture can span several floors. A disposed texture needs
+// another upload even when its CPU image and version remain the same.
+const uploadedVersions = new WeakMap<THREE.Texture, number>();
+function forgetUpload(event: { target: THREE.Texture }) {
+  uploadedVersions.delete(event.target);
+}
+
 // Hold just one unplayed campaign floor. Saves and leaderboard replays
 // always go through their own generation and restore path.
 let prepared: { id: BiomeId; seed: string; map: DungeonData } | undefined;
@@ -705,38 +710,44 @@ if (welcomeGraphics) {
     element.inert = true;
     element.hidden = false;
   }
-  try {
+  const seed = nextCampaignSeed(launchConfig.visualQa, makeSeed);
+  const params = biomeCampaignParams(first);
+  const mood = getDungeonMood(first);
+  const assets = prepareWelcomeAssets(world.assets, first, progress);
+  const buildFloor = async () => {
     await Promise.all([
       initialEnvironment,
       povPost.grainReady,
-      prepareWelcomeAssets(world.assets, first, progress),
+      assets.selected,
       prepareWaterAndLava(),
     ]);
+    progress("scene");
+    const { dungeon: map } = await generateDungeonBuildWithYield(
+      { seed, params, floorCount: biomeCampaignFloorCount(first), activeFloor: 0 },
+      yieldMapLoadFrame,
+    );
+    world.setDecorDensity(params.decorDensity / 100);
+    world.setEnemyDensity(params.enemyDensity / 100);
+    lighting.applyMood(mood);
+    povPost.setMood(first);
+    playView.setMood(mood);
+    let slice = performance.now();
+    await playRuntime.loadWithYield({ dungeon: map, mood }, async () => {
+      if (performance.now() - slice < 8) return;
+      await yieldMapLoadFrame();
+      slice = performance.now();
+    });
+    return map;
+  };
+  let map: DungeonData;
+  try {
+    [map] = await Promise.all([buildFloor(), assets.remaining]);
   } finally {
     for (const element of indicators) {
       element.hidden = true;
       element.inert = false;
     }
   }
-  progress("scene");
-  const seed = nextCampaignSeed(launchConfig.visualQa, makeSeed);
-  const params = biomeCampaignParams(first);
-  const mood = getDungeonMood(first);
-  const { dungeon: map } = await generateDungeonBuildWithYield(
-    { seed, params, floorCount: biomeCampaignFloorCount(first), activeFloor: 0 },
-    yieldMapLoadFrame,
-  );
-  world.setDecorDensity(params.decorDensity / 100);
-  world.setEnemyDensity(params.enemyDensity / 100);
-  lighting.applyMood(mood);
-  povPost.setMood(first);
-  playView.setMood(mood);
-  let slice = performance.now();
-  await playRuntime.loadWithYield({ dungeon: map, mood }, async () => {
-    if (performance.now() - slice < 8) return;
-    await yieldMapLoadFrame();
-    slice = performance.now();
-  });
   // Compile with the actual map bindings even when the menu reuses this floor.
   const destination = (map.floor?.count ?? 1) > 1 ? first : nextBiomeId(first);
   world.setDestination(!destination, destination ?? first);
@@ -1615,7 +1626,8 @@ async function uploadVisibleMaps(current: () => boolean) {
           value instanceof THREE.Texture &&
           !value.isRenderTargetTexture &&
           value.image?.width &&
-          value.version > 0
+          value.version > 0 &&
+          uploadedVersions.get(value) !== value.version
         ) {
           maps.add(value);
         }
@@ -1639,6 +1651,8 @@ async function uploadVisibleMaps(current: () => boolean) {
   for (const map of maps) {
     const image = map.image as { width: number; height: number };
     renderer.initTexture(map);
+    if (!uploadedVersions.has(map)) map.addEventListener("dispose", forgetUpload);
+    uploadedVersions.set(map, map.version);
     pixels += image.width * image.height;
     if (pixels >= 2 * 1024 * 1024 || performance.now() - start >= 4) {
       pixels = 0;
@@ -1685,14 +1699,7 @@ async function preparePlayDraw(current: () => boolean, onLinked?: () => void) {
     if (current()) {
       const stair = world.previewPassage();
       playView.runner.preview(stair);
-      // The gun can still be breaking when the camera enters the unlit stair.
-      // Compile its actual materials there before handing control to the player.
-      playView.mountShotgun(stair);
-      try {
-        await povPost.compileAsync(renderer, stair, camera);
-      } finally {
-        playView.mountShotgun();
-      }
+      await povPost.compileAsync(renderer, stair, camera);
     }
   }
   onLinked?.();
@@ -3582,7 +3589,6 @@ function currentMapProgress() {
 }
 
 function releasePassage() {
-  if (passage) playView.mountShotgun();
   passage?.dispose();
   passage = undefined;
   delete elements.shell.dataset.crossing;
@@ -3938,7 +3944,7 @@ function stepRun(
     if (shot?.hits && world.shotSpray) hurt.splash(world.shotSpray);
     if (shot?.hits)
       audio.shotgunKill(shot.hits, shot.bigKill, shot.shells === 0 && world.spareShells === 0);
-    audio.hushForSun(world.sunCharging);
+    audio.syncSun(world.sunPhase);
     for (const sound of worldUpdate.enemySounds) {
       audio.playEnemySound(sound);
       if (sound.kind === "sunlight") playView.feedback.impact(0.82, 0.04);
@@ -4184,9 +4190,8 @@ function frame(now: number): void {
     }
     return;
   }
-  // Only the completion beat holds the player camera. The barrel splits
-  // in the moving shot, without adding a second wait for the shotgun.
   if (walk.active && !playView.feedback.completing) {
+    playView.hideEquipment();
     const running =
       !pause.open && !document.hidden && (!!inputFrame || !!tools?.open || !!tools?.used);
     const skip = !!(inputFrame?.actions.jump.pressed || inputFrame?.actions.interact.pressed);
@@ -4202,7 +4207,6 @@ function frame(now: number): void {
     if (shut) audio.playDoor("close", walk.gate);
     if (!passage && (walk.final ? t >= 0.2 : walk.depth >= -0.08)) {
       passage = world.enterPassage();
-      if (itemBreaks.breakAge) playView.mountShotgun(passage.worldSpace);
       if (!walk.final) {
         // The old room no longer contributes shafts or fog past the sill.
         const mood = getDungeonMood(destinationMood());
@@ -4230,7 +4234,6 @@ function frame(now: number): void {
       fade.style.opacity = String(cover);
     }
     itemBreaks.frame(running ? delta : 0, world, false, true);
-    playView.breakShotgun(walk.camera, itemBreaks.breakAge, running ? delta : 0, reducedMotion);
     itemBreaks.present(passage?.worldSpace ?? scene, walk.camera);
     povPost.render(renderer, passage?.scene ?? scene, walk.camera);
     threeRenderCount += 1;
@@ -4384,7 +4387,7 @@ function frame(now: number): void {
     chargeSpent = spent;
   }
   if (simulationActive) {
-    world.contactEffects(player, result, delta, slideFloor);
+    world.contactEffects(player, result, slideFloor);
     if (result.slideStarted || result.dashStarted) audio.play("dash");
     if (player.sliding && !reducedMotion)
       world.slideTrail(playerPosition, player.lookYaw, slideFloor, delta);
@@ -4450,7 +4453,6 @@ function frame(now: number): void {
   syncSoundscape(now, delta, simulationActive, reflected);
   const rhythm = simulationActive && !crossing ? world.gateRhythm : undefined;
   audio.syncGate(rhythm);
-  gateMurmur(rhythm);
   audio.syncPlayerLines(
     (inWorld || (crossing && !pause.open)) &&
       userSettings.playerLines &&
@@ -4476,26 +4478,23 @@ function frame(now: number): void {
     playView.feedback.advance(frameDelta, reducedMotion, mapper, audio, world);
   else playView.feedback.reset();
   const lanternMul = lightView(delta);
-  const holdingGun = crossing && world.isShotgunEquipped;
   playView.update({
     delta,
     seconds: now * 0.001,
     active: simulationActive || crossing,
-    handsActive: handsActive || holdingGun || arrival.entering,
-    equipmentDrop: arrival.entering ? 1 - arrival.equipment : 0,
+    handsActive,
     reducedMotion,
     player,
     justExhausted: result.justExhausted,
     threatDistance: currentThreatDistance,
     itemReach: world.itemMotion.hands,
     itemImpulse: world.itemMotion.impulse,
-    firePressed: result.firePressed,
     torchSeconds: world.handTorchRemaining,
     torchBurn: world.handTorchBurn,
     torchWall,
     lantern: lanternMul,
     shotgunEquipped: world.isShotgunEquipped,
-    shotgunLoadRemaining: holdingGun ? 0 : world.shotgunLoadRemaining,
+    shotgunLoadRemaining: world.shotgunLoadRemaining,
     shotgunWarmth: world.isShotgunEquipped ? world.shotgunWarmth(playerPosition) : 0,
     shotgunWall: world.isShotgunEquipped
       ? world.shotgunWall(player.slideDepth ? camera.position : playerPosition, lanternForward)

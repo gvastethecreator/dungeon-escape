@@ -4,7 +4,6 @@ import type { HurtState } from "../systems/HurtState";
  * lens of the screen. It writes the camera only after the controller has placed it.
  */
 import { MIRROR_CURSE_DURATION_SECONDS } from "../game/MirrorCurse";
-import { FreeHands } from "./FreeHands";
 import { Runner } from "./Runner";
 import { ActionFeedback } from "./ActionFeedback";
 import * as THREE from "three";
@@ -21,7 +20,7 @@ import {
 } from "../systems/povFeel";
 import { FirstPersonMotion, type FirstPersonMotionInput } from "./FirstPersonMotion";
 import { createFirstPersonShotgun } from "./FirstPersonShotgun";
-import { createFirstPersonTorch } from "./FirstPersonTorch";
+import { createFirstPersonTorch, FIRST_PERSON_TORCH_SCALE } from "./FirstPersonTorch";
 
 export interface PlayViewPorts {
   camera: THREE.PerspectiveCamera;
@@ -36,9 +35,8 @@ export interface PlayViewFrame {
   seconds: number;
   /** The simulation runs: no pause, no menu. */
   active: boolean;
-  /** `active`, and the run has not ended. */
+  /** First-person equipment is visible only under player control. */
   handsActive: boolean;
-  equipmentDrop: number;
   reducedMotion: boolean;
   player: FirstPersonMotionInput & {
     readonly speed: number;
@@ -51,7 +49,6 @@ export interface PlayViewFrame {
   itemImpulse: number;
   torchBurn: number;
   torchSeconds: number;
-  firePressed: boolean;
   torchWall?: number;
   /** Brightness of the lantern in this frame. */
   lantern: number;
@@ -79,7 +76,6 @@ export class PlayView {
   private torchGrab = 1;
   private torchHeld = false;
   private releaseAge = 1;
-  private readonly hands: FreeHands;
   private readonly shotgun = createFirstPersonShotgun();
   private readonly motion = new FirstPersonMotion();
   private readonly feel = new PovFeelState();
@@ -93,7 +89,6 @@ export class PlayView {
   private exhaustionTrauma = 0;
 
   constructor(private readonly ports: PlayViewPorts) {
-    this.hands = new FreeHands(ports.scene, this.shotgun.glove);
     this.runner = new Runner(ports.scene, this.torch.root, this.shotgun.root);
     for (const hand of [this.torch, this.shotgun]) {
       hand.attach(ports.camera, ports.scene);
@@ -115,12 +110,9 @@ export class PlayView {
   get shellPort() {
     return this.shotgun.shellPort;
   }
-  mountShotgun(parent = this.ports.scene) {
-    if (this.shotgun.root.parent !== parent) parent.add(this.shotgun.root);
-  }
-  breakShotgun(camera: THREE.Camera, age: number, dt: number, reduced: boolean) {
-    this.shotgun.setVisible(age > 0);
-    if (age > 0) this.shotgun.update(dt, age, this.motion, 0, 0, 0, reduced, 0, 1, age, 0, camera);
+  hideEquipment() {
+    this.torch.setVisible(false);
+    this.shotgun.setVisible(false);
   }
 
   takeTorch() {
@@ -153,7 +145,6 @@ export class PlayView {
   }
 
   setWarmupVisible(visible: boolean): void {
-    this.hands.warm(this.ports.camera, visible);
     this.runner.warm(visible);
     this.torch.setWarmupVisible(visible);
     this.shotgun.setWarmupVisible(visible);
@@ -166,7 +157,7 @@ export class PlayView {
     this.torchGrab = 1;
     this.shotgun.reset();
     this.runner.reset();
-    this.hands.reset();
+    this.hideEquipment();
     this.releaseAge = 1;
     this.torchHeld = false;
     this.feedback.reset();
@@ -245,15 +236,6 @@ export class PlayView {
     this.torchHeld = lit && !armed;
     const dropping = this.releaseAge < 0.36;
     const showTorch = handsActive && (lit || dropping) && (!armed || (grab >= 0.16 && grab < 0.84));
-    this.hands.update(
-      this.ports.camera,
-      frame,
-      this.motion,
-      showTorch,
-      lit
-        ? THREE.MathUtils.smoothstep(grab, 0, 0.18)
-        : 1 - THREE.MathUtils.smoothstep(this.releaseAge, 0.33, 0.61),
-    );
     this.torch.setVisible(showTorch);
     if (showTorch) {
       this.torch.update(
@@ -283,27 +265,27 @@ export class PlayView {
         frame.reducedMotion,
         frame.shotgunWarmth,
         frame.lantern,
-        0,
         torchBurn,
       );
     }
     if (!frame.reducedMotion && (showTorch || showShotgun)) {
       const root = showTorch ? this.torch.root : this.shotgun.root;
+      // Object3D translations ignore scale. Keep the pickup arc inside the
+      // same compressed space as the grip when the player reaches a wall.
+      const compression = showTorch ? root.scale.x / FIRST_PERSON_TORCH_SCALE : 1;
       if (grab < 1) {
         const ease = THREE.MathUtils.smoothstep;
         if (showTorch) {
           const lift = ease(grab, armed ? 0.16 : 0, 0.46);
           const release = armed ? ease(grab, 0.63, 0.84) : 0;
           const arc = lift * (1 - ease(grab, 0.47, armed ? 0.84 : 0.95));
-          root.translateY(-0.81 * (1 - lift + release) + 0.09 * arc);
-          root.translateX(-0.18 * arc);
-          root.rotateZ(0.24 * arc);
+          root.translateY((-0.81 * (1 - lift + release) + 0.06 * arc) * compression);
+          root.translateX(-0.14 * arc * compression);
+          root.rotateZ(0.18 * arc);
         } else root.translateY(-0.68 * (ease(grab, 0, 0.16) - ease(grab, 0.84, 1)));
       }
       if (showShotgun) root.translateX(frame.itemReach * 0.125);
-      root.translateY(
-        -0.086 * frame.itemReach + 0.035 * frame.itemImpulse - 0.49 * frame.equipmentDrop,
-      );
+      root.translateY((-0.086 * frame.itemReach + 0.035 * frame.itemImpulse) * compression);
     }
     this.motion.landingDip = landing;
     this.motion.swayYaw = yaw;
