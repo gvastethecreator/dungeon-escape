@@ -1515,8 +1515,7 @@ async function uploadVisibleMaps(current: () => boolean) {
     }
   });
   if (!maps.size) return;
-  // compileAsync submits all links synchronously. Give that submission its
-  // own frame before the first potentially expensive atlas transfer.
+  // Give the last shader batch a frame before the first atlas transfer.
   await yieldMapLoadFrame();
   if (!current()) return;
   let start = performance.now();
@@ -1587,10 +1586,10 @@ function startRendererWarmup(
           }
           const [composite] = await Promise.all([
             compositeReady,
-            povPost.compileAsync(renderer, scene, camera),
-            webGlRenderer && uploadVisibleMaps(current),
+            povPost.compileAsync(renderer, scene, camera, { current, nextFrame: yieldMapLoadFrame }),
           ]);
           if (composite) throw composite.error;
+          if (webGlRenderer && current()) await uploadVisibleMaps(current);
           // WebGPU shares compile state. Warm the unlit stair separately, using
           // the same offscreen target we will draw into after the final gate.
           if (current()) {

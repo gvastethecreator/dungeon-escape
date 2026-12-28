@@ -48,3 +48,46 @@ export async function warmInstancePass(
     }
   }
 }
+
+// WebGL links every material synchronously before compileAsync can yield.
+// Visit the original renderables in small groups without reparenting them.
+// The target scene supplies the lights, fog and environment exactly once.
+export async function warmWebGlMaterials(
+  scene: THREE.Scene,
+  camera: THREE.Camera,
+  compile: (objects: THREE.Object3D, camera: THREE.Camera, target: THREE.Scene) => Promise<unknown>,
+  load: { current(): boolean; nextFrame(): Promise<void> },
+) {
+  const objects: (THREE.Mesh | THREE.Sprite | THREE.Line | THREE.Points)[] = [];
+  scene.traverse((item) => {
+    if (
+      item instanceof THREE.Mesh ||
+      item instanceof THREE.Sprite ||
+      item instanceof THREE.Line ||
+      item instanceof THREE.Points
+    )
+      objects.push(item);
+  });
+  const group = new THREE.Group();
+  let start = 0;
+  let end = 0;
+  group.traverse = (visit) => {
+    for (let i = start; i < end; i++) visit(objects[i]!);
+  };
+  const materials = new Set<THREE.Material>();
+  let slice = performance.now();
+  while (end < objects.length && load.current()) {
+    while (end < objects.length && materials.size < 16) {
+      const { material } = objects[end++]!;
+      if (Array.isArray(material)) for (const m of material) materials.add(m);
+      else materials.add(material);
+    }
+    await compile(group, camera, scene);
+    start = end;
+    materials.clear();
+    if (performance.now() - slice >= 8 && end < objects.length) {
+      await load.nextFrame();
+      slice = performance.now();
+    }
+  }
+}

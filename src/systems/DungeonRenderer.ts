@@ -1,4 +1,4 @@
-import type { Camera, Object3D, ToneMapping, WebGLRenderTarget } from "three";
+import type { Camera, Object3D, Scene, ToneMapping, WebGLRenderTarget } from "three";
 
 /**
  * Narrow renderer surface used by Play systems (`LightingRig`, `PovPostFx`).
@@ -6,7 +6,7 @@ import type { Camera, Object3D, ToneMapping, WebGLRenderTarget } from "three";
  * expand phase can swap backends without rewriting every call site.
  */
 export interface DungeonRenderer {
-  compileAsync?(scene: Object3D, camera: Camera): Promise<unknown>;
+  compileAsync?(scene: Object3D, camera: Camera, targetScene?: Scene): Promise<unknown>;
   render(scene: Object3D, camera: Camera): void;
   setRenderTarget(
     target: WebGLRenderTarget | null,

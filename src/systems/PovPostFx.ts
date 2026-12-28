@@ -1,4 +1,4 @@
-import { warmInstancePass } from "./WarmInstancePass";
+import { warmInstancePass, warmWebGlMaterials } from "./WarmInstancePass";
 import { LightVolume } from "./LightVolume";
 import { surfaceResponse } from "./SurfaceResponse";
 import { HurtFilm } from "./HurtFilm";
@@ -873,6 +873,7 @@ export class PovPostFx {
     renderer: DungeonRenderer,
     scene: THREE.Scene,
     camera: THREE.Camera,
+    load?: { current(): boolean; nextFrame(): Promise<void> },
   ): Promise<void> {
     const previousTarget = renderer.getRenderTarget();
     const culled: THREE.Object3D[] = [];
@@ -911,7 +912,9 @@ export class PovPostFx {
         await this.tslPipeline!.compileAsync(renderer, scene, camera);
         return;
       }
-      await renderer.compileAsync?.(scene, camera);
+      if (load && renderer.compileAsync) {
+        await warmWebGlMaterials(scene, camera, renderer.compileAsync.bind(renderer), load);
+      } else await renderer.compileAsync?.(scene, camera);
     } finally {
       for (const object of hidden) object.visible = false;
       for (const object of culled) object.frustumCulled = true;
