@@ -695,7 +695,8 @@ export class LocalLightGrid {
       const reach = 1 - THREE.MathUtils.smoothstep(distance, 12, 17);
       this.color.setHex(chestLight(chest));
       // The compact pool stays on the wood even if a nearer fire wins the slot.
-      this.spill(dungeon, tile, p, 2.15, 6.8 * reach, 1.65);
+      const oak = this.mood === "ancient";
+      this.spill(dungeon, tile, p, 2.15, (oak ? 9.2 : 6.8) * reach, 1.65);
       if (hasGridLineOfSight(dungeon, viewer, p, tile)) {
         // Rake the facing side as well as the curve of the lid.
         this.position.copy(p);
@@ -703,7 +704,7 @@ export class LocalLightGrid {
         this.position.x += (viewer.x - p.x) * offset;
         this.position.z += (viewer.z - p.z) * offset;
         this.position.y += 0.95;
-        this.local(this.position, 2.15 * reach, distance);
+        this.local(this.position, (oak ? 3.2 : 2.15) * reach, distance);
       }
     }
     // Short, occluded pools reuse the surface grid and the existing light budget.
