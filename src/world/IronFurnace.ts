@@ -48,3 +48,25 @@ export function furnace(b: WallBays, ceiling: number) {
   b.block(soot, 0, (ceiling + 2.89) * 0.5, 0.054, 0.89, ceiling - 2.86, 0.405);
   for (const y of [2.98, ceiling - 0.16]) b.block(steel, 0, y, 0.074, 1.052, 0.158, 0.48);
 }
+
+// A riveted traverse carries a caged strip of furnace light. Leave more
+// than a door height clear even at the bottom of the two knees.
+export function ironTruss(b: WallBays, h: number, width: number) {
+  const plate = 0x978d84,
+    lip = 0xdfbc91;
+  b.block(plate, 0, h - 0.23, 0, width + 0.12, 0.5, 0.32);
+  for (const y of [h - 0.08, h - 0.47]) b.block(lip, 0, y, 0, width + 0.14, 0.105, 0.54);
+  const half = width / 2;
+  for (const s of [-1, 1]) {
+    b.block(plate, s * (half - 0.11), h - 0.77, 0, 0.32, 1.11, 0.57);
+    b.block(lip, s * (half - 0.13), h - 1.31, 0, 0.38, 0.155, 0.67);
+    b.block(plate, s * (half - 0.622), h - 0.82, 0, 0.195, 1.24, 0.32, s * 0.829);
+    for (const z of [-0.185, 0.185])
+      for (const x of [0.41, 0.71, half - 0.21]) b.part(rivet, lip, s * (half - x), h - 0.267, z);
+  }
+  const panel = Math.min(width - 1.3, 2.4);
+  b.block(0x39272a, 0, h - 0.66, 0, panel + 0.15, 0.36, 0.29);
+  b.block(0xff8834, 0, h - 0.682, 0, panel, 0.165, 0.393, 0, 1, true);
+  b.block(plate, 0, h - 0.828, 0, panel + 0.14, 0.134, 0.48);
+  for (let i = -3; i <= 3; i++) b.block(lip, (i * panel) / 6, h - 0.674, 0, 0.059, 0.351, 0.446);
+}

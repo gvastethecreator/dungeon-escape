@@ -5,7 +5,7 @@ import { FloorOccupancyBit as Bit } from "./FloorOccupancyGrid";
 import { collectRoomWallSeats, type WallSeat } from "./PropPlacement";
 import { SceneGeometry } from "./SceneGeometry";
 import { bevelBoxGeometry } from "./ObjectGeometryKit";
-import { furnace } from "./IronFurnace";
+import { furnace, ironTruss } from "./IronFurnace";
 
 // The back of each bay is the wall plane. +Z faces into the room. Keep
 // the hot surfaces in one draw separate from the torch-lit structure.
@@ -124,6 +124,69 @@ export function dressBays(
       }
     }
     if (chosen) place(chosen);
+  }
+  // Work across the carved centreline. Only span contiguous gallery
+  // cells, so a junction never receives a beam with a free end.
+  const topology = dungeon.topology;
+  const used = new Set<number>();
+  const spans = new Set<number>();
+  for (const mouth of topology?.doorways ?? []) {
+    if (!topology || used.has(mouth.edgeIndex)) continue;
+    const { outDx: dx, outDy: dz, outside } = mouth;
+    for (const step of [1, 0, 2]) {
+      const cell = (i: number) => ({
+        x: outside.x + dx * step + dz * i,
+        y: outside.y + dz * step - dx * i,
+      });
+      const strip = [];
+      for (let i = -3; i <= 3; i++) {
+        const { x, y } = cell(i);
+        if (!dungeon.grid[y]?.[x]) continue;
+        if (
+          !topology.corridors[y * dungeon.width + x] ||
+          spans.has(y * dungeon.width + x) ||
+          occupancy.hasAny(x, y, Bit.CeilingDecoration)
+        )
+          continue;
+        strip.push(i);
+      }
+      if (!strip.includes(0)) continue;
+      let a = 0,
+        b = 0;
+      while (strip.includes(a - 1)) a--;
+      while (strip.includes(b + 1)) b++;
+      const wall = (i: number) => !dungeon.grid[cell(i).y]?.[cell(i).x];
+      if (!wall(a - 1) || !wall(b + 1) || b - a > 2) continue;
+      const { x, z } = gridToWorld(dungeon, cell((a + b) / 2), tile);
+      const width = (b - a + 1) * tile;
+      const yaw = Math.atan2(dx, dz);
+      bays.frame.makeRotationY(yaw).setPosition(x, 0, z);
+      ironTruss(bays, height, width);
+      bays.finish(x, z);
+      const position = new THREE.Vector3(x, height - 1.1, z);
+      life.corners.push({
+        site: { x, z, yaw },
+        position,
+        wall: true,
+        passage: 24,
+        overhead: true,
+        fracture: false,
+        gain: 0,
+      });
+      // A side stokehole stays outside the walking line even where the
+      // passage is only two cells wide.
+      for (const side of [b, a]) {
+        if (side === 0 || !clear(cell(side))) continue;
+        place({ cell: cell(side), intoDx: -dz * Math.sign(side), intoDy: dx * Math.sign(side) });
+        break;
+      }
+      for (let i = a; i <= b; i++) {
+        const { x, y } = cell(i);
+        spans.add(y * dungeon.width + x);
+      }
+      used.add(mouth.edgeIndex);
+      break;
+    }
   }
   effects.batch(bays.shell, material, "Furnace iron", floor);
   effects.batch(
