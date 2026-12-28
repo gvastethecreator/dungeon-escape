@@ -1,3 +1,4 @@
+import { BodyTurn } from "./BodyTurn";
 import { PowerDeath } from "./PowerDeath";
 import { moveWithCollision } from "../dungeon/gridCollision";
 import { WORLD_TILE_SIZE } from "./WorldMetrics";
@@ -13,6 +14,8 @@ const ease = THREE.MathUtils.smoothstep;
 type Reaction = "brand" | "blast" | "flinch" | "thaw" | "fire" | "wind";
 // All movement here is relative to the simulated seat. Never write back to it.
 export class CreatureReaction {
+  readonly turn = new BodyTurn();
+  reduced = false;
   readonly death = new PowerDeath();
   event: Reaction | null = null;
   age = 0;
@@ -73,6 +76,7 @@ export class CreatureReaction {
     const a = this.actor,
       p = a.position,
       dist = Math.hypot(p.x - player.x, p.z - player.z);
+    this.reduced = reduced;
     const motion = reduced ? 0.15 : 1;
     const ds = Math.min(0.55, Math.hypot(p.x - this.previous.x, p.z - this.previous.z));
     if (ds > 0.002) this.heading = Math.atan2(p.x - this.previous.x, p.z - this.previous.z);

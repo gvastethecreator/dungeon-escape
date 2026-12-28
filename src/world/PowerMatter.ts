@@ -824,6 +824,7 @@ export class PowerMatter {
         sn = Math.sin(yaw);
       if (
         !a.defeated &&
+        !fx.turn.age &&
         ((slow && gap < 4.6) || (fast && gap < 10 && fx.coat.w > 0.08)) &&
         fx.speed > 0.18
       ) {

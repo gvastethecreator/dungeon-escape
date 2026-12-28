@@ -1,3 +1,4 @@
+import { ThrownPose } from "./BodyTurn";
 import { viewHeight, viewWidth } from "./AncientTurns";
 import * as THREE from "three";
 import { getShaderProgramModeRegistry } from "../systems/ShaderProgramMode";
@@ -40,6 +41,7 @@ const smooth = THREE.MathUtils.smoothstep;
 function fragment() {
   return {
     uv: new THREE.Vector4(),
+    pose: new ThrownPose(),
     center: new THREE.Vector3(),
     velocity: new THREE.Vector3(),
     normal: new THREE.Vector3(),
@@ -197,6 +199,7 @@ export class ShotgunFragments {
       // Cut the pose that was on screen at impact. A prone corpse frame
       // can have transparent head and torso regions in the same cuts.
       p.uv.set(frame.getX(index), frame.getY(index), frame.getZ(index), frame.getW(index));
+      p.pose.capture(actor, reduced ? 0 : side * (distant ? 9 : heavy ? 16 : 21));
       p.part = i;
       p.width = actor.baseScale.x * viewWidth(actor.turnFrame);
       p.height = actor.baseScale.y * viewHeight(actor.turnFrame);
@@ -266,6 +269,7 @@ export class ShotgunFragments {
     let step = Math.min(p.age, dt);
     const { velocity: v, center: o } = p;
     if (!p.released) {
+      if (!p.settled) p.pose.advance(Math.min(p.age, p.split), p.uv, p);
       const travel = Math.min(step, Math.max(0, p.split - p.age + step));
       o.addScaledVector(v, travel);
       o.y -= 11 * travel * travel;
