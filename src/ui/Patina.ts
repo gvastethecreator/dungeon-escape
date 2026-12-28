@@ -94,7 +94,3 @@ export function showMetal(id: BiomeId = last) {
           : "20px",
   );
 }
-export function mounting() {
-  const style = getComputedStyle(document.body);
-  return [style.getPropertyValue("--recess"), style.getPropertyValue("--metal-light")];
-}
