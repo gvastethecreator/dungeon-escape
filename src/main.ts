@@ -1,6 +1,7 @@
 import { pickupSessionEffects } from "./game/PickupSessionEffects";
 import { RELICS } from "./game/ItemRules";
 import { ItemBreaks } from "./ui/ItemBreaks";
+import { recordMapBest } from "./game/MapBest";
 import { mapResults, showMapResults } from "./ui/MapResults";
 import { GateWalk } from "./player/GateWalk";
 import { runMetal, showMetal } from "./ui/Patina";
@@ -151,7 +152,6 @@ type PlayHostRenderer = DungeonRenderer & {
 };
 import { drawMinimap } from "./ui/drawMinimap";
 import { COPY, keyLabel } from "./ui/copy";
-import { BiomeScreenParticles } from "./ui/BiomeScreenParticles";
 import { createMinimapDrawInvalidator, createMinimapLayoutScheduler } from "./ui/minimapLayout";
 import { PlayRuntime } from "./game/PlayRuntime";
 import { shouldAdoptHydratedSeed } from "./game/hydratePolicy";
@@ -200,7 +200,6 @@ import {
   nextBiomeId,
 } from "./systems/BiomeCampaign";
 import { parseBiomeId, type BiomeId } from "./systems/BiomeIdentity";
-import { biomeScreenArtSrc, mainScreenBiomeForPlayer } from "./systems/BiomeScreenArt";
 import { closeThreshold, holdThreshold, turnMap } from "./ui/Threshold";
 import { renderBiomePicker as fillBiomePicker } from "./ui/BiomePicker";
 import { uploadEnemyAtlas } from "./world/EnemyAtlasUpload";
@@ -230,11 +229,6 @@ const launchConfig = parseLaunchConfiguration(window.location.search);
 const launchHistory = createLaunchHistory({
   currentHref: () => window.location.href,
   replaceHref: (href) => window.history.replaceState({}, "", href),
-});
-
-const welcomeScreenParticles = new BiomeScreenParticles(elements.welcomeParticles, "ancient", {
-  density: 1,
-  seedSalt: 17,
 });
 
 const TILE_SIZE = WORLD_TILE_SIZE;
@@ -530,7 +524,6 @@ let runSource: RunSource = "campaign";
 let forcedPlayMoodId: DungeonMoodId | null = null;
 /** Aggregate stars from every saved escape (player → biome label → count). */
 let playerBiomeStars: PlayerBiomeStars = {};
-let welcomeArtSequence = 0;
 let continueDomainState: DungeonDomainState | null = null;
 let runHasStarted = false;
 let renderWarmupReady = false;
@@ -828,8 +821,7 @@ function setWelcomeTransitionBusy(busy: boolean, message?: string): void {
 }
 
 function syncPlayerProfileUi(): void {
-  elements.welcomeProfileEdit.hidden = !playerProfile.name;
-  elements.welcomePlayerName.textContent = playerProfile.name;
+  elements.welcomeProfileForm.hidden = !playerProfile.name;
 }
 
 function persistPlayerIdentity(nameInput: unknown): boolean {
@@ -846,7 +838,6 @@ function persistPlayerIdentity(nameInput: unknown): boolean {
   playerProfile = result.profile;
   syncPlayerProfileUi();
   void refreshLeaderboard();
-  syncWelcomeArt();
   renderBiomePicker();
   return true;
 }
@@ -883,7 +874,7 @@ function showPlayerProfileEditor(): void {
   elements.welcomeProfileName.removeAttribute("aria-invalid");
   elements.welcomeProfileStatus.textContent = "";
   syncWelcomeLeaderboardVisibility();
-  window.requestAnimationFrame(() => elements.welcomeProfileName.focus());
+  window.requestAnimationFrame(() => elements.welcomeMusicToggle.focus());
 }
 
 function focusWelcomeEntry(): void {
@@ -912,7 +903,6 @@ function setWelcomeOpen(open: boolean): void {
     elements.shell,
     elements.bootScreen.hidden ? (open ? "welcome" : "runtime") : "boot",
   );
-  welcomeScreenParticles.setActive(open);
   elements.shell.classList.toggle("is-welcome", open);
   if (open) {
     controller.releasePointerLock();
@@ -940,39 +930,19 @@ function showWelcomeHome(): void {
   syncWelcomeMusic();
 }
 
-function syncWelcomeArt(): void {
-  const biomeId = mainScreenBiomeForPlayer(playerProfile.name || null, playerBiomeStars);
-  const src = biomeScreenArtSrc(biomeId, "main");
-  if (
-    elements.welcomeArt.dataset.biomeId === biomeId &&
-    elements.welcomeArt.getAttribute("src") === src
-  ) {
-    welcomeScreenParticles.setBiome(biomeId);
-    return;
-  }
-  const sequence = ++welcomeArtSequence;
-  void preloadImage(src).then(() => {
-    if (sequence !== welcomeArtSequence) return;
-    elements.welcomeArt.src = src;
-    elements.welcomeArt.dataset.biomeId = biomeId;
-    welcomeScreenParticles.setBiome(biomeId);
-  });
-}
-
 function renderBiomePicker(): void {
-  fillBiomePicker(elements.biomePickerGrid, playerProfile, startNewGameWithBiome);
+  if (!elements.welcomeBiomePicker.hidden) {
+    fillBiomePicker(elements.biomePickerGrid, playerProfile, startNewGameWithBiome);
+  }
 }
 
 function showBiomePicker(): void {
-  renderBiomePicker();
   elements.welcomeHome.hidden = true;
   elements.welcomeProfile.hidden = true;
   elements.welcomeBiomePicker.hidden = false;
+  renderBiomePicker();
   syncWelcomeLeaderboardVisibility();
   syncWelcomeMusic();
-  // Fetch the map drawing while the player picks a biome. A failure here is
-  // harmless: the intro asks again and falls back to a plain cover.
-  if (!launchConfig.skipRunIntro) void loadUndercroft().catch(() => undefined);
   elements.biomePickerGrid.querySelector<HTMLButtonElement>("button:enabled")?.focus();
 }
 
@@ -1042,7 +1012,7 @@ function syncMusicToggleUi(): void {
   setToggleValue(elements.musicToggle, !muted, COPY.hud.musicOn, COPY.hud.musicOff);
   elements.musicToggle.title = title;
 
-  applyWelcomeMusicToggle(elements.welcomeMusicToggle, muted, title);
+  applyWelcomeMusicToggle(elements.welcomeMusicToggle, muted);
 }
 
 function setMusicMutedPreference(muted: boolean, options: { playClick?: boolean } = {}): void {
@@ -1381,13 +1351,14 @@ async function refreshLeaderboard(): Promise<void> {
   elements.welcomeHallToggle.setAttribute("aria-expanded", "false");
   const hallToggleLabel = elements.welcomeHallToggle.firstElementChild;
   const hallToggleArrow = elements.welcomeHallToggle.lastElementChild;
-  if (hallToggleLabel) hallToggleLabel.textContent = "Hall of Escapes";
+  if (hallToggleLabel)
+    hallToggleLabel.textContent =
+      elements.welcomeScreen.lang === "es" ? "Salón de fugas" : "Hall of Escapes";
   if (hallToggleArrow) hallToggleArrow.textContent = "→";
   try {
     const response = await loadLeaderboard();
     if (sequence !== leaderboardLoadSequence) return;
     playerBiomeStars = response.playerBiomeStars ?? {};
-    syncWelcomeArt();
     renderLeaderboard(response.entries);
     elements.welcomeHallToggle.hidden = response.entries.length === 0;
     elements.leaderboardRetry.hidden = true;
@@ -1401,14 +1372,12 @@ async function refreshLeaderboard(): Promise<void> {
         : elements.welcomeHallToggle
       ).focus();
     }
-    if (!elements.welcomeBiomePicker.hidden) renderBiomePicker();
     elements.leaderboardStatus.textContent = response.entries.length
       ? `${response.entries.length} record${response.entries.length === 1 ? "" : "s"} in the hall.`
       : COPY.leaderboard.empty;
   } catch (error) {
     if (sequence !== leaderboardLoadSequence) return;
     playerBiomeStars = {};
-    syncWelcomeArt();
     renderLeaderboard([]);
     elements.welcomeHallToggle.hidden = true;
     elements.leaderboardStatus.textContent = COPY.leaderboard.unavailable;
@@ -1803,7 +1772,6 @@ function returnToMainScreen(): void {
   } else {
     setContinueCandidate(null, "");
   }
-  syncWelcomeArt();
   setWelcomeOpen(true);
   setStatus(COPY.pause.returnedHome);
 }
@@ -3181,6 +3149,7 @@ bindScoreRetry(elements.scoreRetry, refreshLeaderboard);
 elements.leaderboardRetry.addEventListener("click", () => {
   if (!elements.leaderboardRetry.disabled) void refreshLeaderboard();
 });
+elements.welcomeScreen.addEventListener("menulanguage", () => void refreshLeaderboard());
 elements.welcomeHallToggle.addEventListener("click", () => {
   toggleHall(elements.welcomeLeaderboard, elements.welcomeHallToggle);
   syncWelcomeMusic();
@@ -3514,6 +3483,12 @@ function crossed(final: boolean) {
   void setSceneFadeOpaque(true, { instant: true, showLoader: false });
   fade.style.opacity = "";
   if (final) {
+    if (runSource === "campaign" && !visualQaEnabled && dungeon) {
+      recordMapBest(
+        resolveActiveMood(dungeon).id,
+        playRuntime.snapshot().runSeconds - mapProgress.startSeconds,
+      );
+    }
     showEndOverlay("won");
     void setSceneFadeOpaque(false, { durationMs: 410 }).finally(() => {
       fade.style.background = "";
@@ -4468,7 +4443,7 @@ setBootProgress(0.28, visualQaEnabled ? "Drawing the QA map…" : "Opening the h
 // empty and the Undercroft unloaded until the player chooses a real route.
 setEditorSurface("runtime");
 setEngineMode("editor", { hydrate: false, persist: false, loadEditor: false });
-// Keep welcome closed only while its font and cover art settle.
+// Keep welcome closed only while its fonts settle.
 setWelcomeOpen(false);
 let savedMapNotice = "";
 const localContinue = readLocalRunSave(undefined, (notice) => {
@@ -4516,7 +4491,6 @@ if (visualQaEnabled) {
     setBootProgress(0.8, "Marking the walls");
     await Promise.all([
       document.fonts.ready.catch(() => undefined),
-      preloadImage("/assets/ui/biome-screens/ancient-main.webp"),
       preloadImage(elements.endArt.src),
       waitForRendererWarmup(renderCaps.rendererReadyTimeoutMs),
     ]);
@@ -4548,10 +4522,7 @@ if (visualQaEnabled) {
       console.warn("Boot hydrate failed", error);
     }
     setBootProgress(0.8, "Hanging the banners");
-    await Promise.all([
-      document.fonts.ready.catch(() => undefined),
-      preloadImage("/assets/ui/biome-screens/ancient-main.webp"),
-    ]);
+    await document.fonts.ready.catch(() => undefined);
     setBootProgress(0.96, "Opening the hall…");
     await waitAnimationFrames(2);
     if (window.__DUNGEON_SHELL_INTENT__?.type !== "descent") setWelcomeOpen(true);

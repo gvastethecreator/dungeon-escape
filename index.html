@@ -33,7 +33,7 @@
     <meta property="og:url" content="https://dungeon.gvaste.dev/" />
     <meta property="og:image" content="https://dungeon.gvaste.dev/entrance.webp" />
     <meta property="og:image:alt" content="Dungeon Escape at the torchlit gate" />
-    <link rel="preload" as="image" href="/assets/ui/relicario/entrance.webp" />
+    <link rel="stylesheet" href="/src/styles/menu.css" />
     <link rel="preload" as="fetch" href="/assets/models/torch.glb" crossorigin />
     <link rel="preload" as="fetch" href="/assets/models/watcher.glb" crossorigin />
   </head>
@@ -91,44 +91,13 @@
         aria-labelledby="welcome-title"
         hidden
       >
-        <img
-          class="welcome-art"
-          src="/assets/ui/biome-screens/ancient-main.webp"
-          data-biome-id="ancient"
-          alt=""
-          width="836"
-          height="470"
-          decoding="async"
-          fetchpriority="high"
-        />
-        <canvas
-          id="welcome-particles"
-          class="biome-screen-particles"
-          data-biome-id="ancient"
-          data-particle-state="paused"
-          aria-hidden="true"
-        ></canvas>
-        <img
-          class="hall-door"
-          src="/assets/ui/relicario/entrance.webp"
-          alt=""
-          fetchpriority="high"
-        />
-        <div id="welcome-content" class="welcome-content">
+        <div id="welcome-content" class="corridor-menu">
           <header class="welcome-brand">
             <h1 id="welcome-title" class="welcome-title iron-sign">Dungeon Escape</h1>
           </header>
           <div class="welcome-layout">
             <div class="welcome-card">
-              <div id="welcome-home" class="welcome-home">
-                <i class="relic-crest" aria-hidden="true"></i>
-                <button id="welcome-profile-edit" type="button" class="welcome-player" hidden>
-                  <span class="welcome-player__details">
-                    <small>PLAYER</small>
-                    <strong id="welcome-player-name"></strong>
-                  </span>
-                  <span class="welcome-player__edit">CHANGE NAME</span>
-                </button>
+              <div id="welcome-home" class="main-actions">
                 <section id="welcome-save" class="welcome-save" aria-label="Saved descent" hidden>
                   <div class="welcome-save__heading">
                     <span class="welcome-save__status">LOCAL SAVE</span>
@@ -169,6 +138,9 @@
                       <small>Draw your own map in the Undercroft</small>
                     </span>
                   </button>
+                  <button id="welcome-profile-edit" type="button" class="welcome-menu__item">
+                    Settings
+                  </button>
                   <button id="score-retry" type="button" class="welcome-menu__item" hidden></button>
                 </nav>
                 <p id="welcome-status" class="welcome-status" role="status" aria-live="polite">
@@ -177,7 +149,7 @@
               </div>
               <div
                 id="welcome-profile"
-                class="welcome-profile"
+                class="menu-settings"
                 hidden
                 aria-labelledby="welcome-profile-title"
               >
@@ -187,12 +159,16 @@
                     type="button"
                     class="welcome-biome-picker__back"
                   >
-                    <i class="back-icon" aria-hidden="true"></i>Back
+                    Back
                   </button>
                   <div>
-                    <h2 id="welcome-profile-title">Change name</h2>
+                    <h2 id="welcome-profile-title">Settings</h2>
                   </div>
                 </header>
+                <button id="welcome-music-toggle" type="button" class="welcome-music-toggle" aria-pressed="true">
+                  Music on
+                </button>
+                <button id="menu-language" type="button">Español</button>
                 <form id="welcome-profile-form" class="welcome-profile__form" novalidate>
                   <label class="welcome-profile__name">
                     <span>Name</span>
@@ -220,34 +196,23 @@
               </div>
               <div
                 id="welcome-biome-picker"
-                class="welcome-biome-picker"
+                class="map-selector"
                 hidden
                 aria-labelledby="biome-picker-title"
               >
                 <header class="welcome-biome-picker__header">
                   <button id="biome-picker-back" type="button" class="welcome-biome-picker__back">
-                    <i class="back-icon" aria-hidden="true"></i>Back
+                    Back
                   </button>
                   <h2 id="biome-picker-title">Choose a map</h2>
                 </header>
                 <div
                   id="biome-picker-grid"
-                  class="biome-picker-grid"
+                  class="map-choice"
                   role="group"
                   aria-labelledby="biome-picker-title"
                 ></div>
               </div>
-              <button
-                id="welcome-music-toggle"
-                type="button"
-                class="welcome-music-toggle is-active"
-                aria-pressed="false"
-                aria-label="Disable music"
-                title="Disable music"
-              >
-                <span class="welcome-music-toggle__note" aria-hidden="true">♪</span>
-                <span class="welcome-music-toggle__label">MUSIC</span>
-              </button>
             </div>
             <section
               id="welcome-leaderboard"

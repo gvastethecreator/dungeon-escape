@@ -1,3 +1,4 @@
+import { mapLanguage } from "../systems/BiomeIdentity";
 import { RELICS } from "../game/ItemRules";
 import { movementHint } from "../input/actionNames";
 import type { PlayerAction } from "../input";
@@ -151,7 +152,7 @@ export const COPY = {
     /** Disabled Next run CTA (final biome, death, or not yet unlocked). */
     nextRun: "Next run",
     /** Victory CTA after Hall save when a harder biome remains. */
-    nextBiome: (label: string) => `Next level · ${label}`,
+    nextBiome: (label: string) => `${mapLanguage === "es" ? "Siguiente" : "Next"} · ${label}`,
     /** Victory note after Hall save on the final campaign biome. */
     finalBiomeSaved: "Final biome cleared.",
   },

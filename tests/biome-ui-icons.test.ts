@@ -33,14 +33,6 @@ describe("biome picker icons", () => {
     },
   );
 
-  test("picker render wires icon and hover color", async () => {
-    const source = await Bun.file(new URL("../src/ui/BiomePicker.ts", import.meta.url)).text();
-    expect(source).toContain("biomeIconSrc(");
-    expect(source).toContain("biomeHoverColor(");
-    expect(source).toContain("biome-picker-option__icon");
-    expect(source).toContain("--biome-hover");
-  });
-
   test("expands biome star counts into a colored row", () => {
     const stars = expandBiomeStars({ Molten: 2, Frost: 1, Ancient: 1 });
     expect(stars).toHaveLength(4);

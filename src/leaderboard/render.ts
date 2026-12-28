@@ -1,6 +1,6 @@
 import "../styles/hall.css";
 import { formatTime } from "../ui/copy";
-import { getBiomeIdentity, parseBiomeId } from "../systems/BiomeIdentity";
+import { getBiomeIdentity, mapLanguage, parseBiomeId } from "../systems/BiomeIdentity";
 import { expandBiomeStars } from "../systems/BiomeUi";
 import type { LeaderboardEntry, PlayerBiomeStars } from "./contract";
 
@@ -111,7 +111,15 @@ export function toggleHall(hall: HTMLElement, button: HTMLButtonElement) {
   button.setAttribute("aria-expanded", String(expanded));
   const label = button.firstElementChild;
   const arrow = button.lastElementChild;
-  if (label) label.textContent = expanded ? "Back" : "Hall of Escapes";
+  if (label)
+    label.textContent =
+      mapLanguage === "es"
+        ? expanded
+          ? "Volver"
+          : "Salón de fugas"
+        : expanded
+          ? "Back"
+          : "Hall of Escapes";
   if (arrow) arrow.textContent = expanded ? "↑" : "→";
   if (expanded) {
     hall.classList.add("is-expanded");

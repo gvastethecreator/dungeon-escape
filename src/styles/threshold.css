@@ -22,93 +22,6 @@
   image-rendering: pixelated;
 }
 
-.welcome-brand .welcome-title {
-  font-size: var(--type-title);
-  margin-inline: -80px;
-}
-.welcome-content .welcome-brand {
-  top: calc(50% - 314px);
-  z-index: 3;
-  pointer-events: none;
-}
-.welcome-content:has(.welcome-save:not([hidden])) .welcome-brand {
-  top: calc(50% - 366px);
-}
-.welcome-home:after {
-  content: "";
-  position: absolute;
-  inset: auto 0 calc(100% - 16px);
-  height: 100vh;
-  background:
-    url("/assets/ui/relicario/chain.webp") 11% bottom/24px 40px repeat-y,
-    url("/assets/ui/relicario/chain.webp") 89% bottom/24px 40px repeat-y;
-  filter: var(--old-metal) drop-shadow(4px 4px 3px #000);
-  image-rendering: pixelated;
-  pointer-events: none;
-  z-index: -2;
-}
-.welcome-screen .welcome-art {
-  display: none;
-}
-.hall-lamp,
-.hall-light,
-.hall-door,
-.welcome-screen:before {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-.hall-door,
-.hall-light {
-  object-fit: cover;
-  object-position: center;
-  image-rendering: pixelated;
-}
-.hall-lamp {
-  background: radial-gradient(ellipse 43% 60% at 6% 54%, #ff812e60, transparent 76%);
-  mix-blend-mode: screen;
-  filter: saturate(0.48) brightness(0.64);
-  z-index: 3;
-}
-.hall-light {
-  z-index: 4;
-}
-.welcome-screen:after {
-  z-index: 1;
-  background:
-    linear-gradient(0deg, #060304d9, transparent 22%),
-    radial-gradient(ellipse at 52% 53%, transparent 60%, #170a0544);
-}
-.welcome-screen:before {
-  content: "";
-  z-index: 1;
-  background:
-    linear-gradient(0deg, #090604a1, #0c070711),
-    var(--wall, none) var(--vista-focus, center)/cover,
-    var(--ground);
-  opacity: 0;
-  transition: opacity 0.2s;
-}
-.welcome-screen:has(#welcome-biome-picker:not([hidden])):before {
-  opacity: 1;
-}
-.welcome-screen:has(.welcome-profile:not([hidden]), .welcome-leaderboard.is-expanded)
-  .welcome-content {
-  z-index: 5;
-}
-.welcome-screen:has(#welcome-biome-picker:not([hidden])) .hall-lamp {
-  display: none;
-}
-#welcome-content:has(#welcome-biome-picker:not([hidden])) {
-  background-color: color-mix(in srgb, var(--ground) 50%, transparent);
-  transition: background-color 200ms;
-}
-.welcome-biome-picker:before {
-  transition: background-color 200ms;
-}
-.welcome-screen .welcome-menu__item:active,
 .options-menu .pause-command:active,
 .end-actions button:active {
   filter: brightness(0.7);
@@ -120,113 +33,13 @@
   overflow: hidden;
   isolation: isolate;
   touch-action: none;
-  background: var(--ground);
 }
-.threshold > .welcome-content {
-  background: none;
+
+body:has(.threshold) #boot-screen {
+  visibility: hidden;
 }
-.threshold-caption {
-  position: absolute;
-  inset: auto 0 8%;
-  text-align: center;
-  font: clamp(28px, 4.2vh, 46px) / 1.2 var(--font-gothic);
-  color: var(--ink);
-  text-shadow:
-    0 2px 4px black,
-    0 0 14px black;
-  z-index: 1;
-}
-.threshold-caption::after {
-  content: "";
-  display: block;
-  width: 4em;
-  height: 0.66em;
-  margin: auto;
-  background: url("/assets/ui/relicario/ward.webp") center/contain no-repeat;
-  image-rendering: pixelated;
-  filter: var(--gilding);
-}
-.threshold:has(.uc-intro) .threshold-caption {
-  opacity: 0;
-  transition: opacity var(--arrive);
-}
-.threshold:before,
-.threshold-vista,
-.threshold-vista:after {
-  position: absolute;
-  inset: 0;
-  background: var(--vista) var(--vista-focus)/cover no-repeat;
-}
-.threshold:before {
-  content: "";
-  opacity: 0.18;
-}
-.threshold-vista:after {
-  content: "";
-  background: radial-gradient(ellipse at 50% 48%, #ffaf6014, transparent 36%, #0d0706c9 93%);
-}
-.threshold .uc-intro {
-  animation: none;
-  opacity: 0.8;
-  transform-origin: var(--entry-x) var(--entry-y);
-}
-.threshold .uc-intro:after {
-  content: "";
-  position: absolute;
-  left: var(--entry-x);
-  top: var(--entry-y);
-  width: 24vmin;
-  aspect-ratio: 1;
-  background: radial-gradient(#ffb45c52, #ff772312 39%, transparent 70%);
-  translate: -50% -50%;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .threshold-caption:after {
-    animation: key-light 1.4s ease-in-out alternate infinite;
-  }
-  @keyframes key-light {
-    from {
-      opacity: 0.45;
-    }
-  }
-  .threshold-vista:after {
-    animation: threshold-light 2.4s ease-in-out alternate infinite;
-  }
-  @keyframes threshold-light {
-    to {
-      opacity: 0.58;
-    }
-  }
-  .threshold .uc-intro {
-    animation: threshold-draw 760ms ease-out both;
-  }
-  @keyframes threshold-draw {
-    from {
-      opacity: 0;
-      transform: scale(0.96);
-    }
-  }
-  .threshold.arriving .uc-intro {
-    animation: threshold-enter var(--arrival) cubic-bezier(0.52, 0, 0.35, 1) both;
-  }
-  @keyframes threshold-enter {
-    to {
-      transform: scale(1.07);
-      opacity: 0;
-    }
-  }
-  .threshold.arriving :is(.uc-title, .uc-intro p) {
-    opacity: 0;
-    transition: opacity calc(var(--arrival) * 0.32);
-  }
-  .threshold.arriving .uc-intro:after {
-    animation: threshold-kindle var(--arrival) ease-out both;
-  }
-  @keyframes threshold-kindle {
-    to {
-      transform: scale(1.4);
-    }
-  }
+body.is-booting #menu-corridor {
+  visibility: visible;
 }
 
 .boot-screen,
@@ -351,12 +164,6 @@
   align-self: center;
 }
 
-.welcome-screen:has(#welcome-biome-picker:not([hidden])) #welcome-content {
-  box-shadow: inset 0 0 15vh var(--ground);
-}
-.welcome-screen:has(#welcome-biome-picker:not([hidden])) .welcome-biome-picker:before {
-  filter: var(--old-metal) drop-shadow(0 5px 14px #000);
-}
 @media (prefers-reduced-motion: no-preference) {
   .scene-fade:not(.is-opaque):not([hidden]) {
     animation: unbar 0.275s ease-in both;
@@ -371,12 +178,6 @@
   }
 }
 
-body[data-biome-id] .boot-screen,
-body[data-biome-id] .scene-loader {
-  background:
-    radial-gradient(ellipse at 50% 42%, #230d04aa, #030101ef 75%),
-    var(--vista) var(--vista-focus)/cover;
-}
 .boot-screen .boot-screen__inner,
 .scene-loader {
   gap: 20px;

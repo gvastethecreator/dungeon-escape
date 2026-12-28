@@ -1,7 +1,6 @@
 /** The saved run on the welcome screen: biome, floor, time played and age of the save. */
 import { hashSeed } from "../core/random";
 import type { DungeonDomainState } from "../domain/bridge";
-import type { DungeonData } from "../dungeon/types";
 import { getBiomeIdentity, isBiomeId } from "../systems/BiomeIdentity";
 import { resolveDungeonMood } from "../systems/DungeonMood";
 import { elements } from "./AppElements";
@@ -18,21 +17,12 @@ function continueBiomeLabel(
   presentation: ContinuePresentation = {},
 ): string {
   const fromResume = presentation.biomeId?.trim().toLowerCase();
-  if (fromResume && isBiomeId(fromResume)) return getBiomeIdentity(fromResume).label;
-  const stub = {
-    seed: state.seed,
-    seedHash: hashSeed(state.seed),
-  } as DungeonData;
-  return resolveDungeonMood(stub, state.profile).label;
-}
-
-/** Keep the saved-game title focused on the biome, not its technical seed. */
-function continueDungeonLabel(
-  state: DungeonDomainState | null,
-  presentation: ContinuePresentation = {},
-): string {
-  if (!state) return "Unknown biome";
-  return continueBiomeLabel(state, presentation);
+  const id =
+    fromResume && isBiomeId(fromResume)
+      ? fromResume
+      : resolveDungeonMood({ seedHash: hashSeed(state.seed) }, state.profile).id;
+  elements.welcomeSaveTitle.dataset.biomeId = id;
+  return getBiomeIdentity(id).label;
 }
 
 function continueDurationLabel(seconds: number): string {
@@ -62,7 +52,7 @@ export function syncWelcomeSaveSummary(
     elements.welcomeSaveMeta.textContent = "";
     return;
   }
-  elements.welcomeSaveTitle.textContent = continueDungeonLabel(state, presentation);
+  elements.welcomeSaveTitle.textContent = continueBiomeLabel(state, presentation);
   const progress = `${state.foundKeyIds.length} / 4 keys`;
   elements.welcomeSaveDetails.textContent = `Floor ${Math.max(1, state.floor)} · ${
     presentation.runSeconds === undefined

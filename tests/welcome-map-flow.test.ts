@@ -13,9 +13,8 @@ describe("welcome and map flow", () => {
     expect(host).toContain("Choose a map");
     expect(host).toContain('id="boot-screen"');
     expect(host).toContain('class="is-booting"');
-    expect(host).toContain('class="welcome-art"');
-    expect(host).toContain("/assets/ui/biome-screens/ancient-main.webp");
-    expect(host).toContain('data-biome-id="ancient"');
+    expect(host).not.toContain('class="welcome-art"');
+    expect(host).not.toContain("/assets/ui/biome-screens/ancient-main.webp");
     expect(host).toContain("Dungeon Escape");
     expect(host).not.toContain("Iron Ash");
     expect(host).not.toContain('id="pointer-lock"');
@@ -90,25 +89,12 @@ describe("welcome and map flow", () => {
     expect(customHandler).not.toContain("buildDungeon(");
   });
 
-  test("uses a full-frame biome cover without baking menu copy into the image", async () => {
-    const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
-    const art = Bun.file(
-      new URL("../public/assets/ui/biome-screens/ancient-main.webp", import.meta.url),
-    );
-    expect(css).toMatch(/\.welcome-art,[^{]*\{[\s\S]*object-fit:\s*cover/);
-    expect(css).toContain(".welcome-screen:after");
-    expect(css).toContain(".welcome-menu");
-    expect(css).toContain(".welcome-menu__item--primary");
-    expect(css).toContain("justify-items: center");
-    expect(css).toContain(".biome-picker-option__icon");
-    expect(css).toContain("--vista");
-    expect(await art.exists()).toBe(true);
-    expect(art.size).toBeLessThan(400_000);
-  });
-
-  test("aligns the standalone logo with the centered welcome card", async () => {
-    const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
-    expect(css).toMatch(/\.welcome-brand,\s*\.welcome-home\s*\{[^}]*text-align:\s*center/);
+  test("the menu and loading caption share the corridor and the same lettering", async () => {
+    const css = await Bun.file(new URL("../src/styles/menu.css", import.meta.url)).text();
+    expect(css).toContain(".threshold-caption");
+    expect(css).toContain(".map-name");
+    expect(css).not.toContain("biome-screens/");
+    expect(css).not.toContain("--vista");
   });
 
   test("routes New Game to biome pick, Custom Run to the Undercroft, and Continue to play", async () => {

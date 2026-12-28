@@ -1,3 +1,4 @@
+import { recordMapBest } from "../game/MapBest";
 /**
  * The end of a run: the result screen, the score for the Hall and the next biome. The
  * page owns the run; this module reads it through `run` and writes only the profile.
@@ -81,6 +82,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
 
   function showMapScore(seconds: number, distance: number, next: HTMLButtonElement) {
     if (!isLeaderboardEligible(run.source)) return () => true;
+    if (!ports.visualQa && run.mood) recordMapBest(run.mood.id, seconds);
     scoreForm.show(escape(seconds, distance), next);
     return scoreForm.leave;
   }
