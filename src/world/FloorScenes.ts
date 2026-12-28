@@ -43,6 +43,7 @@ import { BurntHalls } from "./BurntHalls";
 
 export interface Floor {
   office?: RoomLife;
+  officeTorches?: Generator<void>;
   bays?: { life: RoomLife; material: THREE.MeshStandardMaterial };
   materials: DungeonMaterials;
   height: number;
@@ -721,6 +722,9 @@ export function* dressFloor(floor: Floor) {
   if (staged) yield* passageObjects(floor, groups, props, mark);
   if (cloth) ancientHall(floor, groups, props, cloth);
   if (cloth && floor.cloth) yield* effects.batch(cloth, floor.cloth, "Ancient hangings", floor);
+  // A wall bracket should never move a cabinet into an enemy seat. Place it
+  // after the solid furniture, while blinds and wallpaper can still yield.
+  if (floor.officeTorches) yield* floor.officeTorches;
   if (glass && spill) {
     officeCeiling(floor, groups, spill);
     officeWindows(floor, groups, props, glass, spill);

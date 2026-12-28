@@ -851,7 +851,10 @@ export class StaticDungeonScene {
       // decorative atlas props so prioritising generated assets never
       // silently lowers the fire/light budget.
       yield;
-      yield* this.addLightProps(dungeon, soot, floorBuild.plan);
+      yield* this.addLightProps(dungeon, floorBuild.plan);
+      const torches = this.addWallTorches(dungeon, soot, floorBuild.plan);
+      const furnishFirst = mood.id === "backrooms" && this.decorDensity > 0;
+      if (!furnishFirst) yield* torches;
       const heart = heartSeat(dungeon, keyPlacements, floorBuild.occupancy);
       this.reserveObjectiveClearanceCell(heart);
       yield;
@@ -860,7 +863,7 @@ export class StaticDungeonScene {
       // Gameplay, doors, practical lights, and authored furniture keep first
       // claim on their seats. The biome pass then fills every remaining room
       // from a much larger candidate pool without deleting playable content.
-      this.commitWallFireBatches();
+      if (!furnishFirst) this.commitWallFireBatches();
       yield;
       this.addAmbientGodrays(dungeon, mood, floorBuild.plan);
       const ice = mood.id === "frost";
@@ -929,6 +932,7 @@ export class StaticDungeonScene {
           pickups: floorBuild.runtime.pickups,
           chests: floorBuild.runtime.chests,
           fires: floorBuild.runtime.fires,
+          officeTorches: furnishFirst ? torches : undefined,
           materials: this.materials,
           height: this.wallHeight,
           cloth:
@@ -995,6 +999,7 @@ export class StaticDungeonScene {
           },
           solid: (bounds, cell) => this.registerSolidBounds(bounds, cell),
         });
+        if (furnishFirst) this.commitWallFireBatches();
       }
       const life = floorBuild.runtime.life;
       if (life && (mood.id === "verdant" || mood.id === "fungal"))
@@ -2472,7 +2477,6 @@ export class StaticDungeonScene {
 
   private *addLightProps(
     dungeon: DungeonData,
-    soot: WallSoot,
     floorPlan?: ResidentDungeonFloorPlan,
   ): Generator<void> {
     if (this.activeMood.id === "backrooms") {
@@ -2496,6 +2500,13 @@ export class StaticDungeonScene {
       );
       this.stats.props++;
     }
+  }
+
+  private *addWallTorches(
+    dungeon: DungeonData,
+    soot: WallSoot,
+    floorPlan?: ResidentDungeonFloorPlan,
+  ): Generator<void> {
     const random = createSeededRandom(floorPlan?.light.seed ?? `${dungeon.seed}:fire-props`);
     const candidates: Array<{ wall: GridCell; floor: GridCell }> = [];
     for (const wall of collectBoundaryWalls(dungeon)) {
