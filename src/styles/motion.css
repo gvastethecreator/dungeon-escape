@@ -31,7 +31,9 @@ dialog.map-results {
     opacity: 0;
     transition-duration: var(--depart);
     pointer-events: none;
-    interactivity: inert;
+    &:not(#options-menu) {
+      interactivity: inert;
+    }
   }
 }
 :is(#welcome-home, #welcome-biome-picker, #welcome-profile) {
