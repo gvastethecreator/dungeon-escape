@@ -21,6 +21,9 @@ import { carpetWear, dampSkirting, looseForms } from "./OfficeWear";
 import { chippedFeet } from "./ObsidianShards";
 import { frostRime } from "./FrostDetail";
 import { galleryRims } from "./ColdOpenings";
+import { ColdVault } from "./ColdVault";
+import { glacier } from "./Glacier";
+import type { RoomLife } from "./RoomLife";
 import { stainTimber, washedEdge } from "./SunkenDetail";
 import { strandDebris } from "./SunkenBanks";
 
@@ -28,6 +31,7 @@ interface Floor {
   materials: DungeonMaterials;
   height: number;
   furnishing: THREE.Material;
+  vault?: { material: THREE.Material; life: RoomLife };
   dungeon: DungeonData;
   mood: DungeonMoodId;
   tile: number;
@@ -591,6 +595,12 @@ export function* dressFloor(floor: Floor) {
   if (effects.growth) {
     effects.growth.gate(dungeon, tile, props, floor.site);
     floor.add(effects.growth.build());
+  }
+  if (floor.vault && staged && mood === "frost") {
+    const vault = new ColdVault(dungeon, tile, floor.height, floor.vault.life, props);
+    glacier(vault);
+    effects.batch(vault, floor.vault.material, "Frozen vault", floor);
+    yield;
   }
   if (mood === "sunken") strandDebris(dungeon, tile, occupancy, props, debris);
   if (mood === "frost" || mood === "sunken") galleryRims(dungeon, tile, floor.rim);

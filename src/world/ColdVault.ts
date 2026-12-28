@@ -1,0 +1,84 @@
+import * as THREE from "three";
+import { gridToWorld } from "../dungeon/gridCollision";
+import type { DungeonData } from "../dungeon/types";
+import type { RoomLife } from "./RoomLife";
+import { SceneGeometry } from "./SceneGeometry";
+import { salvagePart, type Piece } from "./AbandonedPlaces";
+
+// All distances in a bay are relative to its wall, with +Z facing the room.
+// Each bay gets one index range for the existing room visibility pass.
+export class ColdVault extends SceneGeometry {
+  private readonly base = new THREE.Matrix4();
+  private readonly pose = new THREE.Object3D();
+  private readonly placement = new THREE.Matrix4();
+
+  constructor(
+    readonly dungeon: DungeonData,
+    readonly tile: number,
+    readonly height: number,
+    readonly life: RoomLife,
+    readonly props: SceneGeometry,
+  ) {
+    super();
+  }
+
+  at(x: number, z: number, yaw: number) {
+    this.base.makeRotationY(yaw).setPosition(x, 0, z);
+  }
+
+  piece(
+    part: THREE.BufferGeometry | Piece,
+    color: number,
+    x: number,
+    y: number,
+    z: number,
+    w = 1,
+    h = 1,
+    d = 1,
+    roll = 0,
+    yaw = 0,
+    pitch = 0,
+  ) {
+    const p = this.pose;
+    p.position.set(x, y, z);
+    p.scale.set(w, h, d);
+    p.rotation.set(pitch, yaw, roll, "YXZ");
+    p.updateMatrix();
+    this.placement.multiplyMatrices(this.base, p.matrix);
+    if (typeof part === "string") this.props.append(salvagePart(part), this.placement, color);
+    else this.append(part, this.placement, color);
+  }
+
+  finish() {
+    const x = this.base.elements[12];
+    const z = this.base.elements[14];
+    this.endCell(x, z);
+    this.props.endCell(x, z);
+  }
+
+  // A physical opening uses the local light pool. It stays visible at close
+  // range where the distant gallery bounce fades out.
+  light(x: number, y: number, z: number, power: number) {
+    const p = new THREE.Vector3(x, y, z).applyMatrix4(this.base);
+    const yaw = Math.atan2(this.base.elements[8], this.base.elements[10]);
+    this.life.corners.push({
+      position: p,
+      site: { x: p.x, z: p.z, yaw },
+      overhead: true,
+      fracture: false,
+      gain: 0,
+      passage: power,
+    });
+  }
+
+  mouths(draw: (entry: boolean, phase: number) => void) {
+    const { dungeon: g, tile } = this;
+    for (const { roomId, cell, outDx: dx, outDy: dz } of g.topology?.doorways ?? []) {
+      if (roomId === g.exitRoomId) continue;
+      const p = gridToWorld(g, cell, tile);
+      this.at(p.x + dx * tile * 0.5, p.z + dz * tile * 0.5, Math.atan2(-dx, -dz));
+      draw(roomId === g.entranceRoomId, cell.x * 4.21 + cell.y * 7.7);
+      this.finish();
+    }
+  }
+}

@@ -904,6 +904,13 @@ export class StaticDungeonScene {
             false,
             "fittings",
           ),
+          vault:
+            floorBuild.runtime.life && mood.id === "frost"
+              ? {
+                  life: floorBuild.runtime.life,
+                  material: this.litProp(this.materials.ice, false, "fittings"),
+                }
+              : undefined,
           salvage: this.litProp(salvageMaterial),
           litter,
           rim: (x, z, yaw) => floorBuild.runtime.life?.rim(x, z, yaw),
@@ -1476,7 +1483,8 @@ export class StaticDungeonScene {
       if (surface === "fittings") {
         finish.vertexColors = true;
         finish.emissiveMap = finish.map;
-        finish.emissive.setRGB(0.063, 0.054, 0.042);
+        if (source === this.materials.ice) finish.emissive.setRGB(0.054, 0.18, 0.29);
+        else finish.emissive.setRGB(0.063, 0.054, 0.042);
         finish.emissiveIntensity = 1;
       }
       lit.userData.sharedDungeonMaterial = true;
