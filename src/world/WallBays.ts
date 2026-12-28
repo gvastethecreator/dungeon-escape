@@ -130,7 +130,8 @@ export function dressBays(
     if (chosen) place(chosen, arrival || room.id % 3 === 1);
   }
   // Work across the carved centreline. Only span contiguous gallery
-  // cells, so a junction never receives a beam with a free end.
+  // cells. Iron needs both walls. A ceiling fault can end at an existing
+  // hanger, leaving that socket and its whole swing clear.
   const topology = dungeon.topology;
   const used = new Set<number>();
   const spans = new Set<number>();
@@ -160,7 +161,9 @@ export function dressBays(
       while (strip.includes(a - 1)) a--;
       while (strip.includes(b + 1)) b++;
       const wall = (i: number) => !dungeon.grid[cell(i).y]?.[cell(i).x];
-      if (!wall(a - 1) || !wall(b + 1) || b - a > 2) continue;
+      const left = wall(a - 1);
+      const right = wall(b + 1);
+      if (b - a > 2 || (iron ? !left || !right : !left && !right)) continue;
       const { x, z } = gridToWorld(dungeon, cell((a + b) / 2), tile);
       const width = (b - a + 1) * tile;
       const yaw = Math.atan2(dx, dz);
@@ -181,7 +184,7 @@ export function dressBays(
       // Wall details stay outside the walking line even where the
       // passage is only two cells wide.
       for (const side of [b, a]) {
-        if (side === 0 || !clear(cell(side))) continue;
+        if (side === 0 || (side === b ? !right : !left) || !clear(cell(side))) continue;
         place({ cell: cell(side), intoDx: -dz * Math.sign(side), intoDy: dx * Math.sign(side) });
         if (iron) break;
       }
