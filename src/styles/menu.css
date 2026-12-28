@@ -165,7 +165,7 @@
     max-height: 50vh;
   }
   & :is(.hall-columns, .leaderboard-entry) {
-    grid-template-columns: 5% 1fr 1.45fr 0.5fr 0.8fr 0.6fr;
+    grid-template-columns: 5% 1fr 1.45fr 0.5fr minmax(0, 0.8fr) 0.6fr;
     gap: min(1vw, 18px);
     padding: 4px 8px;
     border-color: #ffffff30;
@@ -185,7 +185,6 @@
     ) {
     padding: 0;
     font: inherit;
-    text-align: inherit;
     min-height: 0;
     text-shadow: var(--shadow);
     color: var(--ink);
@@ -199,6 +198,7 @@
   }
   & .leaderboard-seed {
     text-decoration: underline;
+    text-align: left;
     display: block;
     max-width: 100%;
   }
