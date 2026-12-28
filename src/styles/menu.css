@@ -9,13 +9,39 @@
   font: var(--type-body)/1.2 var(--font-pixel);
   text-align: center;
   text-shadow: var(--shadow);
-  background: radial-gradient(ellipse at center, #0805055c, #08050519 59%, #05040459);
+  background: radial-gradient(ellipse at center, #0805058f, #0805054d 53%, #050404b8);
 }
 #welcome-screen:has(.welcome-leaderboard.is-expanded) {
   background: radial-gradient(ellipse at center, #070506ad 10%, #07050670 57%, #07050625);
 }
 #welcome-screen:after {
   content: none;
+}
+/* Fade the peripheral focus out before handing the view to the room. */
+.app-shell:has(#menu-corridor)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  backdrop-filter: blur(clamp(3px, 0.48vw, 12px));
+  background: #09060554;
+  mask-image: linear-gradient(
+    90deg,
+    black,
+    transparent min(26vw, calc(50vw - 46vh)),
+    transparent max(74vw, calc(50vw + 46vh)),
+    black
+  );
+  transition: opacity 0.55s;
+}
+.app-shell[data-arrival]:has(#menu-corridor)::before {
+  opacity: 0;
+}
+@media (max-aspect-ratio: 3/2), (prefers-reduced-motion: reduce) {
+  .app-shell:has(#menu-corridor)::before {
+    display: none;
+  }
 }
 .corridor-menu {
   position: absolute;
@@ -91,7 +117,7 @@
 #welcome-screen .welcome-brand {
   position: static;
   width: auto;
-  margin: 0 auto 7vh;
+  margin: 0 auto 2.6vh;
   pointer-events: none;
 }
 #welcome-title {
@@ -100,8 +126,9 @@
   color: #fff7e6;
   text-shadow: var(--shadow);
   &:after {
-    width: 4em;
-    height: 0.58em;
+    width: 2.65em;
+    height: 0.38em;
+    opacity: 0.53;
     margin: 0.06em auto 0;
   }
 }

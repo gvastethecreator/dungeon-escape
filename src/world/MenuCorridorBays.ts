@@ -42,6 +42,63 @@ function archGeometry() {
   return geometry;
 }
 
+// Recessed, barred votive niche opposite the sconce. One shared mesh,
+// with stone lips, a dark back, bent iron links and riveted straps.
+function nicheGeometry(chains: boolean) {
+  const pieces: THREE.BufferGeometry[] = [];
+  const color = new THREE.Color();
+  function add(g: THREE.BufferGeometry, hex: number) {
+    const xyz = g.getAttribute("position");
+    const n = xyz.count;
+    const uv = g.getAttribute("uv");
+    for (let i = 0; i < n; i++)
+      uv.setXY(
+        i,
+        0.49 + 0.45 * xyz.getX(i) + 0.23 * xyz.getZ(i),
+        0.45 + 0.44 * xyz.getY(i) + 0.3 * xyz.getZ(i),
+      );
+    const rgb = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
+    color.setHex(hex);
+    for (let i = 0; i < n; i++) rgb.setXYZ(i, color.r, color.g, color.b);
+    g.setAttribute("color", rgb);
+    pieces.push(g);
+  }
+  const stone = 0x746358,
+    iron = 0x49362a;
+  add(new THREE.BoxGeometry(0.83, 1.21, 0.038), 0x110c0a);
+  for (const s of [-1, 1]) {
+    for (let j = 0; j < 4; j++)
+      add(
+        new THREE.BoxGeometry(0.13, 0.298, 0.16).translate(0.47 * s, j * 0.305 - 0.454, 0.06),
+        j % 2 ? stone : 0x60564d,
+      );
+    add(new THREE.BoxGeometry(1.18, 0.15, 0.25).translate(0, 0.68 * s, 0.09), stone);
+    add(new THREE.BoxGeometry(1.08, 0.052, 0.2).translate(0, 0.58 * s, 0.085), 0x514437);
+    add(new THREE.BoxGeometry(0.99, 0.077, 0.04).translate(0, s * 0.385, 0.13), iron);
+  }
+  for (let i = -2; i <= 2; i++) {
+    add(new THREE.CylinderGeometry(0.022, 0.031, 1.12, 7).translate(i * 0.156, 0, 0.086), iron);
+    for (const s of [-1, 1])
+      add(new THREE.SphereGeometry(0.029, 5, 3).translate(i * 0.156, s * 0.385, 0.16), 0xa17c52);
+  }
+  if (chains) {
+    for (let i = 0; i <= 20; i++) {
+      const u = i / 20;
+      add(
+        new THREE.TorusGeometry(0.044, 0.0115, 5, 10)
+          .scale(1.52, 1, 1)
+          .rotateX(i % 2 ? 1.19 : 0)
+          .rotateZ(Math.atan(2.6 * (u - 0.5)))
+          .translate(1.18 * (u - 0.5), 0.36 - 1.53 * u * (1 - u), 0.21),
+        0x957353,
+      );
+    }
+  }
+  const result = mergeGeometries(pieces);
+  for (const part of pieces) part.dispose();
+  return result;
+}
+
 function prop() {
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(),
@@ -66,7 +123,7 @@ function dress(
   const item = skin.catalog[slot];
   const floor = item.surface === "floor",
     top = item.surface === "ceiling";
-  const w = Math.min(item.worldSize.width, floor ? 0.67 : 1.2);
+  const w = Math.min(item.worldSize.width, floor ? 0.46 : 1.2);
   const h = (item.worldSize.height * w) / item.worldSize.width;
   mesh.scale.set(w, h, 1);
   mesh.position.set(
@@ -107,6 +164,7 @@ export function makeBays(scene: THREE.Scene, webgpu: boolean, first: CorridorSki
     roughness: 0.76,
     map: torchModel.material.map,
   });
+  const niches = [nicheGeometry(false), nicheGeometry(true)];
   const count = 8;
   const bays = Array.from({ length: count }, (_, index) => {
     const light = new THREE.PointLight(0xffffff, 1, 7, 1.92);
@@ -132,6 +190,18 @@ export function makeBays(scene: THREE.Scene, webgpu: boolean, first: CorridorSki
       arch,
       new THREE.MeshStandardMaterial({ color: 0x736960, transparent: true }),
     );
+    const niche = new THREE.Mesh(
+      niches[index % 2],
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        transparent: true,
+        metalness: 0.23,
+        roughness: 0.78,
+      }),
+    );
+    niche.material.map = first.stone;
+    niche.renderOrder = 3;
+    scene.add(niche);
     const props = Array.from({ length: 6 }, prop);
     ring.material.map = first.stone;
     const overlay = new THREE.Mesh(arch, ring.material.clone());
@@ -142,6 +212,7 @@ export function makeBays(scene: THREE.Scene, webgpu: boolean, first: CorridorSki
     torch.scale.setScalar(WALL_TORCH_MESH_SCALE);
     return {
       index,
+      niche,
       overlay,
       torch,
       arm,
@@ -188,6 +259,11 @@ export function makeBays(scene: THREE.Scene, webgpu: boolean, first: CorridorSki
       );
       const gain = smooth(d, -6, -2) * (1 - smooth(d, 24, 33));
       const flameGain = (1 - back) * gain;
+      bay.niche.material.map = b && mix > 0.5 ? b.stone : a.stone;
+      bay.niche.visible = flameGain > 0.005;
+      bay.niche.material.opacity = flameGain;
+      bay.niche.position.set(-side * (half - 0.022), 1.49, bay.z);
+      bay.niche.rotation.y = (side * Math.PI) / 2;
       const flutter = flameStrength(time, serial, reduced);
       const tube = tubeStrength(time, Math.abs(serial), reduced);
       const y = 1.91 + 0.18 * Math.sin(serial * 3.72);
@@ -233,7 +309,7 @@ export function makeBays(scene: THREE.Scene, webgpu: boolean, first: CorridorSki
           incoming = j >= 3,
           k = j % 3;
         const owner = incoming ? b : a;
-        const pos = bay.z + (k === 0 ? 0.11 : k === 1 ? 1.42 : -2.27);
+        const pos = bay.z + (k === 0 ? 1.36 : k === 1 ? 1.42 : -2.43);
         const alpha = b ? blendAt(z - pos, edge) : 0;
         const opacity = (incoming ? alpha : 1 - alpha) * gain;
         mesh.visible = !!owner && opacity > 0.001;

@@ -51,6 +51,7 @@ function runner(scene: THREE.Scene, placeholder: THREE.Texture) {
     bottom: [] as readonly number[],
     scale: 1,
     side: 1,
+    lane: 0,
     age: 0,
     velocity: 0,
   };
@@ -91,6 +92,12 @@ export function makeRunners(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
       const kind = roster[Math.floor(Math.random() * roster.length)];
       actor.turns = animations[kind].turns!;
       actor.scale = getEnemySpriteRenderMetrics(kind, id).planeHeight;
+      // Reserve the widest pose of the whole stride, including turns.
+      // The iron torch arms reach 0.49 m into a 2.4 m corridor.
+      let widest = 0;
+      for (const pose of actor.turns.move) widest = Math.max(widest, viewWidth(pose));
+      actor.scale = Math.min(actor.scale, 1.06 / widest);
+      actor.lane = 0.67 - 0.5 * widest * actor.scale;
       actor.bottom = ENEMY_VISUAL_METRICS[id][kind].bottom;
       actor.side = i % 2 ? -side : side;
       actor.velocity = velocity;
@@ -160,10 +167,10 @@ export function makeRunners(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
       }
       active = true;
       const run = velocity * actor.age;
-      const x = side * (0.57 + 0.17 * Math.sin(run * 0.95));
+      const x = side * (actor.lane * (0.88 + 0.12 * Math.sin(run * 0.95)));
       const yaw = Math.atan2(-x, distance);
       actor.view = viewFromBearing(
-        yaw - Math.atan2(side * 0.16 * velocity * Math.cos(run * 0.95), velocity),
+        yaw - Math.atan2(side * actor.lane * 0.114 * velocity * Math.cos(run * 0.95), velocity),
         actor.view,
       );
       // Cap the cadence at four cycles per second even on a short stride.

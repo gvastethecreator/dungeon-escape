@@ -9,14 +9,19 @@ import { makeRunners } from "./MenuCorridorRunners";
 import { blendAt, corridorSkin, type CorridorSkin } from "./MenuCorridorSkin";
 
 function makeDust(scene: THREE.Scene) {
+  const dust = new THREE.CircleGeometry(0.5, 8);
+  const tint = new THREE.BufferAttribute(new Float32Array(9 * 3), 3);
+  tint.setXYZ(0, 1, 1, 1);
+  dust.setAttribute("color", tint);
   const mesh = new THREE.InstancedMesh(
-    new THREE.PlaneGeometry(),
+    dust,
     new THREE.MeshBasicMaterial({
+      vertexColors: true,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     }),
-    210,
+    134,
   );
   mesh.frustumCulled = false;
   mesh.renderOrder = 7;
@@ -36,7 +41,7 @@ function makeDust(scene: THREE.Scene) {
       const y = (i * 2.135 + ((drop ? -t : t) % 4.4) + 4.4) % 4.4;
       const x = Math.sin(i * 79.561) * 0.9 + Math.sin(t + i) * 0.21;
       pos.position.set(x, y, z - d);
-      const size = (layer.sizeMin + ((layer.sizeMax - layer.sizeMin) * (i % 11)) / 11) * 0.26;
+      const size = (layer.sizeMin + ((layer.sizeMax - layer.sizeMin) * (i % 11)) / 11) * 0.24;
       pos.scale.set(size, layer.motion === "drip" ? size * 3 : size, 1);
       pos.rotation.z = drop ? 0 : t + i;
       pos.updateMatrix();

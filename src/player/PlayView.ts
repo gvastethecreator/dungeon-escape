@@ -87,8 +87,8 @@ export class PlayView {
     for (const side of [-1, 1]) {
       const hand = glove.clone();
       hand.scale.set(side * 0.54, 0.54, 0.42);
-      hand.rotation.set(-0.98, -side * 0.94, side * 0.12, "YXZ");
-      hand.position.set(side * 0.38, 0, -0.61);
+      hand.rotation.set(-0.98, -side * 0.74, side * 0.12, "YXZ");
+      hand.position.set(side * 0.235, 0, -0.61);
       this.arrivalHands.add(hand);
     }
     this.arrivalHands.visible = false;
