@@ -27,8 +27,10 @@ export function livingPassages(
   const dx = exit.x - spawn.x,
     dz = exit.y - spawn.y;
   if (!dx || !dz) {
-    const t = Math.min(0.56, 6 / Math.max(1, Math.abs(dx), Math.abs(dz)));
-    cross({ x: spawn.x + Math.round(dx * t), y: spawn.y + Math.round(dz * t) }, dx, dz);
+    // In an eight-tile hall the fourth tile is still inside the arrival
+    // pool. The fifth leaves three full tiles before the gate.
+    const steps = Math.min(6, Math.max(5, Math.round(Math.hypot(dx, dz) / 2)));
+    cross({ x: spawn.x + Math.sign(dx) * steps, y: spawn.y + Math.sign(dz) * steps }, dx, dz);
   }
   if (!topology?.routes) return;
   for (const route of topology.routes) {
