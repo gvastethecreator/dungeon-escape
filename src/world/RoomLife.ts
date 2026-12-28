@@ -924,15 +924,7 @@ export class RoomLife {
     }
   }
 
-  private glints(
-    x: number,
-    z: number,
-    t: number,
-    alarm: number,
-    count = 17,
-    height = 0,
-    gain = 1,
-  ) {
+  private glints(x: number, z: number, t: number, alarm: number, count = 17, height = 0, gain = 1) {
     // Spinning dust catches the purple reflection only at grazing angles.
     for (let i = 0; i < count; i++) {
       const a = i * 2.4 + t * 0.47;

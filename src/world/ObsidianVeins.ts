@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { getDungeonMaterialVariant } from "./MaterialLibrary";
+import { SceneGeometry } from "./SceneGeometry";
 import { mergePlaced, projectBoxUvs } from "./ObjectGeometryKit";
 import type { WallBays } from "./WallBays";
 
@@ -108,16 +108,45 @@ export function fault(b: WallBays, h: number, width: number, phase: number) {
   );
 }
 
+// Bake the luminous core, dark side faces and narrow glints into the
+// individual triangles. Each blade has separate vertices at every cut.
+function facetLight(g: THREE.BufferGeometry) {
+  const n = g.getAttribute("normal");
+  const colors = g.getAttribute("color");
+  for (let i = 0; i < n.count; i++) {
+    const nx = n.getX(i),
+      nz = n.getZ(i),
+      ny = n.getY(i);
+    const edge = Math.pow(Math.abs(0.84 * nx + 0.54 * nz), 12);
+    const face = 0.12 + 0.78 * Math.abs(0.44 * nx - 0.9 * nz) ** 3;
+    const cap = Math.min(1, Math.abs(ny) * 1.6);
+    // The facets fan out from an inclusion at the root to cold white edges.
+    const cut = i % 12;
+    const base = cut === 0 || cut === 3 || cut === 5 || cut >= 9;
+    const tip = cut === 7;
+    const gain = (base ? 0.13 : tip ? 2.2 : 1.07) * (face + edge * 2.8 + cap * 0.65);
+    const white = (base ? 0 : tip ? 0.39 : 0.069) * (edge + cap);
+    colors.setXYZ(
+      i,
+      colors.getX(i) * gain + white * 0.83,
+      colors.getY(i) * gain + white * 0.69,
+      colors.getZ(i) * gain + white,
+    );
+  }
+}
+export class CrystalFaces extends SceneGeometry {
+  override build(material: THREE.Material, name: string) {
+    const batch = super.build(material, name);
+    if (batch) facetLight(batch.mesh.geometry);
+    return batch;
+  }
+}
+
 // Grow through the broken capital, within its footprint. Bake with the
 // carved shaft so its height, yaw, shadow and collision all agree.
 export function mineralCrown(stone: THREE.MeshStandardMaterial) {
-  const material = getDungeonMaterialVariant(stone, "amethyst-capital", (m) => {
-    m.color.setHex(0x8c76ba);
-    m.roughness = 0.39;
-    m.emissive.setHex(0xbc74ff);
-    m.emissiveIntensity = 0.65;
-    m.emissiveMap = m.map;
-  });
+  const material = new THREE.MeshBasicMaterial({ vertexColors: true, map: stone.roughnessMap });
+  material.name = "Amethyst capital";
   const g = mergePlaced([
     {
       geometry: blade(0.189, 1.18),
@@ -129,6 +158,13 @@ export function mineralCrown(stone: THREE.MeshStandardMaterial) {
     { geometry: blade(0.096, 0.55), position: [0.116, 2.51, 0.153], rotation: [0.36, 2.1, -0.29] },
     { geometry: blade(0.085, 0.42), position: [-0.23, 2.51, 0.049], rotation: [0.089, 1, 0.31] },
   ]);
+  const colors = new THREE.BufferAttribute(
+    new Float32Array(g.getAttribute("position").count * 4),
+    4,
+  );
+  for (let i = 0; i < colors.count; i++) colors.setXYZW(i, 0.24, 0.073, 0.56, 1);
+  g.setAttribute("color", colors);
+  facetLight(g);
   const mesh = new THREE.Mesh(g, material);
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;

@@ -5,14 +5,17 @@ import { FloorOccupancyBit as Bit } from "./FloorOccupancyGrid";
 import { collectRoomWallSeats, type WallSeat } from "./PropPlacement";
 import { SceneGeometry } from "./SceneGeometry";
 import { bevelBoxGeometry } from "./ObjectGeometryKit";
-import { fault, geode } from "./ObsidianVeins";
+import { CrystalFaces, fault, geode } from "./ObsidianVeins";
 import { furnace, ironTruss } from "./IronFurnace";
 
 // The back of each bay is the wall plane. +Z faces into the room. Keep
 // the hot surfaces in one draw separate from the torch-lit structure.
 export class WallBays {
   readonly shell = new SceneGeometry();
-  readonly glow = new SceneGeometry();
+  readonly glow: SceneGeometry;
+  constructor(iron: boolean) {
+    this.glow = iron ? new SceneGeometry() : new CrystalFaces();
+  }
   readonly frame = new THREE.Matrix4();
   private readonly pose = new THREE.Object3D();
   private readonly parts = new Map<string, THREE.BufferGeometry>();
@@ -67,8 +70,8 @@ export function dressBays(
   { life, material }: NonNullable<Floor["bays"]>,
 ) {
   const { dungeon, tile, occupancy, height } = floor;
-  const bays = new WallBays();
   const iron = floor.mood === "iron";
+  const bays = new WallBays(iron);
   const blocked =
     Bit.Solid |
     Bit.Object |
