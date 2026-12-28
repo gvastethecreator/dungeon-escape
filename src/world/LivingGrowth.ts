@@ -156,6 +156,20 @@ export class LivingGrowth {
           if (i > 3 || !dungeon.grid[y]?.[x + s * i]) continue;
           const wx = p.x + tile * s * i,
             wz = p.z - tile / 2;
+          if (s !== side) {
+            // The second fan grows just inside the passage. Backlight
+            // the far edge without filling the corridor with light.
+            const bed = new THREE.Matrix4()
+              .makeRotationY((-s * Math.PI) / 2)
+              .setPosition(wx - s * (tile / 2 + 0.02), 0.87, wz - 1.32);
+            this.shelves(bed, 0.42, 3);
+            this.lights.push({
+              position: new THREE.Vector3(0, 0.28, 0.62).applyMatrix4(bed),
+              power: 13,
+              tint: 0xa6ce7c,
+            });
+            continue;
+          }
           this.shelves(
             new THREE.Matrix4().makeTranslation(wx - s * 0.54, 0.23, wz + 0.02),
             0.35,
@@ -166,7 +180,6 @@ export class LivingGrowth {
             power: 14,
             tint: 0xb3d979,
           });
-          break;
         }
         this.lights.push({
           position: new THREE.Vector3(p.x + side * 0.41, height - 2.06, p.z + 0.31),
