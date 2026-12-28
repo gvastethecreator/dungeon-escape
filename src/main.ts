@@ -1,4 +1,4 @@
-import { confirmLeave } from "./ui/LeaveRun";
+import { confirmLeave, leavePrompt } from "./ui/LeaveRun";
 import { motionPreference } from "./game/MotionPreference";
 import { pickupSessionEffects } from "./game/PickupSessionEffects";
 import { RELICS } from "./game/ItemRules";
@@ -1012,8 +1012,11 @@ function clearThreat(): void {
 }
 
 function setWelcomeOpen(open: boolean): void {
-  if (open) menuCorridor.mount();
-  if (open) clearThreat();
+  if (open) {
+    menuCorridor.mount();
+    menuCorridor.showLanding();
+    clearThreat();
+  }
   stopWelcomeInput?.();
   stopWelcomeInput = open ? startWelcomeInput(elements.welcomeScreen) : undefined;
   welcomeOpen = open;
@@ -3411,7 +3414,18 @@ elements.optionsRestart.addEventListener("click", () => {
   confirmLeave(true, restartCurrentMap);
 });
 elements.optionsHome.addEventListener("click", () => {
+  if (leavePrompt.open) return;
   confirmLeave(false, returnToMainScreen);
+  // Start the worker behind the confirmation, as on a floor crossing.
+  // Cancel (including Escape) must release the unused canvas.
+  menuCorridor.prepareLanding(menuCorridor.lastPlayed);
+  leavePrompt.addEventListener(
+    "close",
+    () => {
+      if (!welcomeOpen) menuCorridor.dispose();
+    },
+    { once: true },
+  );
 });
 elements.optionsMenu.querySelectorAll("[data-options-dismiss]").forEach((node) => {
   node.addEventListener("click", () => {
