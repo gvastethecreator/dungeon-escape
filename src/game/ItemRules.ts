@@ -3,6 +3,7 @@ import { createSeededRandom } from "../core/random";
 export const ITEM_RULES = {
   warning: 1.2,
   spareLimit: 12,
+  starterShells: 5,
   shell: 1,
   box: 4,
   loadSeconds: 0.46,
@@ -52,6 +53,7 @@ export function eyeSeats(
 export interface ItemProgress {
   spare: number;
   load: number;
+  armed?: boolean;
   oil: boolean;
   firstChest?: string;
   seen?: string[];
@@ -67,10 +69,11 @@ export function validItems(value: unknown): value is ItemProgress {
   return (
     Number.isInteger(item.spare) &&
     item.spare >= 0 &&
-    item.spare <= ITEM_RULES.spareLimit &&
+    item.spare <= ITEM_RULES.spareLimit + (item.armed ? ITEM_RULES.starterShells : 0) &&
     Number.isFinite(item.load) &&
     item.load >= 0 &&
     item.load <= ITEM_RULES.loadSeconds &&
+    (item.armed === undefined || typeof item.armed === "boolean") &&
     typeof item.oil === "boolean" &&
     (item.firstChest === undefined || typeof item.firstChest === "string") &&
     (item.seen === undefined || ids(item.seen)) &&

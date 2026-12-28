@@ -32,6 +32,7 @@ import { activateSpinCurse } from "./SpinCurse";
 import { isTimedSecondsActive, tickTimedSeconds } from "./TimedSeconds";
 import {
   activateShotgun,
+  reserveCapacity,
   createShotgunState,
   isShotgunEquipped,
   restoreShotgun,
@@ -198,6 +199,7 @@ export function restoreRunPowerRuntime(
     progress.shotgunPumpRemaining ?? 0,
     progress.items?.spare,
     progress.items?.load,
+    progress.items?.armed,
   );
   state.oil = progress.items?.oil ?? false;
   state.phoenixCharges = clampPhoenixCharges(progress.phoenixCharges ?? 0);
@@ -222,7 +224,7 @@ export function applyPickupToRunPowers(state: RunPowerRuntimeState, kind: string
     case "shell":
     case "shell-box":
       state.shotgun.spare = Math.min(
-        ITEM_RULES.spareLimit,
+        reserveCapacity(state.shotgun),
         state.shotgun.spare + (kind === "shell" ? ITEM_RULES.shell : ITEM_RULES.box),
       );
       return true;

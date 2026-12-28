@@ -243,7 +243,7 @@ export class PlayStatusHud {
     this.lastShotgunShells = remaining;
     this.lastShotgunEquipped = equipped;
     this.lastSpare = spare;
-    this.ports.shotgun.root.hidden = !remaining && !spare;
+    this.ports.shotgun.root.hidden = !equipped && !spare;
     this.ports.shotgun.value.setAttribute("data-spare", String(spare));
     this.ports.shell.dataset.shotgun = equipped ? "true" : "false";
     this.ports.shotgun.value.setAttribute("data-rounds", String(remaining));

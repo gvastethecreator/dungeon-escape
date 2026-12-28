@@ -78,6 +78,9 @@ describe("input profiles", () => {
       expect(mapper.update(1 / 60).actions.interact.pressed).toBe(true);
       mapper.keyUp(testCase.interactKey);
 
+      expect(mapper.keyDown("KeyR", () => false)).toBe(true);
+      expect(mapper.update(1 / 60).actions.reload.pressed).toBe(true);
+      mapper.keyUp("KeyR");
       if (testCase.fireKey) {
         expect(mapper.keyDown(testCase.fireKey)).toBe(true);
         const frame = mapper.update(1 / 60);

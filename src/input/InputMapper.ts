@@ -82,6 +82,7 @@ const PAD_GAME_ACTIONS: Readonly<Record<number, readonly DiscreteAction[]>> = {
   0: ["jump"],
   1: ["slide"],
   2: ["interact"],
+  3: ["reload"],
   4: ["run"],
   10: ["run"],
   7: ["fire"],
@@ -158,6 +159,7 @@ export class InputMapper {
     dash: false,
     interact: false,
     fire: false,
+    reload: false,
     snapTurnLeft: false,
     snapTurnRight: false,
     map: false,
@@ -253,7 +255,7 @@ export class InputMapper {
     this.lastInputDevice = "keyboard";
     if (code === "Escape" && onShortcut?.("escape")) return true;
     const shortcut = SHORTCUTS[code as keyof typeof SHORTCUTS];
-    if (shortcut) return onShortcut?.(shortcut) ?? false;
+    if (shortcut && onShortcut?.(shortcut)) return true;
     if (this.context.menuOpen) {
       const menuAction = MENU_KEY_ACTIONS[code];
       if (!menuAction) return false;
@@ -273,6 +275,8 @@ export class InputMapper {
       if (!alreadyHeld && !this.keyboardActionHeld("slide")) {
         this.pressedActions.add("slide");
       }
+    } else if (code === "KeyR") {
+      if (!alreadyHeld) this.pressedActions.add("reload");
     } else if (code === "KeyM") {
       if (!alreadyHeld) this.pressedActions.add("map");
     } else if (code === "Escape") {
@@ -619,6 +623,8 @@ export class InputMapper {
               this.heldKeys.has("Enter") ||
               this.heldKeys.has("NumpadEnter")
           : this.heldKeys.has("KeyE");
+      case "reload":
+        return this.heldKeys.has("KeyR");
       case "fire":
         return (
           (this.settings.profile === "trackpad" || this.settings.profile === "keyboard-only") &&

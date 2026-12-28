@@ -104,6 +104,8 @@ import {
   shotgunHitsEnemy,
   shotgunMuzzleWorldOrigin,
   tryFireShotgun,
+  reloadShotgun,
+  reserveCapacity,
   SHOTGUN_ZERO_DISTANCE,
 } from "../game/Shotgun";
 import {
@@ -964,9 +966,10 @@ export class DungeonWorld {
 
   /** Latch the dash edge and camera-local muzzle before firing. */
   setCombatInput(
-    input: { dashStarted?: boolean; slideStarted?: boolean },
+    input: { reloadPressed?: boolean; dashStarted?: boolean; slideStarted?: boolean },
     muzzleOffset: THREE.Vector3,
   ): void {
+    if (input.reloadPressed) reloadShotgun(this.powers.shotgun);
     this.muzzleOffset.copy(muzzleOffset);
     this.dashStartedInput = input.dashStarted === true || input.slideStarted === true;
   }
@@ -1452,7 +1455,7 @@ export class DungeonWorld {
         this.shotgunFireScratch.pump = true;
         shotgunFire = this.shotgunFireScratch;
         this.activeFloorRuntime?.life?.disturb(9);
-      } else {
+      } else if (!this.powers.shotgun.load && !this.powers.shotgun.pumpSeconds) {
         this.shotgunDryFireScratch.position.x = player.x;
         this.shotgunDryFireScratch.position.y = player.y;
         this.shotgunDryFireScratch.position.z = player.z;
@@ -1471,7 +1474,7 @@ export class DungeonWorld {
         updateIdlePickupMotion(pickup, pickupMotionFrame);
         if (
           (pickup.kind === "shell" || pickup.kind === "shell-box") &&
-          this.powers.shotgun.spare >= ITEM_RULES.spareLimit
+          this.powers.shotgun.spare >= reserveCapacity(this.powers.shotgun)
         )
           continue;
         if (
@@ -2105,6 +2108,7 @@ export class DungeonWorld {
     const floor = this.activeFloorRuntime;
     return {
       spare: this.spareShells,
+      armed: this.isShotgunEquipped,
       load: this.powers.shotgun.load,
       oil: this.powers.oil,
       firstChest: this.firstChest,

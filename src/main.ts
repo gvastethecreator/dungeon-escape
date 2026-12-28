@@ -3937,7 +3937,7 @@ function stepRun(
       interactionInReach:
         interactionPrompt !== null &&
         interactionPrompt !== "locked-gate" &&
-        worldUpdate.shotgunShells === 0,
+        !world.isShotgunEquipped,
     });
     if (effects.questKeysFound !== undefined) {
       elements.shell.dataset.gateOpen = effects.questGateOpen ? "true" : "false";
@@ -4363,11 +4363,7 @@ function frame(now: number): void {
     torchWall,
     lantern: lanternMul,
     shotgunEquipped: world.isShotgunEquipped || jam,
-    shotgunBreakAge: jam
-      ? itemBreaks.breakAge
-      : world.isShotgunEquipped && !world.shotgunShells && !world.spareShells
-        ? Math.max(0, 0.21 - world.shotgunPumpRemaining)
-        : 0,
+    shotgunBreakAge: jam ? itemBreaks.breakAge : 0,
     shotgunShells: world.shotgunShells,
     shotgunWarmth: world.isShotgunEquipped ? world.shotgunWarmth(playerPosition) : 0,
     shotgunWall: world.isShotgunEquipped ? world.shotgunWall(playerPosition, lanternForward) : 0,

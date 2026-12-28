@@ -2371,11 +2371,14 @@ body {
 .inventory.has-oil .oil-reserve {
   display: block;
 }
+[data-shotgun="true"] #shotgun-value[data-rounds="0"]:before {
+  color: #ff8660;
+}
 #shotgun-value[data-rounds="0"] i {
   display: none;
 }
-#shotgun-value:not([data-spare="0"]):after {
-  content: "+" attr(data-spare);
+#shotgun-value:after {
+  content: "/ " attr(data-spare);
   color: #dfc697;
   font-size: 0.72em;
   margin-left: 4px;

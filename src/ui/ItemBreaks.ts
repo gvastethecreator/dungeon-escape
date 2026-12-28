@@ -298,7 +298,6 @@ export class ItemBreaks {
       return;
     }
     const equipped = world.isShotgunEquipped;
-    if (this.wasArmed && !equipped) this.queue("shotgun");
     if (this.wasArmed && world.shotgunShells > this.lastShells)
       this.audio.playFootstep("metal", 0.75);
     this.wasArmed = equipped;
