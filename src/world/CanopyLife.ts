@@ -1,6 +1,47 @@
 import type { RoomMotes } from "./RoomMotes";
+import type { Matrix4, Vector3Like } from "three";
 
 const { sin, cos } = Math;
+
+// Short, staggered releases directly under the gills. Use the existing
+// soft mote mask and leave capacity for the other room effects.
+export function shedSpores(
+  motes: RoomMotes,
+  caps: readonly Matrix4[],
+  viewer: Vector3Like,
+  time: number,
+) {
+  let count = 0;
+  for (let i = 0; i < caps.length; i++) {
+    const m = caps[i]!.elements;
+    const x = m[12],
+      y = m[13],
+      z = m[14];
+    const d2 = (x - viewer.x) ** 2 + (z - viewer.z) ** 2;
+    if (d2 > 100) continue;
+    const phase = time + Math.abs(x * 0.63 + z * 0.32);
+    for (let j = 0; j < 9; j++) {
+      const age = (phase + 0.089 * j) % 4.8;
+      if (age > 3.1) continue;
+      const a = age * 1.2 + j * 2.4;
+      const radius = 0.08 + age * (0.09 + 0.02 * j);
+      const size = 0.023 + 0.008 * cos(j * 3.45);
+      motes.add(
+        "ember",
+        x + radius * cos(a),
+        y - 0.17 - age * (0.59 + 0.1 * sin(j)),
+        z + radius * sin(a),
+        size,
+        size * 1.38,
+        a,
+        1.28,
+        j % 3 ? 0xd4ed83 : 0xffca73,
+        sin((age * Math.PI) / 3.1) * Math.min(1, (100 - d2) / 36),
+      );
+      if (++count === 64) return;
+    }
+  }
+}
 
 // A draft loosens a few leaves together. Each turns on its fold and
 // veers sideways as the flat blade catches air.

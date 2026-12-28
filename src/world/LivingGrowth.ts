@@ -84,6 +84,7 @@ export class LivingGrowth {
 
   mount(life: RoomLife) {
     life.corners.push(...this.openings);
+    if (this.mood === "fungal") life.fungalCaps = this.caps;
   }
 
   private skylight(position: THREE.Vector3, yaw: number, power: number) {
