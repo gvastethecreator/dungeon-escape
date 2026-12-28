@@ -1580,7 +1580,12 @@ function startRendererWarmup(
           typeof renderer.compileAsync === "function"
         ) {
           const current = () => isCurrentRendererWarmup(sequence, trace);
-          await uploadEnemyAtlas(renderer, world.getActiveEnemyRuntime(), current, yieldMapLoadFrame);
+          await uploadEnemyAtlas(
+            renderer,
+            world.getActiveEnemyRuntime(),
+            current,
+            yieldMapLoadFrame,
+          );
           if (!current()) return;
           if (!webGlRenderer) {
             // WebGPU shares the command encoder. Finish staged transfers before
