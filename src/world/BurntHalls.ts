@@ -63,7 +63,7 @@ export class BurntHalls {
     const socket = new Vector3(x, y, z).applyMatrix4(this.frame);
     // Let the hot face shed light onto the object below the lip. A source
     // coplanar with the wood cannot light its grain at grazing angles.
-    const lift = kind === "coal" ? 0.42 : kind === "pot" ? 1.02 : 0;
+    const lift = kind === "coal" ? 0.42 : kind === "pot" && y > 2 ? 1.02 : 0;
     const reach = kind === "coal" ? 0.54 : 0;
     this.heat.push({
       kind,
@@ -77,6 +77,15 @@ export class BurntHalls {
       tint: 0xff772c,
       gain: 0,
     });
+  }
+
+  // The low entrance basket sheds light over its rim. The hanging
+  // crucibles light the path from below their refractory lining.
+  crucible(x: number, z: number, yaw: number, rim: number, power: number) {
+    this.face(x, z, yaw);
+    if (rim < 2) this.fittings.lowCrucible(this.frame, rim, this.height);
+    else this.fittings.crucible(this.frame, rim, this.height);
+    this.source("pot", 0, rim + 0.08, 0, power);
   }
 
   // Rest each springer on the actual wall even where the approach widens.
@@ -116,10 +125,8 @@ export class BurntHalls {
     const cell = { x: dungeon.spawn.x + 5 * dx, y: dungeon.spawn.y + 5 * dz };
     if (!dungeon.grid[cell.y]?.[cell.x]) return;
     const { x, z } = gridToWorld(dungeon, cell, tile);
-    this.face(x, z, this.yaw);
-    this.fittings.crucible(this.frame, 3.04, this.height);
+    this.crucible(x, z, this.yaw, 3.04, 18);
     this.fittings.endCell(x, z);
-    this.source("pot", 0, 3.12, 0, 18);
   }
 
   *passages(dungeon: DungeonData, tile: number, occupancy: FloorOccupancyGrid, molten: boolean) {
@@ -223,10 +230,8 @@ export class BurntHalls {
           continue;
         const { x, z } = gridToWorld(dungeon, seat, tile);
         const rim = 3.01 + 0.28 * ((i + room.id) % 3);
-        this.face(x, z, angle);
-        this.fittings.crucible(this.frame, rim, this.height);
+        this.crucible(x, z, angle, rim, 9.5);
         this.fittings.endCell(x, z);
-        this.source("pot", 0, rim + 0.08, 0, 9.5);
       }
       yield;
     }

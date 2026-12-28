@@ -493,7 +493,7 @@ function wallLantern(materials: DungeonMaterials): THREE.Group {
       "aged-brass",
     ),
   );
-  root.add(cage, socket("Lantern flame socket", "flame", [0, 0.03, LANTERN_CAGE_Z]));
+  root.add(cage, socket("Lantern flame socket", "flame", [0, -0.112, LANTERN_CAGE_Z]));
   root.userData.detailInventory = [
     "small forged plate with arm, brace and hook",
     "square cage under a pyramid roof",

@@ -1,3 +1,4 @@
+import { vent } from "./RoomDrafts";
 import { MathUtils } from "three";
 import { gridToWorld } from "../dungeon/gridCollision";
 import type { DungeonData } from "../dungeon/types";
@@ -267,6 +268,7 @@ export class FireTraces {
         }
       } else if (p.kind === "pot") {
         const rim = p.socket!.y - 0.08;
+        if (!reduced) vent(motes, p.x, rim, p.z, time, 0.81, "heat");
         motes.add("lichen", p.x, rim - 0.04, p.z, 0.68, 0.68, p.yaw, 0, 0xffba40, gain);
         for (let i = 0; i < 6; i++) {
           const a = (i * Math.PI) / 3;
@@ -364,6 +366,7 @@ export class FireTraces {
           0.6 * gain,
         );
       } else if (p.kind === "cinders") {
+        if (!reduced) vent(motes, p.x, 0.035, p.z, time, 0.57, "smoke");
         motes.add("contact", p.x, 0.01, p.z, 0.79, 0.37, p.yaw, 0, 0x110b0a, 0.86);
         motes.add("lichen", p.x, 0.017, p.z, 0.48, 0.19, p.yaw, 0, 0xe5350e, gain);
         if (reduced) continue;
@@ -387,6 +390,37 @@ export class FireTraces {
               (0.8 + 0.2 * Math.sin(time * 3 + i + p.z)),
           );
         }
+      } else if (p.socket) {
+        // The forged grate already has bars. The other outlets need a plate.
+        const wave = Math.sin(time * 2.4 + p.z + Math.sin(time * 3.5 + p.x) * 0.53);
+        // The carbon plate stays underfoot. Only fade it at the outer
+        // limit of the grate's light, before the source is culled.
+        motes.add(
+          "clinker",
+          p.x,
+          0.044,
+          p.z,
+          1.12,
+          0.79,
+          p.yaw,
+          0,
+          0xff6414,
+          0.88 * MathUtils.smoothstep(gain, 0, 0.82),
+        );
+        const pulse = 0.28 * wave;
+        motes.add(
+          "plume",
+          p.x + pulse * Math.cos(p.yaw),
+          0.048,
+          p.z - pulse * Math.sin(p.yaw),
+          0.63,
+          0.73,
+          p.yaw,
+          0,
+          0xff971c,
+          0.74 + 0.17 * wave,
+        );
+        if (!reduced) vent(motes, p.x, 0.057, p.z, time, 1.17, "heat");
       } else motes.add("vent", p.x, 0.015, p.z, 0.42, 0.21, p.yaw, 0, 0xff9c54, gain);
     }
   }

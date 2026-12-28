@@ -16,13 +16,19 @@ const tile = {
   vent: 8,
   lichen: 9,
   skylight: 10,
+  plume: 11,
   seam: 12,
+  clinker: 20,
+  wisp: 21,
+  puff: 22,
+  lick: 23,
 };
 type Kind = keyof typeof tile;
 const size = 96;
+const rows = 6;
 const capacity = 256;
 
-// A floor fracture needs finer detail than airborne motes. Bake the last
+// A floor fracture needs finer detail than airborne motes. Reserve
 // two rows of the shared atlas once. Points are (x, z, aperture) in texels.
 function paintFracture(pixels: Uint8ClampedArray) {
   const width = size * 4,
@@ -143,7 +149,7 @@ function paintFracture(pixels: Uint8ClampedArray) {
 // Linear masks with a clear gutter. The two lobes of the ripple only pick up
 // the reflected light, leaving the floor visible through the centre.
 function maskPixels() {
-  const pixels = new Uint8ClampedArray(size * size * 20 * 4);
+  const pixels = new Uint8ClampedArray(size * size * 4 * rows * 4);
   for (let j = 0; j < size; j++)
     for (let i = 0; i < size; i++) {
       const x = ((i + 0.5) * 2) / size - 1,
@@ -173,9 +179,9 @@ function maskPixels() {
       const crest = r + 0.018 * sin(13 * x + 6 * y) + 0.009 * sin(24 * y - 7 * x);
       paint(
         tile.ripple,
-        (1 - smooth(abs(crest - 0.83), 0.006, 0.082)) *
-          (0.035 + 0.965 * (abs(y) / 0.83) ** 3) *
-          (0.63 + 0.37 * sin(19 * x + 7 * y)),
+        (1 - smooth(abs(crest - 0.83), 0.011, 0.104)) *
+          (0.05 + 0.95 * (abs(y) / 0.83) ** 2) *
+          (0.48 + 0.51 * sin(15 * x + 7 * y + sin(11 * y))),
       );
       const vein = abs(y - 0.08 * sin(4 * x));
       const profile = 0.73 * (1 - x * x) + 0.055 * (noise - 0.5);
@@ -203,7 +209,54 @@ function maskPixels() {
         0.34 + 0.62 * noise,
       );
       paint(tile.ice, (1 - smooth(r, 0, 0.94)) * (0.56 + 0.44 * cos(Math.atan2(y, x) * 3) ** 4));
-      paint(tile.ember, (1 - smooth(r, 0.11, 0.97)) ** 1.6);
+      // A stepped incandescent chip with a short, soft fringe.
+      const chip = Math.max(abs(x + 0.15 * y), abs(y * 0.89 - x * 0.33), 0.66 * abs(x - y));
+      paint(tile.ember, Math.max(1 - smooth(chip, 0.27, 0.49), 0.48 * (1 - smooth(r, 0.26, 0.98))));
+
+      // Folded smoke on the unused square above the fracture. Two broken
+      // ridges pick up the light, leaving holes in the rolling edge.
+      const curl = x + 0.27 * sin(y * 5.1 + x * 2) + 0.11 * cos(11 * y - 4 * x);
+      const billow = hypot(curl * (1 - 0.42 * y), y) + 0.082 * sin(13 * x + 7 * y) + 0.065 * noise;
+      const fold = 0.5 + 0.5 * cos(10 * curl + sin(9 * y) + noise);
+      paint(
+        tile.plume,
+        (1 - smooth(billow, 0.24, 0.96)) * (0.29 + 0.62 * fold),
+        0.69 + 0.31 * noise,
+      );
+      // Let the upper folds thin into wisps.
+      const eddy =
+        x + 0.16 * sin(7 * y + 2 * x) + 0.09 * sin(17 * y - 4 * x) + 0.06 * (noise - 0.5);
+      const split = 0.6 + 0.4 * cos(12 * x + 1.8 * sin(8 * y) + 0.72 * sin(14 * y + 5 * x));
+      paint(
+        tile.wisp,
+        (1 - smooth(hypot(eddy * 1.46, y), 0.19, 0.86)) * (0.14 + 0.66 * split),
+        0.53 + 0.47 * noise,
+      );
+      paint(
+        tile.puff,
+        (1 - smooth(billow + 0.13 * sin(9 * x - 11 * y), 0.12, 0.91)) * (0.3 + 0.43 * split),
+        0.64 + 0.34 * noise,
+      );
+      // Two 48×96 silhouettes in one tile. The right half splits into
+      // unequal tips. Keep a transparent gutter along the shared edge.
+      const u = x * 2 + (x < 0 ? 1 : -1);
+      const rise = (y + 1) * 0.5;
+      const axis = u + (x < 0 ? 0.73 : 0.39) * (eddy - x);
+      const tongue =
+        x < 0
+          ? abs(axis + 0.08 * sin(7 * x + 10 * y)) + 0.47 * rise
+          : Math.min(
+              abs(axis + 0.09 + 0.56 * rise) + 0.56 * rise,
+              abs(axis - 0.1 - 0.22 * rise) + 0.46 * rise,
+            );
+      paint(
+        tile.lick,
+        (1 - smooth(tongue, 0.17, 0.59)) *
+          (1 - smooth(abs(u), 0.8, 0.95)) *
+          smooth(rise, 0.03, 0.17) *
+          (0.32 + 0.68 * split),
+        0.74 + 0.26 * noise,
+      );
       paint(tile.contact, (1 - smooth(r, 0.05, 0.99)) ** 2);
 
       // Light leaking through a recessed grille. Keep the bars dark and
@@ -220,6 +273,12 @@ function maskPixels() {
       paint(tile.skylight, 1 - smooth(lip, 0.81, 0.91), 0.012 + 0.6 * hole);
       const bed = 1 - smooth(r + 0.15 * sin(17 * x + 4 * y) + 0.13 * sin(12 * y), 0.27, 0.9);
       const flecks = 0.5 + 0.5 * cos(x * 61 + sin(y * 18) * 3) * sin(y * 35 + sin(x * 18) * 2);
+      // Crackled carbon over a hot bed. The iron bars depth-test against
+      // the bed, so light shows only through the gaps in the real grille.
+      const lump =
+        sin(16 * x + 2 * sin(y * 12)) * cos(14 * y + sin(x * 21)) + 0.32 * sin(29 * x + 18 * y);
+      const crack = 1 - smooth(abs(lump) + 0.14 * noise, 0.09, 0.27);
+      paint(tile.clinker, 1, 0.019 + 0.086 * noise + 0.56 * crack + 0.26 * flecks);
       paint(tile.lichen, bed * (0.21 + 0.77 * flecks), 0.09 + noise * 0.14 + 0.76 * flecks ** 4);
     }
   paintFracture(pixels);
@@ -227,7 +286,7 @@ function maskPixels() {
 }
 let atlas: Uint8Array | undefined;
 function masks() {
-  const map = new THREE.DataTexture((atlas ??= maskPixels()), size * 4, size * 5);
+  const map = new THREE.DataTexture((atlas ??= maskPixels()), size * 4, size * rows);
   map.magFilter = map.minFilter = THREE.LinearFilter;
   map.needsUpdate = true;
   return map;
@@ -280,6 +339,9 @@ export class RoomMotes {
     tagOwnedMaterialTextures(material, [map]);
     this.mesh = new THREE.Mesh(geometry, material);
     this.mesh.frustumCulled = false;
+    // Water uses the transparent pass at order 2. Its reflections must not
+    // cover a drop or its crest, even if the batch origin is off camera.
+    this.mesh.renderOrder = 3;
     this.mesh.name = "Room motes";
     this.mesh.userData.warmupVariant = "room-motes";
     this.mesh.raycast = () => {};
@@ -298,6 +360,13 @@ export class RoomMotes {
       attribute.needsUpdate = true;
     }
   }
+  inReach(x: number, z: number) {
+    // Include the full drift outside the visible radius, even at the player's feet.
+    return (this.eye.x - x) ** 2 + (this.eye.z - z) ** 2 < 144;
+  }
+  facing(x: number, z: number) {
+    return Math.atan2(this.eye.x - x, this.eye.z - z);
+  }
   visibility(x: number, y: number, z: number) {
     const dx = x - this.eye.x,
       dy = y - this.eye.y,
@@ -307,7 +376,7 @@ export class RoomMotes {
     return (
       smooth(r2, 1.1, 4) *
       (1 - smooth(r2, 64, 121)) *
-      (0.32 + 0.68 * smooth(r2 - along * along, 0.0025 * r2, 0.012 * r2))
+      (0.72 + 0.28 * smooth(r2 - along * along, 0.0025 * r2, 0.012 * r2))
     );
   }
   illuminate(x: number, z: number, color: THREE.Color) {
@@ -318,6 +387,45 @@ export class RoomMotes {
     color.g *= 0.029 + bounce + 0.79 * g;
     color.b *= 0.034 + bounce + 0.79 * b;
     return color;
+  }
+  // Stack the same six vertices vertically so the foot stays on the vent
+  // while the waist and tip move independently.
+  flame(
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    fork: boolean,
+    width: number,
+    height: number,
+    bend: number,
+    lean: number,
+    gain: number,
+  ) {
+    if (this.count === capacity) return;
+    const alpha = gain * this.visibility(x, y + height * 0.5, z);
+    if (alpha <= 0.001) return;
+    const start = this.count++ * 6;
+    const ca = cos(yaw),
+      sa = sin(yaw);
+    const u = (tile.lick % 4) + (fork ? 0.75 : 0.25);
+    for (let k = 0; k < 6; k++) {
+      const row = k >> 1;
+      const side = (k % 2) * 2 - 1;
+      const offset = side * width + (row === 0 ? 0 : row === 1 ? bend : lean);
+      this.position.setXYZ(
+        start + k,
+        x + ca * offset,
+        y + height * (0.5 * row - 0.11),
+        z - sa * offset,
+      );
+      this.uv.setXY(
+        start + k,
+        (u + 0.24 * side) / 4,
+        ((tile.lick >> 2) + 0.01 + 0.49 * row) / rows,
+      );
+      this.color.setXYZW(start + k, 4.1, 1.42 - 0.58 * row, 0.29 - 0.14 * row, alpha);
+    }
   }
   add(
     kind: Kind,
@@ -333,7 +441,8 @@ export class RoomMotes {
     fold = 0,
   ) {
     if (this.count === capacity) return;
-    if (tile[kind] < tile.contact) alpha *= this.visibility(x, y, z);
+    const vapor = kind === "plume" || tile[kind] >= tile.wisp;
+    if (tile[kind] < tile.contact || vapor) alpha *= this.visibility(x, y, z);
     if (alpha <= 0.001) return;
     const id = tile[kind],
       u = id % 4,
@@ -345,7 +454,13 @@ export class RoomMotes {
       const peak = Math.max(this.light.r, this.light.g, this.light.b);
       if (kind === "ripple") alpha *= smooth(peak, 0, 0.16);
       color.lerp(this.light, 0.45);
+      // Specular glints follow the source even on a dark, matte floor.
+      color.multiplyScalar(1 + 2.7 * smooth(peak, 0, 0.24));
     }
+    if (vapor) color.multiplyScalar(5.6);
+    if (kind === "ice" || kind === "ash" || kind === "leaf") color.multiplyScalar(3.8);
+    if (kind === "ember") color.multiplyScalar(1.85);
+    if (kind === "clinker") color.multiplyScalar(2.5);
     const ca = cos(yaw),
       sa = sin(yaw),
       cp = cos(pitch),
@@ -360,8 +475,8 @@ export class RoomMotes {
       const shade =
         fold === 0 ? 1 : (0.65 + 0.25 * cp + 0.1 * a * sin(pitch + 0.8)) * (a === 0 ? 1 : 0.74);
       this.position.setXYZ(start + k, x + ca * w * a + sa * run, y + h, z - sa * w * a + ca * run);
-      if (kind === "seam") this.uv.setXY(start + k, 0.5 + 0.49 * a, (4 + 0.98 * b) / 5);
-      else this.uv.setXY(start + k, (u + 0.5 + 0.49 * a) / 4, (v + 0.5 + 0.49 * b) / 5);
+      if (kind === "seam") this.uv.setXY(start + k, 0.5 + 0.49 * a, (4 + 0.98 * b) / rows);
+      else this.uv.setXY(start + k, (u + 0.5 + 0.49 * a) / 4, (v + 0.5 + 0.49 * b) / rows);
       this.color.setXYZW(start + k, color.r * shade, color.g * shade, color.b * shade, alpha);
     }
   }

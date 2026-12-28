@@ -1,5 +1,57 @@
 import type { RoomMotes } from "./RoomMotes";
 
+// The crown breaks into short ballistic arcs. A weaker crest follows the
+// leading edge. Both ride above the liquid plane at 0.016 m.
+export function splash(
+  motes: RoomMotes,
+  x: number,
+  z: number,
+  age: number,
+  scale: number,
+  water: boolean,
+) {
+  if (age >= 0.94) return;
+  const turn = motes.facing(x, z);
+  // A drip striking stone or carpet scatters droplets without a surface wave.
+  for (let i = 0; water && i < 2; i++) {
+    const f = (age - 0.124 * i) / 0.81;
+    if (f <= 0 || f >= 1) continue;
+    const r = 0.026 + scale * 0.47 * Math.sqrt(f);
+    motes.add(
+      "ripple",
+      x,
+      0.025,
+      z,
+      r,
+      r * 0.94,
+      turn + 0.24 * i,
+      0,
+      0xc1efff,
+      (i ? 0.54 : 1) * Math.sin(Math.PI * Math.sqrt(f)) * (1 - f * f),
+    );
+  }
+  for (let i = 0; i < 5; i++) {
+    const a = x * 0.7 + z + i * 2.4;
+    const life = (0.32 + 0.09 * Math.cos(a)) * scale;
+    if (age >= life) continue;
+    const v = age / life;
+    const r = v * scale * (0.29 + 0.13 * Math.sin(a * 5));
+    const size = (0.019 + 0.008 * Math.sin(a)) * scale * (1 - 0.54 * v);
+    motes.add(
+      "drop",
+      x + r * Math.sin(a),
+      0.025 + 4.9 * age * (life - age),
+      z + r * Math.cos(a),
+      size,
+      size * (1 + 1.79 * Math.abs(2 * v - 1)),
+      turn,
+      1.57,
+      0xdfffff,
+      1 - v ** 4,
+    );
+  }
+}
+
 // Break a leak into heavy leading drops and a thinner tail. Impact timing
 // follows the same gravity as the other room drips without extra audio events.
 export function spillway(
@@ -22,41 +74,21 @@ export function spillway(
     const a = x + u * Math.cos(yaw),
       b = z - u * Math.sin(yaw);
     if (age < fall) {
-      const width = 0.008 + 0.007 * Math.sin(i * 2.42) ** 2;
+      const width = 0.013 + 0.01 * Math.sin(i * 2.42) ** 2;
       motes.add(
         "drop",
         a,
         y - 4.9 * age * age,
         b,
         width,
-        width + 0.064 * age,
+        width + 0.104 * age,
         turn,
         Math.PI / 2,
         0xbdeaff,
-        (0.64 + width * 13) * Math.min(1, age * 12),
+        (0.64 + width * 12) * Math.min(1, age * 12),
       );
     } else if (i % 3 === 0) {
-      const f = (age - fall) / 0.83;
-      if (f >= 1) continue;
-      const r = 0.032 + (0.38 + 0.055 * Math.sin(i)) * Math.sqrt(f);
-      motes.add("ripple", a, 0.023, b, r, r, turn, 0, 0xadf7ef, 0.82 * (1 - f) ** 2);
-      if (f < 0.32)
-        for (let j = 0; j < 3; j++) {
-          const angle = j * 2.4 + i;
-          const h = 0.016 * (1 - f * 3);
-          motes.add(
-            "drop",
-            a + f * Math.sin(angle),
-            0.03 + f * (1.6 - 5 * f),
-            b + f * Math.cos(angle),
-            h,
-            h * 1.45,
-            turn,
-            1.53,
-            0xdbffff,
-            0.85,
-          );
-        }
+      splash(motes, a, b, age - fall, i === 0 ? 1.22 : 0.72, true);
     }
   }
 }

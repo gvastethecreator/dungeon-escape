@@ -285,8 +285,7 @@ export function* torchlitRooms(
         b.carved("candles", 0xffd195, u, y, w, s * 0.85, s, s * 0.72, u);
       b.carved("bones", 0xc0a488, 0.97, -0.03, -0.59, 0.77, 0.28, 0.68, -1.3);
     } else if (mood === "molten") {
-      heat?.lowCrucible(frame, 1.02, height);
-      ember(0, 0.815, 0.18, yaw, 5);
+      halls?.crucible(x, z, yaw, 1.02, 3.4);
       // Scanned pieces break through the hot pool at different depths.
       for (let i = 0; i < 14; i++) {
         const a = i * 2.4,

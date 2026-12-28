@@ -1,12 +1,14 @@
 import type { GroundContact } from "./GroundContact";
-import { roomLight } from "../systems/LivingLight";
+import type { StaticFireEffect } from "./StaticDungeonScene";
+import { roomLight, tubeStrength } from "../systems/LivingLight";
 import { fallingLeaves, shedSpores } from "./CanopyLife";
+import { gateDraft, vent } from "./RoomDrafts";
 import { RoomMotes } from "./RoomMotes";
 import { furnaceSparks } from "./IronFurnace";
 import { chestLight } from "./ChestPresentation";
 import type { StaticChestActor } from "./StaticDungeonActorTypes";
 import { grateSparks } from "./PassageLights";
-import { flurry, spillway } from "./ColdDrafts";
+import { flurry, splash, spillway } from "./ColdDrafts";
 import { moltenSeam, type FireTraces } from "./FireTraces";
 import type { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
@@ -353,6 +355,8 @@ export class RoomLife {
     floorY = 0,
     grid?: LocalLightGrid,
     chests?: readonly StaticChestActor[],
+    gate?: THREE.Group | null,
+    fires?: readonly StaticFireEffect[],
   ) {
     const tick = reduced ? -2 : Math.floor(time * 12);
     if (reduced || frozen) {
@@ -388,6 +392,7 @@ export class RoomLife {
     const mesh = this.mesh;
     mesh.count = 0;
     this.motes.begin(grid);
+    if (gate && !reduced) gateDraft(this.motes, gate);
     this.fire?.draw(this.motes, t, reduced);
     this.moving = false;
     for (const source of this.corners) {
@@ -518,41 +523,37 @@ export class RoomLife {
           bed.setColorAt(i, this.color.setRGB(pulse, pulse * pulse, pulse * pulse));
         }
         bed.instanceColor!.needsUpdate = true;
-        this.moving = true;
-        if (!reduced)
-          for (let i = 0; i < 3; i++) {
-            const v = (u * 0.43 + i * 0.37) % 1;
-            if (v > 0.62) continue;
-            const r = 0.006 * (1 - v) * smooth(v, 0, 0.07) * (1 - smooth(v, 0.39, 0.62));
-            this.fleck(
-              x + 0.061 * sin(i * 17 + v * 5),
-              0.15 + v * (0.42 + 0.11 * i),
-              z + 0.07 * cos(i + v * 3),
-              r,
-              1.84 * r,
-              r,
-              0xff9236,
-              i,
-              v,
-              1.2 - v,
-              true,
-            );
-          }
+        if (!reduced) vent(this.motes, x, 0.155, z, t, this.mood === "ash" ? 0.83 : 1, "smoke");
       }
-      this.moving = false;
       for (const wick of s.wicks) {
         // A narrow tip leans away from the steady core at the wick.
         const phase = u * 5.7 + wick.z * 21 + wick.x * 13;
-        const draft = 0.16 * sin(u * 2.3) + 0.08 * cos(phase);
-        const h = 0.032 + 0.006 * sin(phase) + 0.004 * sin(phase * 1.73);
+        const draft = 0.26 * sin(u * 2.3) + 0.16 * cos(phase);
+        const h = 0.057 + 0.013 * sin(phase) + 0.009 * sin(phase * 1.73);
+        if (!reduced) {
+          // Light caught in soot just above the wick follows the leaning tip.
+          const r = 0.115 + h * 0.82;
+          this.motes.add(
+            "ember",
+            wick.x,
+            wick.y + h,
+            wick.z,
+            r,
+            r * 1.46,
+            this.motes.facing(wick.x, wick.z),
+            Math.PI / 2,
+            0xff8c32,
+            0.16 + 0.06 * sin(phase),
+          );
+        }
         const lean = h * draft;
         this.fleck(
           wick.x + lean * cos(yaw),
           wick.y + 0.009 + h,
           wick.z - lean * sin(yaw),
-          0.011,
+          0.021,
           h,
-          0.011,
+          0.021,
           0xff8824,
           yaw,
           -draft,
@@ -564,9 +565,9 @@ export class RoomLife {
           wick.x,
           wick.y + 0.017,
           wick.z,
-          0.015,
-          0.026,
-          0.015,
+          0.024,
+          0.035,
+          0.024,
           0xffe590,
           yaw,
           0,
@@ -644,14 +645,35 @@ export class RoomLife {
         }
         const alarm = this.reaction(state, t, dist, torch, impulse, step);
         const u = t + Math.abs(x + z);
-        if (beam.position.y > 3.5) this.dust(x, z, u, alarm);
-        if (this.mood === "frost" && dist < 13) this.rime(x, z, u);
+        if (this.mood === "iron" && beam.position.y < 0.2)
+          vent(this.motes, x, 0.06, z, t, 0.95, "steam");
+        if (beam.position.y > 3.5) this.dust(x, z, u, alarm, beam.position.y);
+        if (this.mood === "obsidian") this.glints(x, z, u, alarm, 7, 1.35);
+        if (this.mood === "verdant") fallingLeaves(this.motes, x, z, u, 1);
+        if (this.mood === "frost" && dist < 13) {
+          this.rime(x, z, u);
+          if (!beam.userData.leak) flurry(this.motes, x, z, beam.rotation.y, t);
+        }
         if (beam.userData.leak) continue;
-        if (this.mood === "sunken") this.drip(x, z, u, t, previous, dist, floorY);
+        if (this.mood === "sunken") {
+          this.drip(x, z, u, t, previous, dist, floorY);
+          spillway(this.motes, x, beam.position.y, z, beam.rotation.y, t, viewer.x, viewer.z);
+        }
         if (this.mood === "verdant" || this.mood === "ancient") this.moths(x, z, u, alarm, 2.23);
         else if (this.mood === "ash" || this.mood === "molten" || this.mood === "frost")
           this.drift(x, z, u, t - state.startled);
       }
+    // The office has no skylights. Follow the actual fixture, including
+    // the hanging tube, and let the dust go dark during a brownout.
+    if (!reduced && this.mood === "backrooms" && fires) {
+      for (let i = 0; i < fires.length; i++) {
+        const lamp = fires[i]!.flame;
+        if (!(lamp.material instanceof THREE.MeshStandardMaterial)) continue;
+        const p = lamp.getWorldPosition(this.pose.position);
+        if (this.motes.inReach(p.x, p.z))
+          this.dust(p.x, p.z, t + i, 0, p.y - floorY, tubeStrength(t, i, false));
+      }
+    }
     if (!reduced && this.fungalCaps) shedSpores(this.motes, this.fungalCaps, viewer, t);
     this.motes.end();
     this.ambientCount = mesh.count;
@@ -764,7 +786,7 @@ export class RoomLife {
       const px = x + (0.38 + i * 0.14 + 0.33 * alarm) * sin(a),
         pz = z + (0.51 + alarm * 0.53) * cos(a * 1.2);
       const py = flight + alarm * 0.48 + 0.46 * sin(a * 0.71) + 0.12 * cos(a * 3);
-      const scale = 0.29 + i * 0.07;
+      const scale = 0.68 + i * 0.15;
       const flap = 0.47 + sin(t * (19 + i * 4) + i) * 0.91;
       this.fleck(px, py, pz, 0.012 * scale, 0.012 * scale, 0.046 * scale, 0x4d3728, -a);
       for (let side = -1; side <= 1; side += 2) {
@@ -779,7 +801,8 @@ export class RoomLife {
           wing,
           -a,
           side * flap,
-          0.66 + 0.31 * cos(a),
+          0.74 + 0.59 * cos(a) ** 2,
+          true,
         );
       }
     }
@@ -796,19 +819,19 @@ export class RoomLife {
   ) {
     const period = (this.mood === "sunken" ? 2.32 : 3.87) + 0.29 * sin(x + z);
     const age = u % period;
-    const fall = Math.sqrt(4 / 4.9);
+    const fall = Math.sqrt(this.ceiling / 4.9);
     if (age < fall) {
       this.motes.add(
         "drop",
         x,
-        4 - age * age * 4.9,
+        this.ceiling - age * age * 4.9,
         z,
-        0.01,
-        0.012 + age * 0.043,
+        0.022,
+        0.018 + age * 0.106,
         Math.atan2(this.eye.x - x, this.eye.z - z),
         Math.PI / 2,
         0xe1f7ff,
-        0.72 * smooth(age, 0, 0.1),
+        0.96 * smooth(age, 0, 0.1),
       );
       return;
     }
@@ -822,39 +845,9 @@ export class RoomLife {
       this.lastDrop = t;
       this.impact = { x, y: floorY + 0.025, z };
     }
-    const f = (age - fall) / 0.86;
-    if (f > 1) return;
-    const carpet = this.mood === "backrooms";
-    const radius = 0.04 + (carpet ? 0.21 : 0.42) * Math.sqrt(f);
-    const a = Math.atan2(this.eye.x - x, this.eye.z - z);
-    this.motes.add(
-      "ripple",
-      x,
-      0.014,
-      z,
-      radius,
-      radius,
-      a,
-      0,
-      0xd8f5ff,
-      (carpet ? 0.36 : 0.75) * (1 - f) ** 1.45,
-    );
-    for (let i = 0; i < 3; i++) {
-      const v = f / (0.29 + i * 0.043);
-      if (v > 1) continue;
-      this.motes.add(
-        "drop",
-        x + 0.14 * v * sin(i * 2.4),
-        0.016 + v * (1 - v) * (0.31 + i * 0.049),
-        z + 0.14 * v * cos(i * 2.4),
-        0.009,
-        0.013,
-        a,
-        Math.PI / 2,
-        0xe3f8ff,
-        0.79 * (1 - v ** 4),
-      );
-    }
+    const water = this.mood === "sunken";
+    const scale = water ? 1 : this.mood === "backrooms" ? 0.38 : 0.65;
+    splash(this.motes, x, z, age - fall, scale, water);
   }
 
   private grit(x: number, z: number, age: number) {
@@ -879,7 +872,7 @@ export class RoomLife {
     }
   }
 
-  private dust(x: number, z: number, t: number, alarm: number) {
+  private dust(x: number, z: number, t: number, alarm: number, height = 3.94, power = 1) {
     const yaw = Math.atan2(this.gaze.x, this.gaze.z);
     for (let i = 0; i < 15; i++) {
       const seed = i * 7.37 + x * 0.31 - z * 0.53;
@@ -888,12 +881,12 @@ export class RoomLife {
       const sway = 0.52 + 0.21 * sin(clock * 0.45 + i) + alarm * 0.23;
       const dx = sway * sin(seed + clock * 0.81);
       const dz = 0.58 * cos(i * 11 + clock * 0.72);
-      const y = 3.87 - 3.7 * f + 0.14 * sin(clock + i) + alarm * 0.16;
+      const y = height - 0.08 - (height - 0.32) * f + 0.14 * sin(clock + i) + alarm * 0.16;
       // Light falls off across the shaft. An eddy can lift a grain back
       // through the same beam before it settles. Fade at both ends.
       const beam = 1 - smooth(dx * dx + dz * dz, 0.09, 0.65);
-      const gain = beam * sin(Math.PI * f) * (0.44 + 0.4 * cos(i + clock) ** 2);
-      const size = 0.009 + 0.004 * sin(seed);
+      const gain = power * beam * sin(Math.PI * f) * (0.68 + 0.32 * cos(i + clock) ** 2);
+      const size = (this.mood === "frost" ? 0.048 : 0.028) + 0.014 * sin(seed);
       this.motes.add(
         "ember",
         x + 0.29 + dx,
@@ -966,13 +959,13 @@ export class RoomLife {
       const f = (t * speed + i * 0.61803) % 1;
       const rising = 1 - (1 - f) * (1 - f);
       const life = smooth(f, 0, 0.12) * (1 - smooth(f, 0.52, 1));
-      const gain = life * (spark ? 0.38 + 0.55 * heat : 0.52);
-      const size = (0.006 + 0.009 * cos(i) ** 2) * (spark ? 1.2 - f : 1);
+      const gain = life * (spark ? 0.38 + 0.55 * heat : 0.91);
+      const size = (0.015 + 0.019 * cos(i) ** 2) * (spark ? 1.2 - f : 1);
       const r = spark ? 0.075 + 0.39 * rising : 0.39 + 0.44 * f;
       const turn = a + f * (2.1 + sin(a)) + 0.36 * sin(t * 1.82 + a);
       const dx = r * sin(turn) + 0.23 * f * sin(t * 1.1 + f) + kick * sin(a) * 0.32;
       const dz = r * cos(turn) + 0.18 * f * cos(t * 0.67 + f) + kick * cos(a) * 0.32;
-      const y = 0.08 + (spark ? rising : 1 - f) * (1.84 + 0.86 * sin(a)) + 0.23 * kick;
+      const y = 0.08 + (spark ? rising * (1.84 + 0.86 * sin(a)) : (1 - f) * 3.75) + 0.23 * kick;
       this.motes.add(
         spark ? "ember" : cold ? "ice" : "ash",
         x + dx,
@@ -982,7 +975,7 @@ export class RoomLife {
         size * (spark ? 1.2 + 1.9 * (1 - f) : 1),
         spark ? yaw : a,
         spark ? 1.57 + 0.25 * cos(turn) : t * 2 + i,
-        cold ? 0xcde7fa : spark ? (f < 0.28 ? 0xffad55 : f < 0.55 ? 0xf56722 : 0xa43a18) : 0x948676,
+        cold ? 0xcde7fa : spark ? (f < 0.28 ? 0xffad55 : f < 0.55 ? 0xf56722 : 0xa43a18) : 0xe0cab5,
         gain,
         spark ? 0 : size * 0.36,
       );
@@ -1001,13 +994,13 @@ export class RoomLife {
           ? height + 0.49 * sin(a * 1.8) - 0.24 * cos(i + t)
           : 0.19 + 0.13 * cos(i + t * 2) + alarm * 0.35,
         z + cos(a) * r,
-        0.027,
-        0.005,
-        0.011,
-        0xbfa0eb,
+        0.049,
+        0.009,
+        0.017,
+        0xd6afff,
         a,
         t * 1.6 + i,
-        gain * (0.06 + 0.83 * shine),
+        gain * (0.09 + 2.6 * shine),
         height > 0,
       );
     }

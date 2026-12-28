@@ -62,6 +62,11 @@ export function tintResidentLights(
         if (tintedFlameMaterials.has(material)) continue;
         tintedFlameMaterials.add(material);
         if (isNoiseFlameMaterial(material)) {
+          // Either flame can be hidden at spawn. WebGPU needs both world
+          // shaders even though they share embers. The hand skips depth testing.
+          object.userData.warmupVariant = object.userData.torch
+            ? "wall-torch-flame"
+            : "world-flame";
           preserveFlameCoverage(material);
           setNoiseFlameMoodPalette(material, lantern, core);
           continue;
