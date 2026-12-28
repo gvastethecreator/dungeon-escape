@@ -305,22 +305,6 @@
     radial-gradient(ellipse 40% 68% at 15% 42%, #c98b6b24, transparent),
     linear-gradient(90deg, transparent 26%, #0d0805ad 65%);
 }
-@media (prefers-reduced-motion: no-preference) {
-  .end-overlay:not([hidden]) .end-card {
-    mask: url("/assets/ui/relicario/fracture.webp") 0 0/100% 1600% no-repeat;
-    animation: gather 220ms steps(7, end);
-  }
-  @keyframes gather {
-    from {
-      mask-position: 0 46.66667%;
-      opacity: 0.45;
-    }
-    to {
-      mask-position: 0 0;
-      opacity: 1;
-    }
-  }
-}
 [data-end="won"] .relic-crest {
   filter: var(--old-metal) drop-shadow(0 3px #281208);
   animation: lift-cup 0.24s ease-out both;
@@ -439,46 +423,12 @@ body[data-biome-id] .scene-loader {
   transition: opacity 210ms;
 }
 
-/* One sheet of chipped cells cuts the real, outgoing surface. Display
-   stays discrete until the last frame. Hidden controls never catch clicks. */
+/* The map and the workshop keep their chipped parchment transition. */
 @media (prefers-reduced-motion: no-preference) {
-  :is(
-    .welcome-profile,
-    .end-overlay,
-    .status-chip,
-    .biome-event-status,
-    .uc-slip,
-    .uc-help
-  ),
-  [data-engine-mode="play"] .options-menu.is-closing {
+  :is(.uc-slip, .uc-help) {
     transition: display var(--ash-time, 280ms) allow-discrete;
   }
-  :is(.play-objective, .status-chip, .biome-event-status) {
-    --ash-time: 200ms;
-    --pull: 4px;
-  }
-  .welcome-profile {
-    --pull: -19px;
-  }
-  .welcome-content:has(.welcome-leaderboard.is-expanded:not([hidden])) .welcome-home,
-  :is(.welcome-profile, .options-menu, .end-overlay)[hidden] {
-    interactivity: inert;
-  }
-  .end-overlay[data-end][hidden],
-  [data-engine-mode="play"] .options-menu[hidden] {
-    pointer-events: none;
-    background: transparent;
-    & * {
-      pointer-events: none !important;
-    }
-    & :is(.options-backdrop, .end-stage) {
-      opacity: 0;
-    }
-  }
-  .welcome-content:has(.welcome-leaderboard.is-expanded:not([hidden])) .welcome-home,
-  :is(.welcome-profile, .status-chip, .biome-event-status, .uc-slip, .uc-help)[hidden],
-  [data-engine-mode="play"] .options-menu.is-closing[hidden] .options-card,
-  .end-overlay[hidden] .end-card,
+  :is(.uc-slip, .uc-help)[hidden],
   .folding-plan {
     mask: url("/assets/ui/relicario/fracture.webp") 0 0/100% 1600% no-repeat;
     animation: fracture var(--ash-time, 280ms) steps(15, end) both;
@@ -503,18 +453,6 @@ body[data-biome-id] .scene-loader {
     }
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  :is(.options-menu.is-closing, .welcome-profile, .end-overlay, .status-chip) {
-    transition:
-      opacity 100ms,
-      display 100ms allow-discrete !important;
-    &[hidden] {
-      opacity: 0;
-      pointer-events: none;
-    }
-  }
-}
-
 .material-flakes {
   position: fixed;
   inset: 0;

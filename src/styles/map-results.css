@@ -92,14 +92,3 @@
     border: none;
   }
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  .map-results[open] {
-    animation: light-results 640ms ease-out both;
-  }
-  @keyframes light-results {
-    from {
-      opacity: 0;
-    }
-  }
-}

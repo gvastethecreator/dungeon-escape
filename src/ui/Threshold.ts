@@ -378,7 +378,7 @@ export function turnPanel(target: HTMLElement, back = false) {
   travel(
     target,
     [
-      { opacity: 0.55, translate: (back ? -6 : 6) + "px 0" },
+      { opacity: 0, translate: (back ? -6 : 6) + "px 0" },
       { opacity: 1, translate: "0 0" },
     ],
     180,
