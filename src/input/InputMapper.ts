@@ -183,6 +183,7 @@ export class InputMapper {
     accept: false,
     back: false,
   };
+  padButtonPressed = false;
   private padConnected = false;
   private padIndex = -1;
   private padId = "";
@@ -404,6 +405,7 @@ export class InputMapper {
 
   update(deltaSeconds: number): InputFrame {
     const pad = this.gamepadProvider?.() ?? null;
+    this.padButtonPressed = false;
     this.pollGamepad(pad, !this.suspended);
     this.resetFrame();
 
@@ -732,7 +734,10 @@ export class InputMapper {
       } else {
         if (captureSuppressedInput && wasPressed) this.padButtonsSuppressed[index] = true;
         if (!this.padButtonsSuppressed[index]) {
-          if (!wasPressed) newUse = true;
+          if (!wasPressed) {
+            newUse = true;
+            this.padButtonPressed = acceptInput;
+          }
           const menuAction = PAD_MENU_ACTIONS[index];
           if (menuAction) this.padMenuHeld[menuAction] = true;
           const gameActions = PAD_GAME_ACTIONS[this.context.mapExpanded && index === 1 ? 8 : index];
