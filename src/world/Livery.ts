@@ -43,6 +43,48 @@ export function swatch(g: T.BufferGeometry, slot: number) {
   return g;
 }
 
+// Bake the cage and chain in their assembled coordinates. Project the
+// scratched metal once per face so the thin bars don't compress the whole
+// sheet into one pixel. Both renderers use these same bevel and pit colours.
+export function pitIron(g: T.BufferGeometry) {
+  if (g.hasAttribute("color")) return;
+  const p = g.getAttribute("position");
+  const uv = g.getAttribute("uv");
+  const tint = new T.BufferAttribute(new Float32Array(p.count * 3), 3);
+  const a = new T.Vector3(),
+    b = new T.Vector3(),
+    c = new T.Vector3(),
+    n = new T.Vector3();
+  for (let i = 0; i < p.count; i += 3) {
+    a.fromBufferAttribute(p, i);
+    b.fromBufferAttribute(p, i + 1);
+    c.fromBufferAttribute(p, i + 2);
+    T.Triangle.getNormal(a, b, c, n);
+    const floor = Math.abs(n.y) > 0.7;
+    const side = Math.abs(n.x) > Math.abs(n.z);
+    const shift = Math.round((a.y + b.y + c.y) / 3);
+    const bevel = 1 - Math.max(Math.abs(n.x), Math.abs(n.y), Math.abs(n.z));
+    const wear = 0.44 + 0.24 * n.x - 0.16 * n.z + 3.1 * bevel;
+    for (let j = i; j < i + 3; j++) {
+      const x = p.getX(j),
+        y = p.getY(j),
+        z = p.getZ(j);
+      const u = floor || !side ? x : z;
+      const v = floor ? z : y - shift;
+      uv.setXY(j, 0.5 + u * 1.1, T.MathUtils.clamp(0.5 + v * 0.83, 0, 1));
+      const rust = 0.5 + 0.5 * Math.sin(y * 38 - x * 17 + z * 22);
+      tint.setXYZ(
+        j,
+        wear * (0.89 + 0.39 * rust),
+        wear * (1 - 0.26 * rust),
+        wear * (1 - 0.47 * rust),
+      );
+    }
+  }
+  swatch(g, 4);
+  g.setAttribute("color", tint);
+}
+
 export const RAIL_HEIGHT = 1.82;
 
 // Campaign rails face along X. Measure the actual turned post, including

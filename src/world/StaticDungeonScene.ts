@@ -5,7 +5,7 @@ import { dressFloor } from "./FloorScenes";
 import { mineralCrown } from "./ObsidianVeins";
 import { forgePlate } from "./IronPost";
 import { fittingGeometry, temperFitting, cleatGeometry, wallArtworkSlot } from "./FittingGeometry";
-import { livery, RAIL_HEIGHT, seatStandard } from "./Livery";
+import { livery, pitIron, RAIL_HEIGHT, seatStandard } from "./Livery";
 import { addPassageLights } from "./PassageLights";
 import { ashOpening } from "./AshBanks";
 import { coldOpenings } from "./ColdOpenings";
@@ -1572,6 +1572,14 @@ export class StaticDungeonScene {
         finish.emissiveMap = source.map;
         finish.emissive.setRGB(0.29, 0.31, 0.35);
         finish.emissiveIntensity = surface === "pendant" ? 1.7 : 0.88;
+        if (surface === "pendant" && source === livery) {
+          // Keep only a trace of cool bounce on the iron. Direct light
+          // catches the battered edges and leaves the lower faces dark.
+          finish.vertexColors = true;
+          finish.color.setRGB(0.54, 0.61, 0.69);
+          finish.normalScale.setScalar(1.28);
+          finish.emissiveIntensity = 0.18;
+        }
         if (surface === "enamel") {
           finish.vertexColors = true;
           finish.color.setRGB(1, 1, 1);
@@ -3848,21 +3856,14 @@ export class StaticDungeonScene {
     const hangingTemplates = new Map<string, THREE.Group>();
     const makeHanger = (kind: Parameters<typeof createHanging>[1], style: number) => {
       const root = createHanging(this.materials, kind, profile.hangingLength, style);
-      root.traverse((part) => {
-        if (
-          !(part instanceof THREE.Mesh) ||
-          part.material.userData.materialRole !== "readable-hanging-chain-iron"
-        )
-          return;
-        part.material =
-          this.activeMood.id === "ancient"
-            ? this.chainIron()
-            : getDungeonMaterialVariant(this.materials.iron, "hanging:weathered", (iron) => {
-                iron.emissiveIntensity = 0.014;
-                iron.roughness = 0.51;
-                iron.envMapIntensity = 0.46;
-              });
-      });
+      if (
+        root.userData.propFamily === "iron-cage" ||
+        root.userData.propFamily === "hanging-chain"
+      ) {
+        root.traverse((part) => {
+          if (part instanceof THREE.Mesh) part.material = livery;
+        });
+      }
       return root;
     };
     const profile = getBiomeDecorationProfile(this.activeMood.id);
@@ -4081,6 +4082,7 @@ export class StaticDungeonScene {
           materialKey: (material) => this.staticMaterialKey(material),
           resourceType: "atmosphere-static-prop-batch-geometry/v2",
         });
+        for (const part of templateBatches) if (part.material === livery) pitIron(part.geometry);
         this.runtimeAtmosphereBatches.set(batchKey, templateBatches);
       }
       const byChunk = new Map<string, AtmosphereCell[]>();
@@ -4100,6 +4102,7 @@ export class StaticDungeonScene {
             : this.litProp(part.material, false, "pendant");
           const batch = new THREE.InstancedMesh(part.geometry, material, chunkCells.length);
           batch.name = `Atmosphere ${templateName} chunk ${chunkKey} batch ${partIndex + 1}`;
+          if (part.material === livery) batch.userData.warmupVariant = "hanging-iron";
           batch.castShadow = part.castShadow;
           batch.receiveShadow = part.receiveShadow;
           chunkCells.forEach((cell, index) => {
