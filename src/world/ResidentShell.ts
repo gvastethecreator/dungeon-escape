@@ -336,8 +336,8 @@ function createWallFaceGeometry(
     // so albedo, normals and mortar still meet exactly between panels.
     if (kiln) {
       const bow = Math.sin(x * Math.PI);
-      uv.setX(i, x + 0.069 * Math.sin(y * 21) + bow * 0.056 * Math.cos(13 * y + x * 8));
-      uv.setY(i, y * vScale + bow * 0.051 * Math.sin(11 * y - x * 6));
+      uv.setX(i, x + 0.019 * Math.sin(y * 21) + bow * 0.018 * Math.cos(13 * y + x * 8));
+      uv.setY(i, y * vScale + bow * 0.019 * Math.sin(11 * y - x * 6));
     } else uv.setY(i, y * vScale);
   }
   uv.needsUpdate = true;

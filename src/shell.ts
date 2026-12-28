@@ -398,9 +398,16 @@ async function openHall() {
   bootStatus.textContent = spanish ? "Preparando los mapas…" : "Preparing the maps…";
   bootFill.style.width = "0%";
   const first = menuCorridor.lastPlayed;
+  let passage: Promise<boolean> | undefined;
   await Promise.all([
     import("./systems/WelcomeGraphics").then(({ prepareWelcomeGraphics }) =>
       prepareWelcomeGraphics(first, shellEvents.signal, (id, n, total) => {
+        // Start the corridor worker once the map files are cached. Its
+        // first frame and the play renderer can warm up in parallel.
+        if (id === "lights") {
+          menuCorridor.mount();
+          passage = menuCorridor.setBiome(first);
+        }
         bootFill.style.width = (100 * n) / total + "%";
         const step = isBiomeId(id)
           ? getBiomeIdentity(id).label
@@ -415,8 +422,7 @@ async function openHall() {
     ),
     document.fonts.ready,
   ]);
-  menuCorridor.mount();
-  if (!(await menuCorridor.setBiome(first))) throw new Error("Corridor unavailable");
+  if (!(await passage)) throw new Error("Corridor unavailable");
   bootFill.style.width = "100%";
   void refreshLeaderboard();
   shell?.classList.add("is-welcome");

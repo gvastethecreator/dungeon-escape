@@ -101,8 +101,8 @@ const finishes: Record<
   obsidian: {
     stain: [0.68, 0.49, 0.83],
     relief: 1.54,
-    moisture: 0.42,
-    polish: 0.11,
+    moisture: 0.24,
+    polish: 0.055,
     stretch: 1.34,
   },
   sunken: { stain: [0.52, 0.68, 0.31], relief: 1.6, moisture: 1, polish: 0.19, stretch: 2.4 },

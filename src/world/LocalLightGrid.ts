@@ -23,6 +23,12 @@ import { EscapeLight } from "./EscapeLight";
 const SIZE = 128;
 const STEP = 0.3;
 const EXTENT = SIZE * STEP;
+const farGateLight: Partial<Record<DungeonMoodId, number>> = {
+  ancient: 0x8299c0,
+  ash: 0xff9d52,
+  frost: 0x4cc3ff,
+  molten: 0xd75422,
+};
 
 // Relative strength of the distant bounce from room fittings and edges.
 // A bright paper wall needs less light than soot or wet metal.
@@ -367,9 +373,10 @@ export class LocalLightGrid {
     const yaw = gate.rotation.y;
     // Beyond the local volume, pick out the air between the far jambs.
     // Fade it as the gate's own pool takes over on approach.
+    const backlight = farGateLight[this.mood];
     if (
       this.volume &&
-      (this.mood === "frost" || this.mood === "ash" || this.mood === "ancient") &&
+      backlight !== undefined &&
       distance > 9 &&
       distance < 39 &&
       !gate.userData.opening &&
@@ -379,9 +386,7 @@ export class LocalLightGrid {
         THREE.MathUtils.smoothstep(distance, 9, 18) *
         (1 - THREE.MathUtils.smoothstep(distance, 31, 39));
       this.volume.threshold.set(x, z, yaw, -far);
-      this.volume.gateTint.setHex(
-        this.mood === "frost" ? 0x4cc3ff : this.mood === "ash" ? 0xff9d52 : 0x6991bb,
-      );
+      this.volume.gateTint.setHex(backlight);
     }
     if (distance > 19) return;
     const s = Math.sin(yaw),
@@ -692,7 +697,7 @@ export class LocalLightGrid {
             this.local(p, gain, distance, 5.3);
             this.reflect(viewer, p, this.color, gain * 0.052, 1.92, 5.3, 1.28);
           } else if (this.mood === "ancient" && site.kind === "vigil" && site.y > 2) {
-            this.local(p, gain, distance, 5.1);
+            this.local(p, gain * 1.36, distance, 6.7);
           } else this.local(p, site.kind === "camp" ? gain * 0.35 : gain, distance);
           air?.add(p, this.color, 0.012 * gain, 1.14, 0.12, 0.83);
         }
@@ -1064,6 +1069,9 @@ export class LocalLightGrid {
       this.mood === "frost" ||
       this.mood === "sunken" ||
       this.mood === "ancient";
+    // Keep the broad violet bounce. A point at the foot of every
+    // crystal otherwise leaves a hard white duplicate on the paving.
+    const direct = this.mood === "obsidian" ? 0.28 : 1;
     if (life)
       for (const corner of life.corners) {
         const p = corner.position;
@@ -1111,7 +1119,12 @@ export class LocalLightGrid {
           }
           // A 2.12 m skylight needs enough reach to light a full tile below it.
           if (exposed)
-            this.local(p, cold ? power * 0.64 : power, distance, corner.overhead ? 3.75 : 2.35);
+            this.local(
+              p,
+              cold ? power * 0.64 : power * direct,
+              distance,
+              corner.overhead ? 3.75 : 2.35,
+            );
           continue;
         }
         if (this.mood === "molten" && corner.fracture && distance < 6) {
@@ -1187,7 +1200,7 @@ export class LocalLightGrid {
         if (!visible) continue;
         this.local(
           p,
-          (corner.overhead ? 4.6 : corner.fracture ? 3.35 : 2.35) * gain * fill,
+          (corner.overhead ? 4.6 : corner.fracture ? 3.35 : 2.35) * gain * fill * direct,
           distance,
         );
         if (reflective && !corner.fracture)
@@ -1221,7 +1234,7 @@ export class LocalLightGrid {
             viewer,
             lamp.position,
             lamp.color,
-            Math.min(this.mood === "frost" ? 0.39 : 1, lamp.intensity * 0.11),
+            Math.min(this.mood === "frost" ? 0.39 : direct, lamp.intensity * 0.11),
             0.55,
             2.65,
           );
