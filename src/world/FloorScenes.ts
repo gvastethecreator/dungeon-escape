@@ -249,6 +249,15 @@ export function* dressFloor(floor: Floor) {
     }
     const pile = corner || mask & Bit.Solid;
     const mouth = isProtectedTraversalCell(dungeon, cell);
+    if (mood === "verdant" && !hazard && !(mask & Bit.Objective))
+      for (const [dx, dz] of walls)
+        effects.growth?.fern(
+          p.x + (dx * tile) / 2,
+          p.z + (dz * tile) / 2,
+          Math.atan2(-dx, -dz),
+          x * 53 + y * 97 + dx * 7 + dz * 3,
+          !!dungeon.topology?.corridors[y * dungeon.width + x],
+        );
     if (effects.growth && walls.length && !mouth && !mask)
       effects.growth.wall(dungeon, tile, cell, walls, floor.rim);
     if (!hazard && (walls.length || pile)) {
@@ -651,7 +660,7 @@ export function* dressFloor(floor: Floor) {
     if (mood === "verdant")
       effects.batch(
         effects.growth.roots,
-        getReadableRootMaterial(floor.materials),
+        effects.growth.bark(getReadableRootMaterial(floor.materials)),
         "Vault roots",
         floor,
       );

@@ -5,6 +5,7 @@ import { gateApproach } from "./GatePassage";
 import { salvagePart } from "./AbandonedPlaces";
 import type { SceneGeometry } from "./SceneGeometry";
 import type { ScenePlace } from "./ScenePlaces";
+import { fernBed } from "./VerdantFerns";
 import { trailingIvy } from "./TrailingIvy";
 import { RootVault } from "./RootVault";
 import { pendantFungus } from "./PendantFungus";
@@ -79,7 +80,44 @@ function gateVotives(
   props.endCell(gate.elements[12], gate.elements[14]);
 }
 
+// Cut flutes into the outer bark using the existing longitudinal grain.
+// Shape each branch before batching so the cell bounds include its ridges.
+class VerdantRoots extends RootVault {
+  override append(g: THREE.BufferGeometry, frame: THREE.Matrix4, color: number) {
+    const p = g.getAttribute("position"),
+      uv = g.getAttribute("uv"),
+      normal = g.getAttribute("normal");
+    const point = new THREE.Vector3(),
+      n = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      const u = uv.getX(i),
+        v = uv.getY(i);
+      const ridge = cos(10 * Math.PI * u + 2.4 * sin(6 * v));
+      point
+        .fromBufferAttribute(p, i)
+        .addScaledVector(n.fromBufferAttribute(normal, i), u === 0 || u === 1 ? 0 : 0.021 * ridge);
+      p.setXYZ(i, point.x, point.y, point.z);
+      uv.setXY(i, 2 * u + 0.18 * sin(v * 4), 1.37 * v);
+    }
+    g.computeVertexNormals();
+    g.computeBoundingBox();
+    super.append(g, frame, color);
+  }
+}
+
 export class LivingGrowth {
+  // Keep the pale grain visible where the canopy crosses the unlit ceiling.
+  // The textures belong to the floor library, the finish to this batch.
+  bark(source: THREE.MeshStandardMaterial) {
+    const bark = source.clone();
+    bark.userData.sharedDungeonMaterial = false;
+    bark.color.multiplyScalar(1.54);
+    bark.normalScale.multiplyScalar(1.45);
+    bark.emissive.setHex(0xffe5ab);
+    bark.emissiveIntensity = 0.69;
+    return bark;
+  }
+
   private readonly openings: RoomLife["corners"] = [];
 
   mount(life: RoomLife) {
@@ -134,11 +172,36 @@ export class LivingGrowth {
     });
   }
 
-  readonly roots = new RootVault();
+  readonly roots = new VerdantRoots();
   readonly lights: { position: THREE.Vector3; tint: number; power: number }[] = [];
   private readonly poses: THREE.Matrix4[] = [];
   private readonly caps: THREE.Matrix4[] = [];
   private pendant?: THREE.InstancedMesh;
+
+  private readonly beds: THREE.Matrix4[] = [];
+  private ferns?: THREE.InstancedMesh;
+
+  fern(x: number, z: number, yaw: number, seed: number, corridor: boolean) {
+    if (corridor && seed % 3) return;
+    const face = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
+    const size = corridor ? 0.48 : 1.12 + 0.21 * cos(seed * 1.8);
+    if (!corridor && seed % 4 !== 0) {
+      const sprout = new THREE.Matrix4()
+        .makeTranslation(0.54 * sin(seed), 3.48, 0.04)
+        .premultiply(face);
+      this.ivy(sprout, 1.36, 0.24 * cos(seed));
+      this.ivy(sprout, 0.72, -0.23);
+    }
+    for (const side of [-1, 1]) {
+      const s = side < 0 ? size : size * 0.82;
+      const bed = new THREE.Matrix4()
+        .makeRotationY(seed * 3.1 + side)
+        .scale(new THREE.Vector3(s, s, s))
+        .setPosition(0.21 * sin(seed) + side * 0.58, 0.004, 0.42 * s)
+        .premultiply(face);
+      this.beds.push(bed);
+    }
+  }
 
   private shelves(frame: THREE.Matrix4, size: number, count: number) {
     const pose = new THREE.Object3D();
@@ -274,6 +337,23 @@ export class LivingGrowth {
         [-3.53, -0.89, -1.07, 0.14],
         [-4.05, 0.2, -2.02, 0.08],
       ]);
+      this.roots.branch(arch, [
+        [-3.63, 0.16, 0.78, 0.18],
+        [-2.46, -0.91, 0.78, 0.11],
+        [-1.93, -1.12, 0.72, 0.074],
+        [-1.28, -0.71, 0.59, 0.066],
+        [-0.72, -0.39, 0.33, 0.052],
+        [0.1, -0.53, 0.23, 0.018],
+      ]);
+      for (const [x, y, z] of [
+        [-2.46, -0.91, 0.78],
+        [-1.93, -1.12, 0.72],
+        [-1.28, -0.71, 0.59],
+        [-0.72, -0.39, 0.33],
+      ] as const) {
+        const limb = new THREE.Matrix4().makeTranslation(x, y, z).premultiply(arch);
+        this.ivy(limb, 0.52 + 0.2 * cos(x * 6), 0.94 * sin(x));
+      }
       for (let i = 0; i < 10; i++) {
         const x = -2.55 + i * 0.18;
         const y = -1.02 + Math.max(0, x + 2) * 0.49;
@@ -288,7 +368,39 @@ export class LivingGrowth {
       }
     }
     this.roots.endCell(frame.elements[12], frame.elements[14]);
-    this.skylight(new THREE.Vector3(-0.38, -1.32, 0.66).applyMatrix4(frame), yaw, 12);
+    this.skylight(new THREE.Vector3(-1.37, -1.92, 0.41).applyMatrix4(frame), yaw, 13);
+    this.skylight(new THREE.Vector3(0.22, -2.68, -2.65).applyMatrix4(frame), yaw, 9);
+  }
+
+  private buttress(wall: THREE.Matrix4, side: number, height: number) {
+    // Follow the arch down the masonry, fork around the stone and turn
+    // along the floor. Small runners grow on the exposed side of each fork.
+    this.roots.branch(wall, [
+      [-side * 1.6, height + 0.17, 1.21, 0.26],
+      [-side * 0.48, height - 0.82, 0.33, 0.19],
+      [side * 0.48, 2.83, 0.21, 0.13],
+      [side * 0.81, 2.16, 0.074, 0.12],
+      [side * 0.6, 1.57, 0.17, 0.084],
+      [side * 0.8, 0.56, 0.11, 0.071],
+      [side * 0.54, 0.14, 0.29, 0.097],
+      [side * 0.92, -0.08, 0.71, 0.035],
+    ]);
+    this.roots.branch(wall, [
+      [side * 0.78, 0.56, 0.09, 0.095],
+      [side * 0.92, 0.16, 0.15, 0.075],
+      [side * 1.27, 0.073, 0.11, 0.05],
+      [side * 1.74, -0.08, 0.36, 0.021],
+    ]);
+    for (const [u, y, z] of [
+      [0.51, 2.85, 0.28],
+      [0.72, 2.33, 0.18],
+      [0.6, 1.56, 0.22],
+      [0.84, 0.55, 0.18],
+    ] as const) {
+      const knot = new THREE.Matrix4().makeTranslation(side * u, y, z).premultiply(wall);
+      this.ivy(knot, 0.49 + 0.16 * cos(y * 4), side * 0.24);
+      this.ivy(knot, 0.27, -side * 0.45);
+    }
   }
 
   private ivy(frame: THREE.Matrix4, length: number, lean: number, pitch = 0) {
@@ -363,6 +475,7 @@ export class LivingGrowth {
       });
       return;
     }
+    if (attached) this.buttress(wall, side, height);
     if (attached && kind === "vigil") {
       // A single leaning trunk and a torn curtain of ivy behind the watch.
       this.roots.branch(wall, [
@@ -598,6 +711,10 @@ export class LivingGrowth {
     if (this.mood === "verdant") {
       gateVotives(gate, yaw, props, site);
       for (const side of [-1, 1]) {
+        const foot = new THREE.Matrix4().makeTranslation(1.7 * side, 0.004, 0.84).premultiply(gate);
+        this.beds.push(foot.scale(new THREE.Vector3(0.74, 0.72, 0.64)));
+      }
+      for (const side of [-1, 1]) {
         const ledge = (u: number, y: number) =>
           new THREE.Matrix4().makeTranslation(side * u, y, 0.64).premultiply(gate);
         this.ivy(ledge(1.73, 1.97), side < 0 ? 1.1 : 1.61, -0.1 * side);
@@ -630,6 +747,7 @@ export class LivingGrowth {
   // The floor refreshes its nearby sets every three metres. Keep the full
   // floor sphere for frustum tests, and send only nearby transforms.
   around(x: number, z: number) {
+    if (this.ferns) this.nearby(this.ferns, this.beds, x, z);
     if (this.mesh) this.nearby(this.mesh, this.poses, x, z);
     if (this.pendant) this.nearby(this.pendant, this.caps, x, z);
   }
@@ -669,6 +787,11 @@ export class LivingGrowth {
     }
     this.mesh = mesh;
     register(mesh, this.poses);
+    if (this.beds.length) {
+      this.ferns = new THREE.InstancedMesh(fernBed(), mesh.material, this.beds.length);
+      this.ferns.name = "Wall ferns";
+      register(this.ferns, this.beds);
+    }
     if (this.caps.length) {
       this.pendant = new THREE.InstancedMesh(pendantFungus(), mesh.material, this.caps.length);
       this.pendant.name = "Hanging fruiting bodies";

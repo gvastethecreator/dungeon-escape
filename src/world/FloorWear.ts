@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { verdantPaving } from "./VerdantPaving";
 import { kilnPaving } from "./KilnPaving";
 import { FLOOR } from "../dungeon/generateDungeon";
 import type { DungeonData, GridCell } from "../dungeon/types";
@@ -91,8 +92,8 @@ const finishes: Record<
   sunken: { stain: [0.34, 0.87, 0.65], relief: 0.96, moisture: 1, polish: 0.12, stretch: 1.51 },
   verdant: {
     stain: [0.53, 0.97, 0.24],
-    relief: 1.22,
-    moisture: 0.67,
+    relief: 1.34,
+    moisture: 0.8,
     polish: 0.085,
     stretch: 0.89,
   },
@@ -111,6 +112,7 @@ export class FloorWear {
   private readonly baked = gritTexture();
   readonly grain = this.baked.texture;
   private readonly grit = this.baked.pixels;
+  private flags?: Uint8Array;
   private paving?: Uint8Array;
   readonly scale = new THREE.Vector2();
   readonly threshold = new THREE.Color();
@@ -122,9 +124,11 @@ export class FloorWear {
   bake(d: DungeonData, runtime: ResidentFloorRuntime, tile: number, mood: DungeonMoodId) {
     const f = finishes[mood];
     const surface =
-      mood === "molten"
-        ? (this.paving ??= kilnPaving(this.grit, this.grain.image.width))
-        : this.grit;
+      mood === "verdant"
+        ? (this.flags ??= verdantPaving(this.grit, this.grain.image.width))
+        : mood === "molten"
+          ? (this.paving ??= kilnPaving(this.grit, this.grain.image.width))
+          : this.grit;
     if (this.grain.image.data !== surface) {
       this.grain.image.data = surface;
       this.grain.needsUpdate = true;
