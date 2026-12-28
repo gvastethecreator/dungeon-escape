@@ -352,6 +352,11 @@ body,
   }
 }
 
+/* Item breakage is mounted beside the shell. Keep its caption off the map clasp. */
+body:has(.map-panel.is-expanded, .folding-plan) .item-break {
+  opacity: 0;
+}
+
 /* Keep the controls on one baseline across the settings pages. */
 [data-engine-mode="play"] #options-card {
   & #options-title {
