@@ -17,7 +17,7 @@ import { brokenBeam, gateCollapse, smokeStain } from "./AshDamage";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import { RoomGroups } from "./RoomGroups";
 import { grimVigils } from "./GrimVigils";
-import { ancientHall, shelter } from "./AncientHall";
+import { ancientHall, campWall } from "./AncientHall";
 import { burialShelf, grimChapel, ossuary } from "./GrimChapel";
 import { HallBay } from "./HallBay";
 import { officeWall, officeWindows } from "./OfficeInterior";
@@ -403,12 +403,16 @@ export function* dressFloor(floor: Floor) {
     const againstWall =
       !dungeon.grid[cell.y - Math.round(Math.cos(yaw))]?.[cell.x - Math.round(Math.sin(yaw))];
     if (entry && againstWall) effects.growth?.arrival(anchor.matrix);
-    if (cloth && entry && againstWall)
-      shelter(
-        new HallBay(groups, props, x - 1.54 * Math.sin(yaw), z - 1.54 * Math.cos(yaw), yaw),
+    if (cloth && againstWall && kind !== "barricade") {
+      const depth = entry ? 1.54 : 0.98;
+      campWall(
+        new HallBay(groups, props, x - depth * Math.sin(yaw), z - depth * Math.cos(yaw), yaw),
         floor,
         cloth,
+        kind,
+        room.id,
       );
+    }
     if (glass && againstWall) officeWall(floor, groups, props, glass, place, room.id);
     if (staged && mood === "grim" && entry && againstWall)
       ossuary(

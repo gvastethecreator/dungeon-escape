@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { gridToWorld } from "../dungeon/gridCollision";
 import { crossing, HallBay } from "./HallBay";
 import type { Floor } from "./FloorScenes";
+import type { ScenePlace } from "./ScenePlaces";
 import type { SceneGeometry } from "./SceneGeometry";
 
 const oak = 0xeb9961,
@@ -35,7 +36,7 @@ function truss(bay: HallBay, span: number, h: number) {
   }
 }
 // The shelter pitches down from the wall to a pair of ceiling ropes.
-export function shelter(bay: HallBay, floor: Floor, cloth: SceneGeometry) {
+function shelter(bay: HallBay, floor: Floor, cloth: SceneGeometry) {
   const red = 0xdd4429;
   bay.rail(oak, 0, 2.83, 0.04, 2.08, 0.121, 0.132);
   bay.rail(oak, 0, 2.39, 1.25, 2.13, 0.09, 0.094);
@@ -155,6 +156,51 @@ function standard(bay: HallBay, cloth: SceneGeometry, top: number, seed: number)
   bay.geometry(sheet.clone().setIndex(field), 0xd72515, 0, top, 0, 0, 0, 0, cloth);
   bay.geometry(sheet.setIndex(gold), 0xffe191, 0, top, 0, 0, 0, 0, cloth);
   cloth.endCell(bay.x, bay.z);
+}
+
+export function campWall(
+  bay: HallBay,
+  floor: Floor,
+  cloth: SceneGeometry,
+  kind: ScenePlace["kind"],
+  id: number,
+) {
+  if (kind === "camp") return shelter(bay, floor, cloth);
+  if (kind === "altar" || kind === "vigil") {
+    standard(
+      new HallBay(
+        bay.fittings,
+        bay.stone,
+        bay.x + 0.16 * Math.sin(bay.yaw),
+        bay.z + 0.16 * Math.cos(bay.yaw),
+        bay.yaw,
+      ),
+      cloth,
+      floor.height - 0.29,
+      id,
+    );
+  } else {
+    const y = 2.36 + 0.12 * (id % 3);
+    bay.rail(oak, 0, y, 0.22, 1.98, 0.135, 0.49);
+    for (const s of [-1, 1]) {
+      bay.rail(oak, 0.77 * s, y - 0.31, 0.04, 0.129, 0.686, 0.18);
+      bay.rail(strap, 0.77 * s, y - 0.224, 0.228, 0.102, 0.555, 0.103, 0, 0.85);
+    }
+    bay.carved(
+      id % 2 ? "bag" : "bones",
+      0xe3ba94,
+      -0.49,
+      y + 0.056,
+      0.223,
+      0.58,
+      0.42,
+      0.447,
+      0.42,
+    );
+    bay.carved("bowl", 0xfbd89e, 0.052, y + 0.052, 0.207, 0.37, 0.157, 0.343);
+    bay.carved("candles", 0xffebca, 0.59, y + 0.053, 0.26, 0.455, 0.481, 0.319);
+  }
+  bay.finish(floor.site);
 }
 
 export function ancientHall(
