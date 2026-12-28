@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { floodPaving, waterGrain } from "./SunkenDetail";
 import { obsidianPaving } from "./ObsidianPaving";
 import { ironPaving } from "./IronPaving";
 import { ashPaving } from "./AshPaving";
@@ -94,7 +95,7 @@ const finishes: Record<
     polish: 0.11,
     stretch: 1.34,
   },
-  sunken: { stain: [0.34, 0.87, 0.65], relief: 0.96, moisture: 1, polish: 0.12, stretch: 1.51 },
+  sunken: { stain: [0.52, 0.68, 0.31], relief: 1.6, moisture: 1, polish: 0.19, stretch: 2.4 },
   verdant: {
     stain: [0.53, 0.97, 0.24],
     relief: 1.34,
@@ -114,6 +115,7 @@ export function floorDrift(mood: DungeonMoodId, row: number): number {
 const grainFor: Partial<Record<DungeonMoodId, typeof kilnPaving>> = {
   molten: kilnPaving,
   grim: grimBoards,
+  sunken: waterGrain,
   obsidian: obsidianPaving,
   iron: ironPaving,
   ash: ashPaving,
@@ -235,6 +237,7 @@ export class FloorWear {
       if (lava) stamp(0, X(cell), Z(cell), half * 0.87, half * 0.87, 0.88);
       else stamp(2, X(cell), Z(cell), half, half, 1.16);
     }
+    if (mood === "sunken") floodPaving(pixels, runtime.ambientBeams, stamp);
     this.mask.needsUpdate = true;
   }
 
