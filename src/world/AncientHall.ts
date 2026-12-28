@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { gridToWorld } from "../dungeon/gridCollision";
 import { crossing, HallBay } from "./HallBay";
 import type { Floor } from "./FloorScenes";
 import type { SceneGeometry } from "./SceneGeometry";
@@ -112,7 +113,72 @@ function lantern(bay: HallBay, h: number) {
   bay.carved("candles", 0xffedc3, 0, y + 0.022, 0, 0.39, 0.45, 0.28, 0.4);
 }
 
-export function ancientHall(floor: Floor, groups: SceneGeometry, props: SceneGeometry) {
+// Cut the border and sun into the same folded cloth surface as the field.
+function standard(bay: HallBay, cloth: SceneGeometry, top: number, seed: number) {
+  bay.rail(oak, 0, top, 0.0, 1.59, 0.074, 0.084);
+  for (const side of [-1, 1]) {
+    bay.rail(strap, side * 0.58, top + 0.16, 0, 0.048, 0.37, 0.054);
+    bay.geometry(new THREE.SphereGeometry(0.084, 8, 6), brass, side * 0.804, top, 0);
+  }
+  const width = 1.25,
+    height = 1.85;
+  const sheet = new THREE.PlaneGeometry(width, height, 24, 36);
+  const p = sheet.getAttribute("position");
+  const field: number[] = [],
+    gold: number[] = [];
+  for (let i = 0; i < sheet.index!.count; i += 3) {
+    const v = sheet.index!.getX(i);
+    const x = p.getX(v),
+      y = p.getY(v) - 0.14;
+    const r = Math.hypot(x, y),
+      angle = Math.atan2(x, y);
+    const sun =
+      r < 0.145 ||
+      Math.abs(r - 0.215) < 0.031 ||
+      (r < 0.385 && r > 0.24 && Math.cos(8 * angle) > 0.55);
+    const part =
+      sun || Math.abs(Math.abs(x) - 0.51) < 0.034 || Math.abs(y + 0.856) < 0.04 ? gold : field;
+    part.push(v, sheet.index!.getX(i + 1), sheet.index!.getX(i + 2));
+  }
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      v = 0.5 - p.getY(i) / height;
+    const tear = 0.08 * (1 + Math.sin(x * 53 + seed)) + 0.36 * Math.abs(x);
+    p.setXYZ(
+      i,
+      x,
+      -height * v + tear * v ** 6,
+      0.071 * Math.cos(14 * x + v * 2) + v * 0.044 * Math.sin(21 * x + seed),
+    );
+  }
+  sheet.computeVertexNormals();
+  bay.geometry(sheet.clone().setIndex(field), 0xd72515, 0, top, 0, 0, 0, 0, cloth);
+  bay.geometry(sheet.setIndex(gold), 0xffe191, 0, top, 0, 0, 0, 0, cloth);
+  cloth.endCell(bay.x, bay.z);
+}
+
+export function ancientHall(
+  floor: Floor,
+  groups: SceneGeometry,
+  props: SceneGeometry,
+  cloth: SceneGeometry,
+) {
+  const { dungeon: d, tile, height } = floor;
+  const dx = Math.sign(d.spawn.x - d.exit.x),
+    dz = Math.sign(d.spawn.y - d.exit.y);
+  for (const cell of d.decoration ?? []) {
+    if (
+      cell.kind !== "pillar" ||
+      (cell.x - d.exit.x) * dx + (cell.y - d.exit.y) * dz !== 1 ||
+      Math.abs((cell.x - d.exit.x) * dz - (cell.y - d.exit.y) * dx) !== 1
+    )
+      continue;
+    const p = gridToWorld(d, cell, tile);
+    const bay = new HallBay(groups, props, p.x + dx * 0.77, p.z + dz * 0.77, Math.atan2(dx, dz));
+    standard(bay, cloth, height - 0.29, cell.x + cell.y);
+    bay.finish(floor.site);
+    floor.rim(p.x + dx * 1.4, p.z + dz * 1.4, bay.yaw);
+  }
   for (const step of [2, 5]) {
     const bay = crossing(floor, groups, props, step);
     if (!bay || bay.span < 4) continue;

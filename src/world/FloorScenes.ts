@@ -613,7 +613,7 @@ export function* dressFloor(floor: Floor) {
   }
   if (mood === "grim" && staged) grimVigils(dungeon, tile, props, occupancy, debris, floor.site);
   if (mood === "grim" && staged) grimChapel(floor, groups, props);
-  if (mood === "ancient" && staged) ancientHall(floor, groups, props);
+  if (cloth) ancientHall(floor, groups, props, cloth);
   if (cloth && floor.cloth) effects.batch(cloth, floor.cloth, "Ancient hangings", floor);
   if (glass)
     effects.batch(
