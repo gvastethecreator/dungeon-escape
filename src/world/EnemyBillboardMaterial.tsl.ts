@@ -136,9 +136,20 @@ export function createEnemyBillboardMaterialTsl(
     );
     const shaft = attribute<"vec2">("aShaft", "vec2");
     const edgeLight = max(float(0), dot(shape.xy.mul(2).sub(1), shaft));
-    shaftLight = uniform(shaftTint(mood))
-      .mul(edgeLight)
-      .mul(smoothstep(0.52, 0.77, shape.a).oneMinus());
+    const tint = uniform(shaftTint(mood));
+    shaftLight = tint.mul(edgeLight).mul(smoothstep(0.52, 0.77, shape.a).oneMinus());
+    const nearBody = smoothstep(3.4, 6.6, depth).oneMinus();
+    const bevel = smoothstep(0.36, 0.69, shape.a).oneMinus();
+    const facing = max(float(0), dot(shape.xy.mul(2).sub(1), vec2(-0.54, 0.84)));
+    const bounce = reference("value", "float", material.userData.enemyBounce!)
+      .mul(nearBody)
+      .mul(shade.mul(0.18).add(0.82))
+      .mul(facing.mul(1.06).add(0.56).add(bevel.mul(0.22)))
+      .mul(smoothstep(0.95, 2.35, depth).oneMinus().mul(0.65).add(1));
+    const bounced = tint
+      .add(0.72)
+      .mul(baseRgb.sqrt().mul(1.16).add(0.022).add(bevel.mul(facing).mul(0.17)));
+    shaftLight = shaftLight.add(bounced.mul(bounce));
     const rim = smoothstep(0.36, 0.63, shape.a).oneMinus().mul(0.47);
     nodeMaterial.normalNode = normalMap(
       vec3(shape.xy.sub(0.5).mul(1.46).add(0.5), shape.z.sub(rim)),

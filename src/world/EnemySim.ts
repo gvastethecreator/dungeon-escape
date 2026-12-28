@@ -707,6 +707,7 @@ class Hunt {
   x = 0;
   z = 0;
   gather = 0;
+  pounce = 0;
   signalled = false;
   constructor(position: Point, player: Point) {
     this.homeX = position.x;
@@ -891,6 +892,7 @@ export function tickEnemySim(
     const hunter = enemy.kind === "ratling" || enemy.kind === "carrion-stalker";
     const h = (enemy.hunt ??= new Hunt(enemy.position, player));
     h.gather = 0;
+    h.pounce = 0;
     const speed = hunter || (elite && enemy.kind === "spider") ? h.observe(player, delta) : 0;
     const crossing = !!(
       dungeon?.hiddenRoom &&
@@ -1144,7 +1146,8 @@ export function tickEnemySim(
       gait * (lowCrawl ? 0.028 : 0.012) +
       shadowTwitch;
     if (enemy.authoredPose) {
-      // The atlas supplies the gait. The imp’s descent still determines contact.
+      // The leap is visual. Only the imp’s descent determines contact.
+      h.pounce = pounce;
       enemy.position.y = enemy.baseY + flight;
       enemy.scaleX = enemy.baseScale.x;
       enemy.scaleY = enemy.baseScale.y;
@@ -1162,6 +1165,7 @@ export function tickEnemySim(
         Math.abs(wallSide(dungeon, hole, enemy.position.x, enemy.position.z, tileSize)) < 1.2
       ) {
         const lift = Math.min(1, (0.77 - gap) / 0.46);
+        h.pounce *= 1 - lift;
         enemy.position.y += lift * (enemy.baseY + hole.sill - enemy.position.y);
       }
     }

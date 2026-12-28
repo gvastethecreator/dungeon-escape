@@ -34,6 +34,7 @@ export interface EnemyPresentationActor {
   pursuer?: PursuerState;
   hunt?: {
     gather: number;
+    pounce?: number;
     notice?: number;
     routing?: boolean;
     locked?: boolean;
@@ -44,6 +45,7 @@ export interface EnemyPresentationActor {
   airVelocity?: number;
   stagger?: number;
   spinRate?: number;
+  pushSource?: "run" | "slide" | "dash" | "sandals";
   turnFrame?: TurnFrame;
   castStrip?: TurnFrame[];
   castPose?: number;
@@ -66,6 +68,7 @@ export interface EnemyPresentationActor {
   scaleX: number;
   scaleY: number;
   topPaddingRatio?: number;
+  bottomPaddingRatio?: number;
   frameLift?: number;
   spawnReveal: number;
   startsActive: boolean;
@@ -101,6 +104,7 @@ export interface EnemyPresentationTrail {
 }
 
 export interface EnemyPresentationFrame {
+  handTorchActive?: boolean;
   actors: readonly EnemyPresentationActor[];
   billboardBatches: ReadonlySet<THREE.InstancedMesh>;
   shadowBatches: ReadonlySet<THREE.InstancedMesh>;
@@ -163,7 +167,13 @@ export class EnemyPresentation {
       }
 
       const fx = response(actor);
-      this.euler.set(fx.turn.pitch, actor.yaw + fx.yaw, actor.roll + fx.roll + fx.turn.bank, "YXZ");
+      const motion = fx.motion;
+      this.euler.set(
+        fx.turn.pitch + motion.pitch,
+        actor.yaw + fx.yaw,
+        actor.roll + fx.roll + fx.turn.bank + motion.roll,
+        "YXZ",
+      );
       this.quaternion.setFromEuler(this.euler);
       const width = viewWidth(actor.turnFrame);
       const height = viewHeight(actor.turnFrame);
@@ -171,7 +181,19 @@ export class EnemyPresentation {
       const visibility = actor.phaseVisibility * actor.spawnReveal;
       this.position.copy(actor.position).add(fx.offset);
       this.position.y += (actor.frameLift ?? 0) * actor.scaleY;
-      if (!actor.turnFrame) {
+      if (actor.turnFrame) {
+        // Scale about the opaque contact row, including the current crop.
+        const ankle =
+          (0.5 - (actor.bottomPaddingRatio ?? 0) + (actor.frameLift ?? 0)) * actor.scaleY;
+        this.position.x += motion.x;
+        this.position.z += motion.z;
+        const forward = ankle * motion.height * Math.sin(motion.pitch);
+        this.position.x += forward * Math.sin(actor.yaw);
+        this.position.z += forward * Math.cos(actor.yaw);
+        this.position.y += motion.lift + ankle * (motion.height * Math.cos(motion.pitch) - 1);
+        this.scale.x *= motion.width;
+        this.scale.y *= motion.height;
+      } else {
         this.position.y -= this.scale.y * 0.42 * fx.squat;
         this.scale.y *= 1 - fx.squat;
       }
@@ -204,7 +226,13 @@ export class EnemyPresentation {
       const billboardHeight = this.scale.y;
       const previous = this.actorState.get(actor);
       const reacting =
-        !!fx.turn.recover || !!fx.event || fx.squat > 0 || !!fx.offset.y || !!fx.roll || !!fx.yaw;
+        !!motion.roll ||
+        !!fx.turn.recover ||
+        !!fx.event ||
+        fx.squat > 0 ||
+        !!fx.offset.y ||
+        !!fx.roll ||
+        !!fx.yaw;
       const poseChanged =
         reacting ||
         previous?.reacting ||
@@ -263,7 +291,10 @@ export class EnemyPresentation {
     for (const batch of this.dirtyBillboardBatches) batch.instanceMatrix.needsUpdate = true;
     for (const batch of this.dirtyShadowBatches) batch.instanceMatrix.needsUpdate = true;
     for (const attribute of this.dirtyVisibilityAttributes) attribute.needsUpdate = true;
+    const adapt = 1 - Math.exp(-frame.delta * 13);
     for (const batch of frame.animationBatches.values()) {
+      const fill = batch.material.userData.enemyBounce;
+      if (fill) fill.value += ((frame.handTorchActive ? 0.11 : 1) - fill.value) * adapt;
       setEnemyFreezeAmount(batch.material, frame.frozen ? 1 : 0);
     }
     frame.trail?.update(frame.actors, frame.delta, frame.frozen, frame.player);
@@ -280,16 +311,24 @@ export class EnemyPresentation {
       };
       this.shadowMetrics.set(actor.kind, metrics);
     }
-    const { offset } = response(actor);
-    const feetY = enemyOpaqueFeetY(actor.position.y + offset.y, actor.scaleY, metrics.padding);
+    const { offset, motion } = response(actor);
+    const feetY = enemyOpaqueFeetY(
+      actor.position.y + offset.y + motion.lift,
+      actor.scaleY,
+      metrics.padding,
+    );
     const layout = resolveEnemyContactShadowLayout({
-      bodyWidth: metrics.width * (actor.pursuer ? PURSUER_PRESENTATION.scale : 1),
+      bodyWidth: metrics.width * motion.width * (actor.pursuer ? PURSUER_PRESENTATION.scale : 1),
       lowProfile: isLowProfileEnemy(actor.kind),
       feetY,
       visibility,
       spectral: archetype.silhouette === "spectral",
     });
-    this.position.set(actor.position.x + offset.x, layout.y, actor.position.z + offset.z);
+    this.position.set(
+      actor.position.x + offset.x + motion.x,
+      layout.y,
+      actor.position.z + offset.z + motion.z,
+    );
     this.shadowRotation.setFromEuler(this.euler.set(-Math.PI / 2, actor.yaw, 0, "YXZ"));
     this.scale.set(layout.width * 1.73, layout.depth * 1.05, 1);
     actor.shadowBatch.setMatrixAt(
@@ -344,7 +383,8 @@ export class EnemyPresentation {
       const turns = batch.animation.turns;
       // The billboard faces the lens. Only the illustrated body turns in world space.
       const hunt = actor.hunt;
-      const spin = fx.turn.advance(fx, frame.delta);
+      const distance = Math.sqrt(dx * dx + dz * dz);
+      const spin = fx.turn.advance(fx, frame.delta, distance);
       const aim = actor.attackPulse >= 0.5 || !!hunt?.gather;
       const tracking = hunt?.visible && hunt.memory && !hunt.notice;
       const moving = actor.moving && travel > 1e-5;
@@ -407,8 +447,14 @@ export class EnemyPresentation {
         actor.stepPhase ??=
           (frame.animationElapsed + fx.gait + batch.phaseOffset + actor.phase) * 12;
         if (moving) {
-          actor.stepPhase = (actor.stepPhase + (travel * 6) / turns.stride) % 6;
+          // Lengthen the step during a charge instead of aliasing multiple
+          // feet across one frame. At normal speed keep the authored stride.
+          const cadence = heavy ? 14 : 21;
+          const steps = Math.min(1, frame.delta * cadence, (travel * 6) / turns.stride);
+          actor.stepPhase = (actor.stepPhase + steps) % 6;
         }
+        if (!frame.frozen && hunt)
+          fx.motion.advance(fx, frame.animationElapsed, frame.delta, distance);
         const view = viewFromBearing(relative, actor.turnFrame?.view);
         const hitAge = fx.turn.age
           ? Math.min(0.24, fx.turn.age)
