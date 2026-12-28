@@ -18,6 +18,9 @@
 }
 
 .folding-plan {
+  /* Only the close animation makes this snapshot visible. Its finish
+     event may arrive a frame after the animation stops filling. */
+  opacity: 0;
   pointer-events: none;
 }
 
