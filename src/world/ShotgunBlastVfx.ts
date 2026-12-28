@@ -3,7 +3,7 @@ import * as THREE from "three";
 import type { EnemyPresentationActor } from "./EnemyPresentation";
 import type { EnemyKind } from "./EnemyArchetypes";
 import { FlashShadows } from "./ShotgunShadows";
-import { ImpactStains } from "./ImpactStains";
+import { ImpactStains, prepareFluidMaterial } from "./ImpactStains";
 import { ShotgunFragments } from "./ShotgunFragments";
 import { shotSurface, shotScenery, type ShotgunRoom } from "./ShotgunSurface";
 export { shotSurface } from "./ShotgunSurface";
@@ -45,14 +45,15 @@ const normal = new THREE.Vector3();
 const hot = new THREE.Color(0xff5809),
   fire = new THREE.Color(0xffb548);
 
-const blood = { dark: 0x34030a, bright: 0x80070d, bone: 0xe3bb8f, mist: 0xa61b0d };
-const slime = { dark: 0x0b1806, bright: 0x52691b, bone: 0xdbc383, mist: 0x739828 };
+const blood = { dark: 0x54020b, bright: 0xc30913, bone: 0xe3bb8f, mist: 0xa61b0d };
+const slime = { dark: 0x163303, bright: 0x95b72b, bone: 0xdbc383, mist: 0x739828 };
 const dust = { dark: 0x543523, bright: 0xc09a65, bone: 0xede5c6, mist: 0xe1c388 };
 const spirit = { dark: 0x39284c, bright: 0xc3bde7, bone: 0xfff6cc, mist: 0xaf97cd };
 const cinder = { dark: 0x451a05, bright: 0xff5905, bone: 0xffdd68, mist: 0xe86a2b };
 const sap = { dark: 0x373709, bright: 0xc89116, bone: 0x6f9232, mist: 0xd1b65d };
-const oil = { dark: 0x110e16, bright: 0x393345, bone: 0x9e7a44, mist: 0xffb54b };
-const media = [blood, slime, dust, cinder, spirit, sap, oil];
+const oil = { dark: 0x110e16, bright: 0x595379, bone: 0x9e7a44, mist: 0xffb54b };
+const brine = { dark: 0x102c34, bright: 0x54bcc4, bone: 0xb0d8ba, mist: 0x8cdfd8 };
+const media = [blood, slime, dust, cinder, spirit, sap, oil, brine];
 const tissue: Record<EnemyKind, typeof blood> = {
   carrion: blood,
   ratling: blood,
@@ -68,6 +69,7 @@ const tissue: Record<EnemyKind, typeof blood> = {
 };
 function tissueFor(kind: EnemyKind, room?: ShotgunRoom) {
   const base = tissue[kind];
+  if (room?.mood === "sunken" && (kind === "spider" || kind === "goblin")) return brine;
   if (base === spirit || base === cinder || kind === "bone-slime") return base;
   if (
     room?.metal &&
@@ -94,6 +96,7 @@ function pool(
   const material = wet
     ? new THREE.MeshStandardMaterial({ ...options, roughness: 0.38 })
     : new THREE.MeshBasicMaterial(options);
+  if (material instanceof THREE.MeshStandardMaterial) prepareFluidMaterial(material, 1.24);
   if (map) tagOwnedMaterialTextures(material, [map]);
   const mesh = new THREE.InstancedMesh(geometry, material, count);
   mesh.name = name;
@@ -106,6 +109,7 @@ function pool(
 type Kind =
   | "drop"
   | "debris"
+  | "mist"
   | "dust"
   | "chip"
   | "stone"
@@ -125,6 +129,7 @@ function particle() {
     pattern: 0,
     room: undefined as ShotgunRoom | undefined,
     bounces: 0,
+    hard: false,
     age: 0,
     angle: 0,
     life: 0,
@@ -165,9 +170,9 @@ export class ShotgunBlastVfx {
   );
   private readonly fluid = pool(
     "Thrown droplets",
-    196,
+    480,
     1,
-    new THREE.IcosahedronGeometry(0.56, 1),
+    new THREE.IcosahedronGeometry(0.56, 0),
     null,
     true,
   );
@@ -195,7 +200,7 @@ export class ShotgunBlastVfx {
       this.impactAxis.copy(direction).normalize(),
       room,
       media.indexOf(tissueFor(kind, room)),
-      reduced ? 4 : THREE.MathUtils.clamp(Math.round(amount * 32), 1, 96),
+      reduced ? 4 : THREE.MathUtils.clamp(Math.round(amount * 83), 1, 132),
       THREE.MathUtils.clamp(force, 0.15, 3),
     );
   }
@@ -218,7 +223,7 @@ export class ShotgunBlastVfx {
       dir,
       room,
       media.indexOf(tissueFor(kind, room)),
-      reduced ? 3 : light ? 9 : 19,
+      reduced ? 5 : light ? 16 : 78,
     );
   }
 
@@ -241,32 +246,56 @@ export class ShotgunBlastVfx {
     const x = axis.x / length,
       z = axis.x || axis.z ? axis.z / length : 1;
 
+    const burst = count >= 18;
+    if (burst) {
+      for (let i = 0; i < Math.min(14, count / 5); i++) {
+        const fan = (this.random() - 0.5) * 7;
+        dir.set(2 * x - fan * z, (this.random() - 0.32) * 5, 2 * z + fan * x);
+        this.emit(
+          "mist",
+          at,
+          dir,
+          0.26 + this.random() * 0.58,
+          stuff.mist,
+          0.29 + this.random() * 0.36,
+          this.random() * 0.087,
+        );
+      }
+    }
     for (let i = 0; i < count; i++) {
+      const jet = burst && i % 6 === 0;
       const rope = !impact && i % 4 === 0;
       const viscous = stuff === slime || stuff === sap;
       const heavy = !impact && i % 5 === 1;
-      const fan = rope
-        ? (i % 8 ? -1 : 1) * (1 + this.random() * 3.5)
-        : (this.random() - 0.5) * (impact || heavy ? 3 : 8);
-      const force =
-        (impact || heavy ? 0.5 + this.random() * 2.2 : 3.6 + this.random() * 8.4) *
-        (viscous ? 0.58 : 1);
-      const lift =
-        (this.random() - 0.33) * (impact ? 2 : heavy ? 1.1 : 6) +
-        THREE.MathUtils.clamp(axis.y, -1, 1) * 1.5;
+      const fan = jet
+        ? (this.random() - 0.5) * (i === 0 ? 0.96 : 5.4)
+        : rope
+          ? (i % 8 ? -1 : 1) * (1 + this.random() * 3.5)
+          : (this.random() - 0.5) * (impact || heavy ? 3 : 8);
+      const force = jet
+        ? 11 + 5 * this.random()
+        : (impact || heavy ? 0.5 + this.random() * 2.2 : 3.6 + this.random() * 8.4) *
+          (viscous ? 0.58 : 1);
+      // The forward core follows the bore. The peripheral spray lifts
+      // above low creatures and falls back through the cone.
+      const lift = jet
+        ? (i === 0 ? 1.23 : 1.1 + this.random() * 6.9) + THREE.MathUtils.clamp(axis.y, -1, 1) * 2
+        : (this.random() - 0.33) * (impact ? 2 : heavy ? 1.1 : 6) +
+          THREE.MathUtils.clamp(axis.y, -1, 1) * 1.5;
       dir.set(x * force - z * fan, lift, z * force + x * fan).multiplyScalar(impulse);
       const thick =
-        (rope || heavy ? 0.089 : 0.039) * (0.68 + this.random() * 0.72) * (viscous ? 1.42 : 1);
-      const color = rope || i % 3 === 0 ? stuff.bright : stuff.dark;
-      if (stuff === oil && i % 3 === 0) {
-        this.emit("ember", at, dir, 0.011, stuff.mist, 0.13 + this.random() * 0.18);
+        (rope || heavy ? 0.112 : 0.047) * (0.68 + this.random() * 0.72) * (viscous ? 1.42 : 1);
+      const color =
+        i === 0 || (i % 3 === 0 && i % 4 !== 2) || i % 5 === 1 ? stuff.bright : stuff.dark;
+      if (stuff === oil && i % 3 === 2) {
+        this.emit("ember", at, dir, 0.025, stuff.mist, 0.23 + this.random() * 0.25);
         continue;
       }
-      if (stuff === dust || (stuff === sap && i % 4 === 3)) {
+      if ((stuff === dust && i % 3 === 1) || (stuff === sap && i % 4 === 3)) {
         this.stoneChip(at, dir, thick, i % 2 ? stuff.bone : color, 0, room);
         continue;
       }
-      if (stuff === spirit || stuff === cinder) {
+      if ((stuff === spirit || stuff === cinder) && i % 3 === 1) {
         this.emit(
           stuff === spirit ? "smoke" : "ember",
           at,
@@ -288,7 +317,7 @@ export class ShotgunBlastVfx {
       const end = Math.min(duration, hit / speed);
       if (!Number.isFinite(hit)) normal.set(0, roof < floorTime ? -1 : 1, 0);
       const size =
-        (impact ? 0.048 : heavy ? 0.152 : rope ? 0.109 : 0.041) *
+        (impact ? 0.052 : jet ? (i === 0 ? 0.37 : 0.091) : heavy ? 0.155 : rope ? 0.083 : 0.039) *
         (0.63 + this.random() * 0.74) *
         (viscous ? 1.18 : 1);
       for (let tail = 0; tail < (rope ? 3 : 1); tail++) {
@@ -303,8 +332,9 @@ export class ShotgunBlastVfx {
         );
         bit.room = room;
         bit.surface.copy(normal);
-        bit.stain = tail || (impact ? i !== 0 : !rope && !heavy && i % 3 !== 0) ? 0 : size;
+        bit.stain = tail || (impact ? i !== 0 : !jet && !rope && !heavy && i % 3 !== 0) ? 0 : size;
         bit.pattern = this.random();
+        bit.hard = stuff === dust || stuff === oil || stuff === cinder;
         this.flight.candidates(room, at, dir, end, bit.nearby);
       }
     }
@@ -322,18 +352,42 @@ export class ShotgunBlastVfx {
     spot.y -= 9 * bit.life * bit.life;
     const velocity = this.contactVelocity.copy(bit.speed);
     velocity.y -= 18 * bit.life;
+    const hitNormal = flight.support ? flight.normal : bit.surface;
+    if (bit.stain > 0.23 && this.quiet <= 0) {
+      const hit = this.contact;
+      hit.position.copy(spot);
+      hit.hard = bit.hard;
+      hit.wall = hitNormal.y < 0.5;
+      hit.wood = !!flight.support?.wood;
+      this.pending = true;
+      this.quiet = 0.18;
+    }
     this.splashes.land(
       room,
       spot,
-      flight.support ? flight.normal : bit.surface,
+      hitNormal,
       velocity,
-      bit.stain,
+      bit.stain * (0.91 + Math.min(0.32, bit.life * 0.67)),
       bit.color,
       0,
       bit.pattern,
       flight,
     );
   }
+  private readonly contact = {
+    position: new THREE.Vector3(),
+    hard: false,
+    wall: false,
+    wood: false,
+  };
+  private quiet = 0;
+  private pending = false;
+  takeContact() {
+    if (!this.pending) return;
+    this.pending = false;
+    return this.contact;
+  }
+  backsplash?: typeof blood;
   private readonly pools = [
     this.fluid,
     this.grit,
@@ -342,7 +396,7 @@ export class ShotgunBlastVfx {
     this.shadows,
     this.shards,
   ];
-  private readonly pieces = Array.from({ length: 860 }, particle);
+  private readonly pieces = Array.from({ length: 1280 }, particle);
   private readonly directions: ShotgunVec3[] = Array.from(
     { length: SHOTGUN_PELLET_COUNT },
     () => new THREE.Vector3(),
@@ -361,6 +415,7 @@ export class ShotgunBlastVfx {
   });
   private cursor = 0;
   private nextShell = 0;
+  moving = false;
   private elapsed = 10;
   private fragmentFlashPending = false;
   private reduced = false;
@@ -427,6 +482,7 @@ export class ShotgunBlastVfx {
     life: number,
     delay = 0,
   ) {
+    this.moving = true;
     const bit = this.pieces[this.cursor]!;
     this.cursor = (this.cursor + 1) % this.pieces.length;
     bit.kind = kind;
@@ -637,6 +693,8 @@ export class ShotgunBlastVfx {
   triggerBlast({ origin, eye, direction, impacts = [], room, seed, reduced }: Blast) {
     this.elapsed = 0;
     this.fragmentFlashPending = true;
+    this.backsplash = undefined;
+    let closest = 3.95;
     this.reduced = !!reduced;
 
     this.viewer.copy(eye ?? origin);
@@ -702,12 +760,16 @@ export class ShotgunBlastVfx {
       outward.normalize();
       if (++bodies > 10) break;
       const stuff = impact.kind ? tissueFor(impact.kind, room) : blood;
+      if (!reduced && d < closest) {
+        this.backsplash = stuff;
+        closest = d;
+      }
       const side = impacts.length === 1 ? 0.16 : bodies % 3 === 1 ? -1 : bodies % 3 === 2 ? 1 : 0.1;
       // The short radial burst comes from the impact itself, even on a far hit.
       if (!reduced && bodies <= 3) this.puff(impact, 5, close ? 0.24 : 0.38, 0, stuff.bright);
       if (impact.actor && room) {
         const kind = media.indexOf(stuff);
-        const launch = this.surfaceDir
+        const launch = this.impactAxis
           .copy(outward)
           .lerp(forward, 0.45)
           .addScaledVector(right, side * 0.245);
@@ -723,7 +785,14 @@ export class ShotgunBlastVfx {
           kind,
           stuff.bright,
         );
-        this.spray(position.copy(impact), outward, room, kind, reduced ? 3 : close ? 26 : 19);
+        this.spray(
+          position.copy(impact),
+          launch,
+          room,
+          kind,
+          reduced ? 6 : bodies > 3 ? 36 : close ? 110 : d < 6 ? 87 : 63,
+          close ? 1.17 : 1,
+        );
         // The muzzle projects this actor's frame below. Adding a second
         // ground oval would cross the wall even after the body has gone.
         continue;
@@ -885,8 +954,21 @@ export class ShotgunBlastVfx {
     shell.position.copy(p);
   }
 
-  update(dt: number, viewer?: Point, frameDelta = dt, torch = 0, shellPort?: THREE.Object3D) {
+  update(
+    dt: number,
+    viewer?: Point,
+    frameDelta = dt,
+    torch = 0,
+    shellPort?: THREE.Object3D,
+    camera?: THREE.PerspectiveCamera,
+  ) {
     if (this.warm || !this.root.visible) return;
+    this.quiet -= dt;
+    if (!this.moving) {
+      this.root.visible = this.splashes.update(dt);
+      return;
+    }
+    this.splashes.view(camera);
     this.elapsed += frameDelta;
     this.torch = torch;
     // The flash burns off in real time. Keep the victim and spray together during hit stop.
@@ -940,7 +1022,7 @@ export class ShotgunBlastVfx {
             ? this.shards
             : kind === "mark" || kind === "scar"
               ? this.stains
-              : kind === "smoke" || kind === "dust" || kind === "powder"
+              : kind === "mist" || kind === "smoke" || kind === "dust" || kind === "powder"
                 ? this.haze
                 : kind === "shadow"
                   ? this.shadows
@@ -995,6 +1077,20 @@ export class ShotgunBlastVfx {
           const turn = bit.bounces === 3 ? 0 : bit.angle;
           box.rotation.set(turn, bit.angle * 0.71, turn * 0.46);
           box.scale.set(r * 1.27, r * 0.49, r * 0.81);
+          break;
+        }
+        case "mist": {
+          const travel = 0.14 * (1 - Math.exp(-10 * t));
+          box.position.addScaledVector(speed, travel);
+          box.position.y -= t * t * 0.86;
+          box.lookAt(this.viewer);
+          box.rotateZ(bit.angle + t * 1.3);
+          const w =
+            size *
+            (0.32 + Math.sin(f * 2.7)) *
+            (1 - THREE.MathUtils.smoothstep(f, 0.47, 1)) *
+            THREE.MathUtils.smoothstep(box.position.distanceTo(this.viewer), 0.42, 1.35);
+          box.scale.set(w * 1.66, w, 1);
           break;
         }
         case "powder": {
@@ -1063,6 +1159,8 @@ export class ShotgunBlastVfx {
           .setRGB(1, 0.76, 0.32)
           .lerp(hot, Math.min(1, 3 * f))
           .multiplyScalar(1 - f * f);
+      if (kind === "mist") tint.multiplyScalar(1.26 * (1 - f));
+      if (kind === "drop") tint.multiplyScalar(1.4 + 0.7 * (1 - f));
       if (kind === "smoke")
         tint
           .lerp(fire, Math.min(1, this.illumination * 1.52 + this.torch * 0.32))
@@ -1081,14 +1179,15 @@ export class ShotgunBlastVfx {
       }
       mesh.setColorAt(mesh.count++, tint);
     }
-    let active = this.splashes.update(dt) || this.elapsed < 4.85;
+    let active = this.elapsed < 4.85;
     for (const mesh of this.pools)
       if (mesh.count) {
         mesh.instanceMatrix.needsUpdate = true;
         mesh.instanceColor!.needsUpdate = true;
         active = true;
       }
-    this.root.visible = active;
+    this.moving = active;
+    this.root.visible = this.splashes.update(dt) || active;
   }
   dispose() {
     if (this.disposed) return;

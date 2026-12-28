@@ -1908,8 +1908,9 @@ export class DungeonWorld {
       delta,
       viewer,
       frameDelta,
-      this.shotgunBlastVfx.root.visible ? this.shotgunWarmth(this.warmthEye.copy(viewer)) : 0,
+      this.shotgunBlastVfx.moving ? this.shotgunWarmth(this.warmthEye.copy(viewer)) : 0,
       shellPort,
+      camera,
     );
     const runtime = this.activeFloorRuntime;
     // Gameplay and decorative state advance only on the active slab. Nearby
@@ -2111,6 +2112,12 @@ export class DungeonWorld {
       dt,
       this.activeEnemyRuntime?.floorSlabY ?? 0,
     );
+  }
+  get shotSpray() {
+    return this.shotgunBlastVfx?.backsplash;
+  }
+  takeFluidContact() {
+    return this.shotgunBlastVfx?.takeContact();
   }
   get shotgunFlash() {
     return this.shotgunBlastVfx?.illumination ?? 0;

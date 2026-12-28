@@ -300,7 +300,9 @@ describe("shotgun", () => {
       expect(batch("Thrown droplets").count).toBe(0);
       expect(stains.visible).toBe(true);
       vfx.update(13);
-      expect(vfx.root.visible).toBe(false);
+      // Dried fluid stays for this map, even after the transients have gone.
+      expect(vfx.root.visible).toBe(true);
+      expect(stains.visible).toBe(true);
     } finally {
       vfx.dispose();
     }

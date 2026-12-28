@@ -1,11 +1,22 @@
+import { tagOwnedMaterialTextures } from "./ThreeResourceDisposer";
 import type { Flight, Support } from "./ImpactReceivers";
 import * as THREE from "three";
 import { isFloorCell } from "../dungeon/generateDungeon";
 import type { ShotgunRoom } from "./ShotgunSurface";
 import { LIQUID_SURFACE_Y } from "./LiquidSectionKit";
 
-const capacity = 180;
-const fans = [20, 10, 6, 6, 6];
+// A small, neutral indirect term preserves the pigment in shadow. Keep
+// the standard lighting pass for actual torch and muzzle reflections.
+export function prepareFluidMaterial(material: THREE.MeshStandardMaterial, energy: number) {
+  const ambient = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  ambient.needsUpdate = true;
+  material.lightMap = ambient;
+  material.lightMapIntensity = energy;
+  tagOwnedMaterialTextures(material, [ambient]);
+}
+
+const capacity = 576;
+const fans = [26, 12, 6, 8, 6];
 const stride = fans.reduce((total, count) => total + 1 + count, 0);
 const smooth = THREE.MathUtils.smoothstep;
 const clamp = THREE.MathUtils.clamp;
@@ -22,6 +33,8 @@ function mark() {
     normal: new THREE.Vector3(),
     color: new THREE.Color(),
     age: 0,
+    rendered: false,
+    angle: NaN,
     life: 0,
     water: false,
     // Local tangent, bitangent, delayed gravity and meniscus brightness.
@@ -34,6 +47,38 @@ function mark() {
 export class ImpactStains {
   private readonly marks = Array.from({ length: capacity }, mark);
   private cursor = 0;
+  private readonly frustum = new THREE.Frustum();
+  private readonly projection = new THREE.Matrix4();
+  private readonly eye = new THREE.Vector3();
+  private hasView = false;
+  private readonly bounds = new THREE.Sphere(new THREE.Vector3(), 1.7);
+
+  view(camera?: THREE.PerspectiveCamera) {
+    this.hasView = !!camera;
+    if (!camera) return;
+    this.frustum.setFromProjectionMatrix(
+      this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+      camera.coordinateSystem,
+    );
+    this.eye.setFromMatrixPosition(camera.matrixWorld);
+  }
+  private reserve() {
+    if (this.cursor < capacity) return this.marks[this.cursor++]!;
+    let winner: ReturnType<typeof mark> | undefined,
+      best = -1;
+    for (const m of this.marks) {
+      if (m.age >= m.life) return m;
+      if (!this.hasView) continue;
+      this.bounds.center.copy(m.center);
+      if (this.frustum.intersectsSphere(this.bounds)) continue;
+      const score = m.age + Math.min(90, this.eye.distanceToSquared(m.center) * 0.1);
+      if (score > best) {
+        best = score;
+        winner = m;
+      }
+    }
+    return winner;
+  }
   private readonly positions = new THREE.BufferAttribute(
     new Float32Array(capacity * stride * 3),
     3,
@@ -53,6 +98,7 @@ export class ImpactStains {
     }
     g.setIndex(indices);
     g.setAttribute("position", this.positions.setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(capacity * stride * 2), 2));
     g.setAttribute("normal", this.normals.setUsage(THREE.DynamicDrawUsage));
     g.setAttribute("color", this.colors.setUsage(THREE.DynamicDrawUsage));
     this.mesh = new THREE.Mesh(
@@ -61,12 +107,13 @@ export class ImpactStains {
         vertexColors: true,
         transparent: true,
         depthWrite: false,
-        roughness: 0.61,
+        roughness: 0.32,
         polygonOffset: true,
         polygonOffsetFactor: -2,
         polygonOffsetUnits: -4,
       }),
     );
+    prepareFluidMaterial(this.mesh.material, 2.18);
     this.mesh.name = "Running stains";
     this.mesh.renderOrder = 3;
     this.mesh.frustumCulled = false;
@@ -106,7 +153,9 @@ export class ImpactStains {
     const index = z * dungeon.width + x;
     const liquid = !support && n.y > 0 && !wall && !!(masks?.pools[index] || masks?.lakes[index]);
     if (liquid && (room.mood === "molten" || room.mood === "obsidian")) return;
-    const m = this.marks[this.cursor++ % capacity]!;
+    const m = this.reserve();
+    if (!m) return;
+    m.rendered = false;
     m.support = support;
     m.floor = floor;
     m.face.copy(face);
@@ -116,7 +165,7 @@ export class ImpactStains {
       m.anchor.applyMatrix4(support.inverse);
     }
     m.water = liquid && room.mood !== "frost";
-    m.life = m.water ? 1.36 : 8 + seed * 4;
+    m.life = m.water ? 1.85 : Infinity;
     m.age = -delay;
     m.center.copy(p).addScaledVector(n, 0.003 + (liquid ? LIQUID_SURFACE_Y + 0.004 : 0));
     m.normal.copy(n);
@@ -127,6 +176,7 @@ export class ImpactStains {
     const a = v.dot(m.u),
       b = v.dot(m.v);
     const angle = Math.atan2(b, a);
+    r *= clamp(0.81 + Math.abs(v.dot(n)) * 0.022, 0.8, 1.22);
     const c = Math.cos(angle),
       s = Math.sin(angle);
     const skid = m.water
@@ -188,7 +238,7 @@ export class ImpactStains {
     let k = 0;
     for (let f = 0; f < fans.length; f++) {
       const count = fans[f]!;
-      const drip = f === 1 && wall;
+      const drip = (f === 1 || f === 3) && wall;
       const base = f === 0 ? 0 : f === 1 ? -0.34 : 1.05 + 0.58 * Math.sin(seed * 79 + f * 19);
       const side = f === 0 ? 0 : (f % 2 ? 1 : -1) * (0.36 + 0.58 * Math.sin(f + seed * 7) ** 2);
       const radius = f === 0 ? 1 : f === 1 ? 0.52 : 0.07 + 0.16 * Math.cos(f * 13 + seed * 47) ** 2;
@@ -196,18 +246,32 @@ export class ImpactStains {
         const t = (q * Math.PI * 2) / count;
         const jitter =
           Math.sin(13 * t + seed * 127 + f) * 0.21 + Math.cos(3 * t + seed * 17) * 0.17;
-        const edge = q < 0 ? 0 : radius * (1 + jitter);
+        // Narrow fingers and satellite beads are strongest downrange.
+        const finger =
+          f || q < 0
+            ? 0
+            : Math.max(0, Math.sin(seed * 213 + q * 23)) ** 9 * (0.31 + 0.22 * Math.cos(t));
+        const edge = q < 0 ? 0 : radius * (0.76 + jitter * 0.63 + finger);
         const along = (base + edge * Math.cos(t)) * skid;
         const across = side + edge * Math.sin(t) * (0.83 - 0.16 * Math.cos(t));
-        const u = drip ? 0.43 * seed - 0.22 + edge * Math.cos(t) * 0.26 : c * along - s * across;
+        const u = drip
+          ? (f === 1 ? 0.43 * seed - 0.22 : 0.81 - seed * 0.41) +
+            edge *
+              Math.cos(t) *
+              (f === 1 ? 0.16 : 0.26) *
+              (1 + 0.6 * Math.max(0, -Math.sin(t)) ** 5)
+          : c * along - s * across;
         const h = drip ? edge * Math.sin(t) * 0.44 : s * along + c * across;
         const y = clamp(r * h, low, high);
         m.shape[k++] = clamp(r * u, left, right);
         m.shape[k++] = y;
         m.shape[k++] = drip
-          ? Math.max(low - y, -r * (1.9 + seed * 3.1) * (q < 0 ? 0.5 : 0.5 - 0.5 * Math.sin(t)))
+          ? Math.max(
+              low - y,
+              -r * ((f === 1 ? 1.4 : 0.45) + seed * 3.2) * (q < 0 ? 0.5 : 0.5 - 0.5 * Math.sin(t)),
+            )
           : 0;
-        m.shape[k++] = q < 0 ? 0.69 : 0.19 + 1.11 * Math.max(0, Math.cos(t + angle - 1.4)) ** 5;
+        m.shape[k++] = q < 0 ? 0.52 : 0.14 + 0.72 * Math.max(0, Math.cos(t + angle - 1.4)) ** 12;
       }
     }
   }
@@ -225,22 +289,35 @@ export class ImpactStains {
     m.v.applyMatrix4(support.pose).sub(support.center);
   }
   update(dt: number) {
-    let count = 0,
-      pending = false;
-    for (const m of this.marks) {
+    let first = Infinity,
+      last = 0,
+      active = false;
+    for (let slot = 0; slot < this.cursor; slot++) {
+      const m = this.marks[slot]!;
       if (m.age >= m.life) continue;
       m.age += dt;
-      if (m.age >= m.life) continue;
-      pending = true;
-      if (m.age < 0) continue;
-      if (m.support?.hinge) this.align(m);
+      let count = slot * stride;
+      const alive = m.age < m.life;
+      if (alive) active = true;
+      const joint = m.support?.hinge;
+      const angle = joint ? joint.rotation.x + joint.rotation.y : 0;
+      if (m.rendered && m.angle === angle) continue;
+      first = Math.min(first, count);
+      last = count + stride;
+      if (!alive) {
+        for (let j = 0; j < stride; j++) this.positions.setXYZ(count + j, 0, 0, 0);
+        continue;
+      }
+      if (joint) this.align(m);
+      m.angle = angle;
+      m.rendered = m.age >= 6;
       const { age, life, water, center, normal: n, color } = m;
       const f = age / life;
       const size = water
         ? 0.23 + 0.77 * smooth(f, 0, 1)
         : 0.38 + 0.45 * smooth(age, 0, 0.09) + 0.17 * smooth(age, 0.09, 1.35);
-      const run = smooth(age, 0.08, 1.55);
-      const wet = 1 - smooth(age, 0.28, 4.5);
+      const run = smooth(age, 0.04, 2.9);
+      const wet = 1 - smooth(age, 0.45, 6);
       const alpha = water ? 0.68 * (1 - f) ** 2 : 0.81 * (1 - smooth(f, 0.82, 1));
       const shape = m.shape;
       for (let i = 0; i < stride; i++) {
@@ -254,21 +331,24 @@ export class ImpactStains {
           center.z + u * m.u.z + v * m.v.z,
         );
         this.normals.setXYZ(count, n.x, n.y, n.z);
-        const value = 0.105 + wet * shape[k + 3]! * 0.88;
+        const value = 0.044 + wet * shape[k + 3]! * 0.42;
         this.colors.setXYZW(
           count++,
           color.r * value,
           color.g * value,
           color.b * value,
-          i === 0 ? alpha : water ? alpha * 0.23 : alpha * (0.56 + 0.36 * shape[k + 3]!),
+          i === 0 ? alpha : water ? alpha * 0.23 : alpha * (0.43 + 0.47 * shape[k + 3]!),
         );
       }
     }
-    this.mesh.visible = count > 0;
-    this.mesh.geometry.setDrawRange(0, (count / stride) * (stride - fans.length) * 3);
-    if (count) {
-      this.positions.needsUpdate = this.normals.needsUpdate = this.colors.needsUpdate = true;
-    }
-    return pending;
+    this.mesh.visible = active;
+    this.mesh.geometry.setDrawRange(0, this.cursor * (stride - fans.length) * 3);
+    if (last)
+      for (const attr of [this.positions, this.normals, this.colors]) {
+        attr.clearUpdateRanges();
+        attr.addUpdateRange(first * attr.itemSize, (last - first) * attr.itemSize);
+        attr.needsUpdate = true;
+      }
+    return active;
   }
 }
