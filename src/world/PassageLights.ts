@@ -43,9 +43,9 @@ export function addPassageLights(
   function source(x: number, z: number, yaw: number, power: number) {
     life.corners.push({
       site: { x, z, yaw },
-      position: new THREE.Vector3(x, 0.54, z),
+      position: new THREE.Vector3(x, mood === "frost" ? 2.12 : 0.54, z),
       passage: power,
-      overhead: false,
+      overhead: mood === "frost",
       fracture: mood === "obsidian",
       gain: 0,
     });
@@ -54,7 +54,7 @@ export function addPassageLights(
   const topology = dungeon.topology;
   if (cold) {
     if (!topology) return;
-    // Pick out alternating shoulders of the walkable route. The lower pools
+    // Pick out alternating shoulders of the walkable route. The local pools
     // catch the jambs and the edges of the ice or water between ceiling shafts.
     const add = (x: number, z: number, yaw: number) => {
       for (const corner of life.corners) {

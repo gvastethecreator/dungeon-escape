@@ -956,9 +956,15 @@ export class LocalLightGrid {
           const gain = 1 - THREE.MathUtils.smoothstep(distance, 11, 16);
           corner.gain = gain;
           this.color.setHex(profile.shaft);
-          this.spill(dungeon, tile, p, 4.9, corner.passage * gain * 3, 4);
-          if (hasGridLineOfSight(dungeon, viewer, p, tile))
-            this.local(p, corner.passage * gain, distance);
+          // Spread the return along the jambs. Keep the direct reflection
+          // off wet stone and ice weaker than the light at the source.
+          const cold = this.mood === "frost" || this.mood === "sunken";
+          const power = corner.passage * gain;
+          this.spill(dungeon, tile, p, cold ? 6.3 : 4.9, power * (cold ? 4 : 3), cold ? 6 : 4);
+          if (hasGridLineOfSight(dungeon, viewer, p, tile)) {
+            this.local(p, cold ? power * 0.64 : power, distance);
+            if (cold) air?.add(p, this.color, 0.08 * gain, 1.8, 0, 1.94);
+          }
           continue;
         }
         if (this.mood === "molten" && corner.fracture && distance < 6) {
