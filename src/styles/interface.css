@@ -9,14 +9,13 @@ body {
   --ink: #f1f0ed;
   --quiet: #c0bfbc;
   --accent: #f2cc7c;
+  --focus: var(--accent);
   --choice: #302819;
   --gold: var(--quiet);
-  --focus: var(--accent);
   --warning: #ffa18a;
   --unit: 4px;
   --gutter: calc(3 * var(--unit));
   --frame: 2px;
-  --hairline: 1px solid var(--metal-mid);
   --gilding: sepia(1) saturate(1.65) brightness(1.12);
   --engraved: 0 2px 2px #000, 0 0 6px #000;
   --response: 120ms;
@@ -50,7 +49,6 @@ body,
   overflow: clip;
 }
 
-/* Keep the cut steel edges, reserve the warm metal for the action and its focus. */
 :is(.welcome-content, [data-engine-mode="play"] .options-menu, .end-card, .map-results) {
   & :is(button, input) {
     transition:
@@ -59,17 +57,6 @@ body,
       translate var(--response) var(--ease-out),
       filter var(--response) var(--ease-out),
       opacity var(--response) var(--ease-out);
-  }
-  & button:enabled:not([aria-disabled="true"]):is(:hover, :focus-visible) {
-    color: var(--accent);
-  }
-  & :is(button, input):focus-visible {
-    outline: var(--frame) solid var(--accent);
-    outline-offset: 2px;
-  }
-  & button:enabled:not([aria-disabled="true"]):active {
-    filter: brightness(0.84);
-    translate: 0 1px;
   }
   & button:is(:disabled, [aria-disabled="true"]) {
     color: var(--line);
@@ -81,37 +68,10 @@ body,
   opacity: 0.68;
 }
 
-:is(.welcome-menu, .pause-commands, .options-session) {
-  gap: var(--unit);
-}
-
-:is(.welcome-menu, .pause-commands, .end-actions) button {
-  font-size: var(--command);
+:is(.pause-commands, .end-actions) button {
   text-shadow: var(--engraved);
 }
 
-:is(.welcome-menu, .pause-commands, .end-actions, .map-results) button:enabled {
-  &:is(.is-featured, #options-resume, #retry, #end-next-biome),
-  &:is(:hover, :focus-visible) {
-    color: var(--accent);
-    &:before {
-      filter: var(--gilding);
-    }
-  }
-}
-
-:is(.welcome-menu, .pause-commands, .end-actions) button:enabled:is(:hover, :focus-visible) {
-  background: linear-gradient(90deg, transparent, var(--choice) 24% 76%, transparent);
-}
-[data-engine-mode="play"] .pause-command:not(#options-resume):enabled:is(:hover, :focus-visible) {
-  background: linear-gradient(90deg, transparent, var(--choice) 24% 76%, transparent);
-  color: var(--accent);
-}
-:is(.welcome-content, .options-card, .end-card) button:focus:not(:focus-visible):after,
-:is(.welcome-menu, .pause-commands, .end-actions):has(button:enabled:hover)
-  button:not(:hover):after {
-  content: none;
-}
 .welcome-brand .welcome-title {
   color: var(--ink);
   font-feature-settings: "ss01";
@@ -166,9 +126,8 @@ body,
     }
   }
   & .shotgun-status {
-    padding-right: var(--gutter);
+    margin-right: calc(2 * var(--unit));
     height: 36px;
-    border-right: var(--hairline);
     & i {
       filter: brightness(1.35);
     }
@@ -214,7 +173,6 @@ body,
     padding: 0 16px 0 6px;
     gap: 8px;
     background: var(--rail);
-    border-left: var(--frame) solid var(--mark);
     text-shadow: var(--readout);
     &.curse-status,
     &[data-urgent] {
@@ -286,8 +244,9 @@ body,
   }
 }
 .hazard-status[data-hazard] {
-  left: calc(var(--hud-inset) + max(96px * var(--relic-scale), 45 * round(100dvh / 360, 1px)));
-  bottom: calc(6dvh + 12px * var(--relic-scale));
+  /* Over the hearts, whose row can grow to the middle of the view. */
+  left: var(--hud-inset);
+  bottom: 14dvh;
   transform: none;
   min-width: 0;
   font-size: clamp(18px, var(--label) * var(--relic-scale), 32px);
@@ -295,9 +254,11 @@ body,
   letter-spacing: 0;
   text-transform: uppercase;
   border: 0;
-  border-left: var(--frame) solid;
   background: linear-gradient(90deg, #080808e8, #080808a8 75%, transparent);
   padding: 5px 24px 5px 12px;
+}
+.app-shell:has(.play-vitals.is-wide) .hazard-status[data-hazard] {
+  bottom: 23dvh;
 }
 .app-shell:is(.options-open, [data-mode="dead"], [data-mode="won"], [data-crossing]),
 .app-shell:has(.map-panel.is-expanded) {
@@ -349,7 +310,7 @@ body,
   }
 }
 @media (max-width: 760px), (pointer: coarse) {
-  .hazard-status[data-hazard] {
+  .app-shell .hazard-status[data-hazard] {
     bottom: calc(244px * var(--relic-scale));
   }
 }
@@ -372,29 +333,47 @@ body:has(.map-panel.is-expanded, .folding-plan) .item-break {
   }
   & #options-ledger {
     color: var(--quiet);
-    font-size: var(--label);
+  }
+  /* Twenty pixels round up to two grid steps on a small screen. */
+  & :is(#options-kicker, #options-ledger, kbd) {
+    font-size: max(var(--type-step), round(20px, var(--type-step)));
   }
   & .pause-commands {
-    padding-top: var(--gutter);
-    border-top: var(--hairline);
+    --selected: linear-gradient(90deg, var(--band) 35%, transparent);
+    width: fit-content;
+    min-width: 12em;
+    margin: calc(6 * var(--unit)) auto 0;
+    gap: 3px;
+    font-size: max(var(--type-step), round(27px, var(--type-step)));
+    & button {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      width: 100%;
+      font: inherit;
+      line-height: 1.3;
+      white-space: nowrap;
+    }
+    & strong {
+      font: inherit;
+    }
   }
   & .options-session {
-    margin-top: var(--unit);
-    padding-top: var(--unit);
-    border-top: var(--hairline);
+    margin-top: calc(4 * var(--unit));
   }
   & .pause-command kbd {
-    right: 20px;
+    position: static;
+    margin-left: auto;
   }
   & kbd {
     color: var(--quiet);
-    background: var(--recess);
-    border: var(--hairline);
-    box-shadow: 0 2px var(--ground);
-    line-height: 1.2;
-    font-size: var(--caption);
+    background: rgb(255 244 224 / 9%);
+    border: 0;
+    box-shadow: none;
+    padding: 0.1em 0.5em;
+    line-height: 1.3;
   }
-  & .pause-command--danger:is(:hover, :focus-visible) {
+  & .pause-command--danger:enabled:is(:hover, :focus) {
     color: var(--warning);
   }
 }
@@ -418,11 +397,10 @@ body:has(.map-panel.is-expanded, .folding-plan) .item-break {
 }
 .end-overlay .end-card .end-actions {
   padding-top: var(--gutter);
-  border-top: var(--hairline);
   gap: var(--gutter);
-  & button {
-    font-size: var(--label);
-  }
+}
+.end-overlay .end-card button {
+  font-size: max(var(--type-step), round(20px, var(--type-step)));
 }
 .end-overlay[data-end="won"] .end-card {
   margin-right: max(5%, (100% - 1240px) / 2);
@@ -451,7 +429,6 @@ body:has(.map-panel.is-expanded, .folding-plan) .item-break {
   & .end-results {
     align-items: start;
     padding-block: var(--gutter);
-    border-block: var(--hairline);
     gap: 16px;
     & dt {
       color: var(--quiet);
@@ -470,16 +447,9 @@ body:has(.map-panel.is-expanded, .folding-plan) .item-break {
   & .end-scoreboard__score dd {
     color: var(--accent);
   }
-  & .end-actions:has(#end-next-biome:disabled) #new-dungeon {
-    color: var(--accent);
-    &:before {
-      filter: var(--gilding);
-    }
-  }
 }
 
 #end-overlay[data-escaped] {
-  --hairline: none;
   & .end-art {
     filter: none;
     image-rendering: auto;
@@ -496,21 +466,11 @@ body:has(.map-panel.is-expanded, .folding-plan) .item-break {
     color: var(--accent);
     margin-block: var(--gutter);
   }
-  & .end-card :is(button, input) {
-    border: 0;
-    &:focus {
-      outline: var(--frame) solid var(--accent);
-      outline-offset: 2px;
-    }
-  }
-  & .end-card button:before {
-    display: none;
-  }
-  & .end-card :is(input, #new-dungeon, #leaderboard-submit) {
+  & .end-card button {
     background: var(--choice);
-  }
-  & .escape-ranks li {
-    border: 0;
+    &:enabled:focus {
+      background: #6d4a1d;
+    }
   }
 }
 

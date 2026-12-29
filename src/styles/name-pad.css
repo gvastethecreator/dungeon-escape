@@ -69,20 +69,14 @@
   }
 
   & button {
-    font: 1.3em var(--font-pixel);
-    padding: 0.25em 0.85em;
-    background: none;
-    color: inherit;
-    border: none;
-    cursor: pointer;
-    &:is(:focus-visible, :hover) {
-      color: var(--accent);
-      background: var(--choice);
-    }
+    font: 1.2em var(--font-pixel);
   }
 
   & #player-name-back {
     font-size: 1em;
+    &:enabled:not(:focus, :hover) {
+      background: none;
+    }
   }
 }
 

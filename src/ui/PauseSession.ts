@@ -95,7 +95,7 @@ export class PauseSession {
     elements.shell.dataset.pausePane = pane;
     elements.optionsSettings.setAttribute("aria-expanded", String(pane === "settings"));
     if (this.ports.run.engineMode !== "play") return;
-    if (restoreFocus) turnPanel(elements.optionsCard, pane === "menu");
+    if (restoreFocus) turnPanel(elements.optionsCard, pane === "menu" ? "back" : "deeper");
     if (pane === "settings") {
       elements.optionsTitle.textContent = COPY.pause.settings;
       if (restoreFocus)
@@ -156,6 +156,8 @@ export class PauseSession {
       controller.setEnabled(false);
       controller.releasePointerLock();
       audio.setPaused(true);
+      // The released pointer appears over the panel. Wait for it to move.
+      document.documentElement.toggleAttribute("data-navigating", true);
       elements.optionsResume.focus();
     } else {
       // Pause and the CRT Lab can both leave the controller disabled. Re-arm it

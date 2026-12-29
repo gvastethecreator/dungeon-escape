@@ -2,15 +2,13 @@
   position: fixed;
   inset: auto 3vw 4vh auto;
   font-size: var(--type-body);
-  color: var(--quiet);
+  &:enabled:not(:hover, :focus) {
+    color: var(--quiet);
+  }
   transition:
     color var(--response) var(--ease-out),
     background-color var(--response) var(--ease-out),
     scale var(--response) var(--ease-out);
-  &:enabled:hover,
-  &:enabled:focus-visible {
-    color: var(--accent);
-  }
 }
 #welcome-screen #welcome-home #welcome-music-toggle {
   left: 3vw;
@@ -49,27 +47,26 @@
   font-size: var(--type-body);
   margin-top: 1vh;
 }
-#options-menu #options-card #options-settings-back {
-  top: 1.5vh;
-  left: 2vw;
-  padding: 0.25em 0.7em;
-  height: auto;
-  min-width: 0;
-  background: none;
-  &:before {
-    display: none;
-  }
-  &:enabled:hover {
-    background: linear-gradient(90deg, transparent, rgb(242 204 124 / 14%) 20% 80%, transparent);
-    color: var(--accent);
-  }
-  &:enabled:active {
-    translate: 0 1px;
-    filter: brightness(0.84);
+/* Back sits in the same place whether Settings opened from home or from pause. */
+#options-menu #options-card[data-ui-profile="pause"]:has(#options-settings[aria-expanded="true"]) {
+  --type-zoom: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  & #options-settings-back {
+    position: relative;
+    inset: auto;
+    order: 1;
+    width: fit-content;
+    height: auto;
+    min-width: 0;
+    margin-top: 1vh;
+    font-size: var(--type-body);
   }
 }
 :is(#welcome-screen, #options-menu) #pause-settings {
   --size: clamp(18px, 2.25vh, 26px);
+  --notch-left: 0.32em;
   color: var(--ink);
   width: 100%;
   font: var(--size)/1.15 var(--font-pixel);
@@ -77,8 +74,8 @@
   & .settings-page {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1vh 4%;
-    align-content: center;
+    gap: 0.6vh 1.6%;
+    align-content: start;
     min-height: min(52vh, 570px);
     margin: 1.2vh 0;
     font: inherit;
@@ -94,14 +91,13 @@
     align-items: center;
     gap: 0.4em;
     border: 0;
-    border-bottom: 1px solid #61493152;
     border-radius: 0;
-    min-height: 4.7vh;
+    min-height: max(2.1em, 4.7vh);
     height: auto;
     width: 100%;
     color: var(--ink);
-    padding: 0.28em 0.45em;
-    background: none;
+    padding: 0.28em 1.1em;
+    background: var(--row, var(--tile));
     box-shadow: none;
     font: inherit;
     text-shadow: inherit;
@@ -111,21 +107,20 @@
     transition:
       color var(--response) var(--ease-out),
       background-color var(--response) var(--ease-out),
-      box-shadow var(--response) var(--ease-out),
-      translate var(--response) var(--ease-out),
       opacity var(--response) var(--ease-out);
   }
   & button:before,
-  & button:after,
   & .options-toggle__value:after,
   & .options-volume:before {
-    content: none !important;
+    content: none;
   }
   & .options-toggle__value,
   & [data-toggle-value],
   & output,
   & kbd {
     display: inline-block;
+    flex: none;
+    text-align: right;
     position: static;
     width: auto;
     min-width: 0;
@@ -139,6 +134,10 @@
     border: none;
     white-space: nowrap;
   }
+  /* A lit value is on. A grey one is off. */
+  & button[aria-pressed="false"] [data-toggle-value] {
+    color: var(--line);
+  }
   & .settings-pages,
   & .control-profiles,
   & .devices,
@@ -149,77 +148,73 @@
     gap: 0.45em;
     grid-column: 1/-1;
   }
-  & .settings-pages {
-    border-block: 1px solid #90734d99;
-    padding-block: 0.35em;
-  }
   & :is(.settings-pages, .control-profiles, .devices, .settings-foot) button,
   & #test-audio {
+    --row: none;
     flex: 1;
     justify-content: center;
     text-align: center;
     font: inherit;
     color: var(--quiet);
-    border: 0;
   }
   & :is(.settings-pages, .control-profiles, .devices) button[aria-pressed="true"] {
     color: var(--accent);
-    background: linear-gradient(90deg, transparent, #67461f6b, transparent);
-    box-shadow: inset 0 -2px var(--accent);
+    background: var(--tile-lit);
   }
   & .settings-pages button {
     font-size: 1.14em;
   }
-  & button:enabled:hover,
-  & button[data-capturing] {
-    background-color: #513d245e;
+  & button:enabled:not(:focus):hover {
+    background: var(--tile-lit);
     color: var(--accent);
-    outline: none;
   }
-  & button:enabled:focus-visible {
-    background-color: #513d245e;
+  & button:enabled:focus,
+  & button[data-capturing],
+  & .options-volume:has(input:focus) {
+    background: var(--band);
     color: var(--accent);
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-  }
-  & button:enabled:active {
-    background-color: #6b4e2b7a;
-    translate: 0 1px;
   }
   & button:disabled {
     color: var(--line);
     opacity: 0.48;
   }
+  /* Name, track and number share one line, so every row has the same height. */
   & .options-volume {
-    display: block;
+    display: grid;
+    grid-template-columns: minmax(0, 2.1fr) minmax(4em, 1fr) 2.6em;
+    align-items: center;
+    gap: 0.6em;
     grid-column: auto;
-    position: relative;
-    text-align: left;
-    padding: 0.24em 0.45em;
     min-width: 0;
-    gap: 0;
+    min-height: max(2.1em, 4.7vh);
+    padding: 0.28em 1.1em;
+    background: var(--tile);
+    text-align: left;
+    transition: background-color var(--response) var(--ease-out);
+    &:not(:has(input:focus)):hover {
+      background: var(--tile-lit);
+    }
   }
   & .options-volume output {
-    float: right;
+    order: 1;
+    float: none;
+    text-align: right;
   }
   & input[type="range"] {
     display: block;
     width: 100%;
-    height: 12px;
+    height: 6px;
     padding: 0;
-    margin: 1.35vh 0 1vh;
-    border: 2px solid #100c07;
-    background: linear-gradient(90deg, var(--accent) var(--level), #564537 var(--level));
-    box-shadow: 0 1px #765942;
+    margin: 0;
+    border: 0;
+    outline: none;
+    background: linear-gradient(90deg, var(--accent) var(--level), #6b5a48 var(--level));
+    box-shadow: none;
   }
   & input[type="range"]::-webkit-slider-thumb {
     filter: var(--gilding);
-    width: 30px;
-    height: 30px;
-  }
-  & input[type="range"]:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 5px;
+    width: 26px;
+    height: 26px;
   }
   & #play-bindings {
     display: grid;
@@ -228,16 +223,19 @@
     grid-column: 1/-1;
   }
   & #play-bindings > div {
+    --row: none;
     color: var(--quiet);
   }
   & #play-bindings kbd {
     font-size: 0.92em;
   }
   & #binding-status,
-  & #guide-settings > *,
-  & #mute-away {
+  & #guide-settings > * {
     grid-column: 1/-1;
     text-align: center;
+  }
+  & #mute-away {
+    grid-column: 1/-1;
   }
   & #guide-settings {
     align-content: center;
@@ -260,8 +258,6 @@
     margin: 0;
   }
   & .settings-foot {
-    border-top: 1px solid #90734d99;
-    padding-top: 0.4em;
     justify-content: space-between;
   }
   & #reset-settings {
@@ -270,11 +266,12 @@
     font-size: 0.94em;
   }
   & #rename-player {
+    --row: none;
+    width: fit-content;
+    margin-inline: auto;
     justify-content: center;
     gap: 0.8em;
     grid-column: 1/-1;
-    border: 0;
-    cursor: pointer;
     & bdi {
       overflow-wrap: anywhere;
     }
@@ -322,7 +319,7 @@
   display: none;
 }
 #leave-run {
-  background: radial-gradient(ellipse at center, #14100df2, #0b0908e8 72%);
+  background: none;
   text-align: center;
   border: 0;
   padding: clamp(22px, 3.6vh, 40px) clamp(26px, 4vw, 52px);
@@ -332,7 +329,7 @@
   text-shadow: 0 2px 4px #000;
 }
 #leave-run::backdrop {
-  background: #070505d8;
+  background: radial-gradient(ellipse, #090706 22%, #090706e6 64%, #090706ab);
 }
 #leave-run h2 {
   font: clamp(30px, 4.4vh, 46px)/1.15 var(--font-gothic);
@@ -346,44 +343,10 @@
 #leave-run .leave-run__actions {
   display: flex;
   justify-content: center;
-  flex-wrap: wrap;
   gap: 12px;
 }
 #leave-run button {
   font: inherit;
-  min-width: 128px;
-  min-height: 44px;
-  border: 0;
-  padding: 0.5em 1.25em;
-  background: rgb(255 245 225 / 6%);
-  color: var(--ink);
-  transition:
-    color var(--response) var(--ease-out),
-    background-color var(--response) var(--ease-out),
-    translate var(--response) var(--ease-out),
-    filter var(--response) var(--ease-out);
-}
-#leave-run button:hover {
-  color: var(--accent);
-  background: var(--choice);
-}
-#leave-run button[data-danger="true"] {
-  color: var(--warning);
-}
-#leave-run button[data-danger="true"]:hover,
-#leave-run button[data-danger="true"]:focus-visible {
-  color: #ffc2b0;
-  background: rgb(139 66 59 / 34%);
-}
-#leave-run button:focus-visible {
-  color: var(--accent);
-  background: var(--choice);
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-#leave-run button:active {
-  translate: 0 1px;
-  filter: brightness(0.84);
 }
 [data-lit] #scene {
   filter: brightness(var(--brightness));
@@ -422,8 +385,17 @@
     & .control-profiles {
       flex-wrap: wrap;
     }
+    & .settings-pages {
+      gap: 0;
+    }
     & .settings-pages button {
       font-size: 1em;
+      width: auto;
+      padding-inline: 0.2em;
+      flex: auto;
+      &:after {
+        content: none;
+      }
     }
   }
 }

@@ -180,13 +180,13 @@ export function bindControlsTable(save: typeof controls.write) {
     if (!gamepad) return;
     gamepad = false;
     draw();
-    turnPanel(list, true);
+    turnPanel(list, "previous");
   };
   pad.onclick = () => {
     if (gamepad) return;
     gamepad = true;
     draw();
-    turnPanel(list, false);
+    turnPanel(list, "next");
   };
   window.addEventListener("gamepadconnected", draw);
   window.addEventListener("gamepaddisconnected", draw);

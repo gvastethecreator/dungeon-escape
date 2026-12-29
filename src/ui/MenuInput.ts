@@ -16,7 +16,7 @@ export function navigateMenu(root: HTMLElement, menu: InputFrame["menu"]): void 
   )
     return;
   if (playerNameDialog.open) root = playerNameDialog;
-  if (root.id === "welcome-screen") root.toggleAttribute("data-navigating", true);
+  document.documentElement.toggleAttribute("data-navigating", true);
   const picker = root.querySelector<HTMLElement>("#welcome-biome-picker:not([hidden])");
   if (picker && horizontal) {
     picker.querySelector<HTMLButtonElement>(`[data-step="${horizontal}"]`)?.click();
@@ -115,7 +115,7 @@ export function startMenuInput(root: HTMLElement, back: () => void): () => void 
 }
 
 export function startWelcomeInput(welcome: HTMLElement): () => void {
-  welcome.toggleAttribute("data-navigating", true);
+  document.documentElement.toggleAttribute("data-navigating", true);
   const hallToggle = welcome.querySelector<HTMLButtonElement>("#welcome-hall-toggle")!;
   welcome.querySelector<HTMLButtonElement>("#hall-back")!.onclick = () => hallToggle.click();
   return startMenuInput(welcome, () => {

@@ -1,7 +1,7 @@
 .map-results .end-leaderboard-form {
   width: min(30em, 90vw);
-  min-height: 7.8em;
-  margin-bottom: 1.2em;
+  min-height: 5.6em;
+  margin-bottom: 0.7em;
   align-content: center;
   justify-content: center;
   gap: 0.56em;
@@ -20,8 +20,6 @@
 
 .map-results #leaderboard-submit {
   font: inherit;
-  height: 2.4em;
-  min-width: 6.4em;
 }
 
 .end-leaderboard-form #leaderboard-submit-status {
@@ -60,8 +58,7 @@
 .escape-ranks li[aria-current] {
   font-size: 1.1em;
   color: var(--accent);
-  border-block: 1px solid var(--metal-mid);
-  background: linear-gradient(90deg, #5e391844, #271b13e0 40%, #5e391844);
+  background: var(--band);
 }
 
 .escape-ranks li[aria-current] span:nth-child(2) {
@@ -92,7 +89,7 @@
     }
 
     .map-results[open] .end-leaderboard-form {
-      animation-delay: 180ms;
+      animation-delay: 120ms;
     }
   }
 }

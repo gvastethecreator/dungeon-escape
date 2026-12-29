@@ -16,7 +16,7 @@
     #07060642 70%,
     #0504047a
   );
-  font: max(var(--type-step), round(clamp(var(--caption), 2.4vh, 28px), var(--type-step))) / 1.2
+  font: max(var(--type-step), round(clamp(var(--caption), 3vh, 28px), var(--type-step))) / 1.2
     var(--font-pixel);
   text-shadow: 0 3px 5px #000;
 }
@@ -60,36 +60,25 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   width: min(34em, 90vw);
-  margin: 1em 0 1.05em;
-  padding-block: 1.15em;
-  border-block: var(--hairline);
+  margin: 0.9em 0 0.7em;
+  padding-block: 0.8em;
   background: linear-gradient(90deg, transparent, #060504ab 25% 75%, transparent);
-}
-
-.map-results dl div + div {
-  border-left: var(--hairline);
 }
 
 .map-results dt {
   color: var(--quiet);
-  font-size: var(--type-body);
 }
 
 .map-results dd {
   margin: 0.16em 0 0;
-  font-size: round(1.4em, var(--type-step));
+  font-size: round(up, 1.3em, var(--type-step));
+  line-height: 1.15;
 }
 
 .map-results > div > button {
   font: inherit;
-  font-size: var(--type-action);
-  min-width: 10em;
-  min-height: 2.5em;
-  margin-top: 0.55em;
-  &:enabled {
-    --ink: var(--accent);
-    --old-metal: var(--gilding);
-  }
+  min-width: 11em;
+  margin-top: 0.4em;
 }
 
 @media (max-width: 640px) {
@@ -97,37 +86,33 @@
     grid-template-columns: repeat(2, 1fr);
     row-gap: 1em;
   }
-
-  .map-results dl div:nth-child(3) {
-    border: none;
-  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce]) {
     .map-results[open] > div > :is(p:first-child, h1),
     .map-results[open] dl div {
-      animation: result-arrive 380ms ease-out backwards;
+      animation: result-arrive 240ms var(--ease-out) backwards;
     }
 
     .map-results[open] dl div {
-      animation-delay: 110ms;
+      animation-delay: 40ms;
     }
 
     .map-results[open] dl div:nth-child(2) {
-      animation-delay: 165ms;
+      animation-delay: 75ms;
     }
 
     .map-results[open] dl div:nth-child(3) {
-      animation-delay: 220ms;
+      animation-delay: 110ms;
     }
 
     .map-results[open] dl div:nth-child(4) {
-      animation-delay: 275ms;
+      animation-delay: 145ms;
     }
 
     .map-results[open] h1::after {
-      animation: uncover-ward 420ms 100ms ease-out backwards;
+      animation: uncover-ward 300ms 60ms ease-out backwards;
     }
   }
 }
@@ -135,11 +120,7 @@
 @keyframes result-arrive {
   from {
     opacity: 0;
-    translate: 0 -24px;
-  }
-  62% {
-    opacity: 1;
-    translate: 0 4px;
+    translate: 0 -10px;
   }
 }
 

@@ -6,18 +6,23 @@
   gap: 14px;
   padding: 0 14px 0 4px;
   min-height: 49px;
-  border-bottom: 1px solid #49382d;
   text-align: left;
   font-size: 18px;
 }
 
-.leaderboard-entry.is-player {
-  background: linear-gradient(90deg, #bd794334, #bd794309);
-  box-shadow: inset 3px 0 var(--gold);
+.welcome-leaderboard .leaderboard-entry {
+  background: rgb(10 7 5 / 66%);
+}
+
+.welcome-leaderboard .leaderboard-entry:nth-child(even) {
+  background: rgb(10 7 5 / 44%);
+}
+
+.welcome-leaderboard .leaderboard-entry.is-player {
+  background: var(--band);
 }
 
 .leaderboard-rank {
-  border-right: 1px solid #59402b;
   color: var(--quiet);
   text-align: center;
 }
@@ -84,7 +89,6 @@
 .hall-columns {
   width: 100%;
   min-height: 1.8em;
-  border-color: var(--metal-mid);
   letter-spacing: 0.07em;
   font-size: 15px;
   text-transform: uppercase;

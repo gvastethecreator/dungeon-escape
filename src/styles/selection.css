@@ -1,0 +1,103 @@
+/* One selection for every menu. The iron notch points at the control that Enter
+   will use, over a band of torchlight. Hover only warms the label, and a pointer
+   at rest says nothing while the keyboard or the pad is moving the selection. */
+body {
+  --band: rgb(104 70 28 / 74%);
+  --tile: rgb(255 244 224 / 7%);
+  --tile-lit: rgb(255 244 224 / 13%);
+  --notch: polygon(
+    0 0,
+    40% 0,
+    40% 20%,
+    70% 20%,
+    70% 40%,
+    100% 40%,
+    100% 60%,
+    70% 60%,
+    70% 80%,
+    40% 80%,
+    40% 100%,
+    0 100%
+  );
+}
+:is(
+  #welcome-screen,
+  .threshold,
+  #options-menu,
+  #end-overlay,
+  .map-results,
+  #leave-run,
+  #player-name-dialog,
+  .reload-game
+) {
+  & button {
+    position: relative;
+    border: 0;
+    outline: none;
+    box-shadow: none;
+  }
+  & button:enabled:not(:focus):hover {
+    background: none;
+  }
+  & button:enabled:focus {
+    color: var(--accent);
+    background: var(--selected, var(--band));
+    &:after {
+      content: "";
+      position: absolute;
+      left: var(--notch-left, 0.42em);
+      top: 50%;
+      width: 0.42em;
+      height: 0.52em;
+      translate: 0 -50%;
+      background: currentColor;
+      clip-path: var(--notch);
+      filter: none;
+      animation: notch 120ms steps(3);
+    }
+  }
+  & button:enabled:not([aria-disabled="true"]):active {
+    filter: brightness(0.8);
+  }
+  & button[data-danger="true"]:enabled {
+    color: var(--warning);
+    &:focus {
+      --selected: rgb(139 52 42 / 62%);
+      color: #ffd2c4;
+    }
+  }
+}
+/* Buttons that stand alone need a face. Rows inside a list do not. */
+:is(#end-overlay, .map-results, #leave-run, #player-name-dialog, .reload-game) button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 8.5em;
+  min-height: 2.3em;
+  height: auto;
+  padding: 0.4em 1.3em;
+  color: var(--ink);
+  background: var(--tile);
+  text-shadow: 0 2px 2px #000;
+  white-space: nowrap;
+  transition:
+    color var(--response) var(--ease-out),
+    background-color var(--response) var(--ease-out),
+    opacity var(--response) var(--ease-out);
+  &:enabled:not(:focus):hover {
+    background: var(--tile);
+  }
+}
+:root:not([data-navigating])
+  :is(
+    #welcome-screen,
+    #options-menu,
+    #end-overlay,
+    .map-results,
+    #leave-run,
+    #player-name-dialog,
+    .reload-game
+  )
+  button:enabled:not(:focus, [aria-disabled="true"], [data-danger="true"]):hover {
+  color: var(--accent);
+}

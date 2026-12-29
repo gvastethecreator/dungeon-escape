@@ -3,6 +3,9 @@
 body {
   --depart: 130ms;
   --lift: 7px;
+  /* Depth steps shared by every level change. */
+  --ahead: 0.965;
+  --behind: 1.035;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --settle: cubic-bezier(0.2, 0.72, 0.3, 1);
   --fade-transition:
@@ -146,17 +149,6 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
   @starting-style {
     opacity: 0;
   }
-  & > div {
-    transition:
-      opacity var(--arrive) var(--ease-out),
-      translate var(--arrive) var(--settle);
-    @starting-style {
-      opacity: 0;
-    }
-  }
-  &:not([open]) > div {
-    opacity: 0;
-  }
   &::backdrop {
     transition:
       opacity var(--arrive) var(--ease-out),
@@ -211,20 +203,16 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
     [data-engine-mode="play"] #options-menu {
       & #options-card {
         @starting-style {
-          translate: 0 var(--lift);
-          scale: 0.985;
+          scale: var(--ahead);
         }
       }
       &.is-closing[hidden] #options-card {
-        translate: 0 var(--lift);
-        scale: 0.985;
+        scale: var(--behind);
       }
     }
     #end-overlay[hidden] .end-card {
-      translate: 0 var(--lift);
-      scale: 0.988;
+      scale: var(--ahead);
     }
-    #end-overlay .end-card,
     #end-results,
     #control-tuning,
     #hazard-status,
@@ -241,41 +229,22 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
     }
     #end-overlay .end-card {
       @starting-style {
-        scale: 0.988;
+        scale: var(--ahead);
       }
     }
-    dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
+    dialog:is(#leave-run, #player-name-dialog, .reload-game),
+    dialog.map-results > div {
       @starting-style {
-        translate: 0 var(--lift);
-        scale: 0.985;
-      }
-      &:not([open]) {
-        translate: 0 var(--lift);
-        scale: 0.985;
-      }
-      & > div {
-        @starting-style {
-          translate: 0 var(--lift);
-        }
-      }
-      &:not([open]) > div {
-        translate: 0 var(--lift);
+        scale: var(--ahead);
       }
     }
-    .app-shell[data-engine-mode="play"] .play-hud {
-      @starting-style {
-        translate: 0 var(--lift);
-      }
+    dialog:is(#leave-run, #player-name-dialog, .reload-game):not([open]),
+    dialog.map-results:not([open]) > div {
+      scale: var(--ahead);
     }
-    .app-shell[data-engine-mode="play"]:is(
-        .options-open,
-        [data-crossing],
-        [data-mode="dead"],
-        [data-mode="won"],
-        [data-run-intro-input-gate="true"]
-      )
-      .play-hud {
-      translate: 0 var(--lift);
+    /* The results fill the view, so only their contents step forward. */
+    dialog.map-results > div {
+      transition: scale var(--arrive) var(--settle);
     }
     .play-hud > :is(.inventory, .play-progress, .run-timer, .map-panel, #gate-compass, #heart) {
       transition:
@@ -312,8 +281,7 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
     .play-hud,
     #interaction-prompt,
     #play-objective,
-    dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game),
-    dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) > div
+    dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game)
   ) {
     transition:
       opacity var(--arrive) linear,
@@ -349,8 +317,7 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
       .play-hud,
       #interaction-prompt,
       #play-objective,
-      dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game),
-      dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) > div
+      dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game)
     ) {
     transition:
       opacity var(--arrive) linear,

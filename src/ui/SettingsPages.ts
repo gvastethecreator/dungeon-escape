@@ -307,7 +307,8 @@ export function bindSettingsPages() {
         note("", "");
         if (tab.dataset.settingsPage === "bindings") table();
         sync();
-        if (i !== active) turnPanel(el(tab.getAttribute("aria-controls")!), i < active);
+        if (i !== active)
+          turnPanel(el(tab.getAttribute("aria-controls")!), i < active ? "previous" : "next");
       }),
   );
   welcome.addEventListener("menulanguage", () => {

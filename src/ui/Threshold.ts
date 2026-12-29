@@ -6,9 +6,13 @@ import { menuCorridor } from "../world/MenuCorridor";
 /** The hall lives in the light shell. Keep it mounted through engine handoff. */
 export function lightThreshold(welcome: HTMLElement) {
   restoreMetal();
+  // The selection follows the last device used, in every menu.
+  document.addEventListener("pointermove", (event) => {
+    if (event.movementX || event.movementY)
+      document.documentElement.removeAttribute("data-navigating");
+  });
   welcome.addEventListener("pointermove", (event) => {
     if (!event.movementX && !event.movementY) return;
-    welcome.removeAttribute("data-navigating");
     const target =
       event.target instanceof Element
         ? event.target.closest<HTMLButtonElement>("#welcome-home button:enabled")
@@ -159,7 +163,7 @@ export function crossThreshold(from?: HTMLElement, biome = from?.dataset.biomeId
     for (const node of exit.querySelectorAll("[id]")) node.removeAttribute("id");
     exit.querySelector<HTMLElement>(".map-name")!.style.visibility = "hidden";
     surface.append(exit);
-    const fade = exit.animate([{ opacity: 1 }, { opacity: 0, translate: "0 6px" }], {
+    const fade = exit.animate([{ opacity: 1 }, { opacity: 0, scale: 1.035 }], {
       duration: 160,
       fill: "both",
     });
@@ -257,15 +261,16 @@ function travel(target: HTMLElement, frames: Keyframe[], duration: number) {
   animation.oncancel = done;
   crossing = animation;
 }
-export function turnPanel(target: HTMLElement, back = false) {
-  travel(
-    target,
-    [
-      { opacity: 0.55, translate: (back ? -6 : 6) + "px 0" },
-      { opacity: 1, translate: "0 0" },
-    ],
-    180,
-  );
+/** Sideways between pages of one level, in depth between levels. */
+export type Turn = "next" | "previous" | "deeper" | "back";
+const TURNS: Record<Turn, Keyframe> = {
+  next: { translate: "10px 0" },
+  previous: { translate: "-10px 0" },
+  deeper: { scale: 0.965 },
+  back: { scale: 1.035 },
+};
+export function turnPanel(target: HTMLElement, turn: Turn) {
+  travel(target, [{ opacity: 0.4, ...TURNS[turn] }, { opacity: 1 }], 180);
 }
 
 // Reveal the floor from the pocket map. The window changes size, never
