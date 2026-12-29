@@ -89,19 +89,20 @@ export class CreatureMotion {
           : kind === "white-eyed-shadow"
             ? 0.064 * breath
             : 0;
-    // Let the raised forelegs hang past contact, then land into the recoil.
-    // The shorter bite starts later and settles first.
-    const bound = spider ? 0.31 + 0.25 * close : low ? 0.14 + 0.15 * close : slime ? 0.09 : 0;
-    const leap =
-      ease(strike, 0.29 - (spider ? 0.16 * close : 0), 0.46) *
-      (1 - ease(strike, 0.46 + 0.08 * close, 0.71 + (spider ? 0.17 : 0.08) * close));
+    const bound = spider ? 0.31 : low ? 0.14 : slime ? 0.09 : 0;
+    let leap = weight * bound * ease(strike, 0.29, 0.46) * (1 - ease(strike, 0.46, 0.71));
+    if (active && close > 0) {
+      // Spring as the windup starts so the face clears the lower edge before
+      // contact. The spider stays airborne a little longer than the ratling.
+      const t = Math.min(1, strike / (spider ? 0.96 : 0.86));
+      // Keep the attack readable even when secondary motion is damped.
+      const apex = (spider ? 0.98 : 0.75) * (fx.reduced ? 0.9 : 1);
+      leap = MathUtils.lerp(leap, 4 * t * (1 - t) * apex, close);
+    }
     this.pounce += ((a.hunt?.pounce ?? 0) - this.pounce) * follow;
     this.lift =
-      weight *
-      (hover +
-        foot * (low ? 0.034 : slime ? 0.048 : 0.016) +
-        Math.max(bound * leap, this.pounce) -
-        (flying ? 0.14 * hit : 0));
+      Math.max(leap, weight * this.pounce) +
+      weight * (hover + foot * (low ? 0.034 : slime ? 0.048 : 0.016) - (flying ? 0.14 * hit : 0));
 
     const reach =
       weight * (hit * ease(distance, 0.93, 1.52) * (low ? 0.26 : 0.18) - pressure * 0.095);
