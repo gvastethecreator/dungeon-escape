@@ -4,7 +4,7 @@
  */
 
 import { createSeededRandom } from "../core/random";
-import { biomeDifficultyRank } from "../systems/BiomeCampaign";
+import { biomeCampaignRank } from "../systems/BiomeCampaign";
 import type { BiomeId } from "../systems/BiomeIdentity";
 import { parseDungeonMoodId } from "../systems/DungeonMood";
 
@@ -19,7 +19,7 @@ export const CURSE_CHEST_KINDS = [
 
 export type CurseChestKind = (typeof CURSE_CHEST_KINDS)[number];
 
-/** Ancient / Molten / Frost never spawn curses. */
+/** Ancient / Ash / Frost never spawn curses. */
 export const CURSE_MIN_BIOME_RANK = 3;
 /** Hard cap per floor; always below the eight positive power chests. */
 export const CURSE_MAX_PER_FLOOR = 2;
@@ -58,7 +58,7 @@ export interface CurseChestPlacement {
 export function isBiomeEligibleForCurseChests(moodId: string | null | undefined): boolean {
   const id = parseDungeonMoodId(moodId ?? "");
   if (!id) return false;
-  return biomeDifficultyRank(id as BiomeId) >= CURSE_MIN_BIOME_RANK;
+  return biomeCampaignRank(id as BiomeId) >= CURSE_MIN_BIOME_RANK;
 }
 
 /**

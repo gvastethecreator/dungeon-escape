@@ -7,9 +7,10 @@ export const ENEMY_HARD_CAP = 280;
 
 /**
  * Minimum horizontal distance between newly activated enemies (world units).
- * Keeps reinforcement pops from stacking on the same corner.
+ * Keeps reinforcement pops from stacking on the same corner while allowing
+ * multi-angle flanks across adjacent rooms and bends.
  */
-export const ENEMY_ACTIVATION_SPREAD = 11;
+export const ENEMY_ACTIVATION_SPREAD = 7.5;
 
 /**
  * Pressure steps and danger-band unlocks climb every this many reinforcement
@@ -29,6 +30,8 @@ export interface DifficultyTuning {
   /** Enemies added to the active target each reinforcement pulse. */
   enemiesPerWave: number;
   waveSeconds: number;
+  /** Danger tier (0-2) already unlocked at floor entry for mid/late campaigns. */
+  startingTier: number;
   dangerUnlockScale: number;
   safeSpawnDistance: number;
   revealSeconds: number;
@@ -133,6 +136,14 @@ export function progressWaves(elapsedSeconds: number, waveSeconds: number, keysF
   return Math.floor(elapsed / wave) + keys;
 }
 
+/** Initial danger tier unlocked at floor entry so mid/late biomes open with varied threats. */
+export function startingDangerTier(difficulty: number): number {
+  const d = clamp01(difficulty);
+  if (d >= 0.82) return 2;
+  if (d >= 0.55) return 1;
+  return 0;
+}
+
 export function resolveDifficultyTuning(
   value: number,
   roomCount: number,
@@ -146,28 +157,37 @@ export function resolveDifficultyTuning(
   // On the first map send a patrol before a fast runner clears the gallery.
   const waveSeconds = firstMap
     ? Math.max(4, Math.min(8, Math.round(fastSeconds / 7)))
-    : Math.max(6, Math.min(12, Math.round(fastSeconds / 5)));
-  const doubles = mix(0.1, 0.5, difficulty) + Math.min(0.35, 9 / Math.max(1, fastSeconds));
-  // Leave seats for the four key pulses as well as the timed reinforcements.
-  const pulses = 4 + Math.floor(fastSeconds / waveSeconds);
-  const initialEnemies = Math.min(
+    : Math.max(5, Math.min(12, Math.round(fastSeconds / 5)));
+  const startingTier = firstMap ? 0 : startingDangerTier(difficulty);
+  const densityPerRoom = mix(1.0, 2.75, Math.pow(difficulty, 1.35));
+  const compactBoost = firstMap
+    ? 0
+    : Math.min(0.6, Math.max(0, (48 - Math.max(12, fastSeconds)) * 0.025));
+  const rawInitial = Math.round(rooms * (densityPerRoom + compactBoost)) + (firstMap ? 3 : 0);
+  // Keep reserve depth for waves and living replenishment, preserve full room
+  // occupancy on large low-difficulty maps, and cap huge crowds for frame pacing.
+  const openingCap = Math.min(
     available,
-    Math.round(rooms * (1 + doubles)) + (firstMap ? 2 : 0),
-    // On sparse first maps, keep two timed waves and four key waves in reserve.
-    Math.max(rooms, available - (firstMap ? Math.min(pulses, 6) : pulses)),
+    Math.max(rooms, 88),
+    Math.max(rooms, Math.floor(available * mix(0.45, 0.56, difficulty))),
   );
-  const share = Math.round(rooms * mix(0.22, 0.44, difficulty));
+  const initialEnemies = Math.min(available, rawInitial, openingCap);
+  const pulses = 4 + Math.floor(fastSeconds / waveSeconds);
+  const share = Math.max(firstMap ? 2 : 1, Math.round(rooms * mix(0.24, 0.5, difficulty)));
+  const reserveBudget = Math.max(0, available - initialEnemies);
   const enemiesPerWave = Math.max(
     1,
-    Math.min(share, Math.floor((available - initialEnemies) / pulses)),
+    Math.min(share, Math.max(1, Math.floor(reserveBudget / Math.max(3, Math.min(pulses, 8))))),
   );
-  // Keep long climb room so seat budget can actually activate over a run.
+  // Concurrent living target scales smoothly across live campaign order while
+  // keeping huge floors inside the simulation budget as reserves replenish kills.
+  const livingCeiling = Math.min(
+    ENEMY_HARD_CAP,
+    Math.round(mix(28, 112, Math.pow(difficulty, 1.15))) + Math.max(0, rooms - 34) * 4,
+  );
   const waveHeadroom = Math.round(mix(10, 16, difficulty));
   const mapCap = initialEnemies + enemiesPerWave * waveHeadroom;
-  const maxEnemies = Math.min(
-    available,
-    Math.max(initialEnemies, Math.min(ENEMY_HARD_CAP, mapCap)),
-  );
+  const maxEnemies = Math.min(available, Math.max(initialEnemies, Math.min(livingCeiling, mapCap)));
   return {
     value: difficulty,
     label: difficultyLabel(difficulty),
@@ -177,9 +197,10 @@ export function resolveDifficultyTuning(
     maxEnemies,
     enemiesPerWave,
     waveSeconds,
+    startingTier,
     dangerUnlockScale: 1,
     safeSpawnDistance: firstMap ? mix(10, 8, difficulty) : mix(14, 11, difficulty),
-    revealSeconds: mix(1.45, 1.05, difficulty),
+    revealSeconds: mix(1.4, 1.0, difficulty),
   };
 }
 
@@ -188,7 +209,8 @@ export function enemyUnlockWave(kind: EnemyKind): number {
 }
 
 export function enemyUnlockSeconds(kind: EnemyKind, tuning: DifficultyTuning): number {
-  return enemyUnlockWave(kind) * tuning.waveSeconds * tuning.dangerUnlockScale;
+  const needed = Math.max(0, enemyUnlockWave(kind) - tuning.startingTier);
+  return needed * tuning.waveSeconds * tuning.dangerUnlockScale;
 }
 
 export function isEnemyKindUnlocked(
@@ -197,7 +219,7 @@ export function isEnemyKindUnlocked(
   tuning: DifficultyTuning,
   keysFound = 0,
 ): boolean {
-  const waves = progressWaves(elapsedSeconds, tuning.waveSeconds, keysFound);
+  const waves = progressWaves(elapsedSeconds, tuning.waveSeconds, keysFound) + tuning.startingTier;
   return waves + 1e-6 >= enemyUnlockWave(kind);
 }
 
@@ -247,7 +269,7 @@ export function resolveDifficultySnapshot(
     tuning.initialEnemies + cumulativeWaveEnemies + keyBonus,
   );
   const pressureLevel = Math.min(5, 1 + Math.floor(waves / LEVEL_EVERY_WAVES));
-  const unlockedMaxTier = unlockedMaxTierForWaves(waves);
+  const unlockedMaxTier = unlockedMaxTierForWaves(waves + tuning.startingTier);
   const unlockedKinds = PHASE_KIND_COUNTS[unlockedMaxTier] ?? PHASE_KIND_COUNTS[0]!;
   const nextWave = (timeWaves + 1) * tuning.waveSeconds;
   return {

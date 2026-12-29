@@ -45,39 +45,39 @@ type EnemyActor = {
 const ENEMY_FLOOR_FIXTURE = Object.freeze([
   {
     floorIndex: 0,
-    count: 154,
-    active: 43,
-    reserve: 111,
+    count: 193,
+    active: 54,
+    reserve: 139,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "364dc4a3",
+    hash: "13424673",
   },
   {
     floorIndex: 1,
-    count: 133,
-    active: 44,
-    reserve: 89,
+    count: 174,
+    active: 54,
+    reserve: 120,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "bd8523db",
+    hash: "2bba611f",
   },
   {
     floorIndex: 2,
-    count: 155,
-    active: 44,
-    reserve: 111,
+    count: 185,
+    active: 54,
+    reserve: 131,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "c03c186b",
+    hash: "abdfaa39",
   },
   {
     floorIndex: 3,
-    count: 143,
-    active: 44,
-    reserve: 99,
+    count: 189,
+    active: 54,
+    reserve: 135,
     billboardKinds: 11,
     rawBatches: 12,
-    hash: "3decf98d",
+    hash: "a327faf2",
   },
 ]);
 
@@ -239,6 +239,15 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
         false,
       );
       expect(opening.activeCount).toBe(activeCount + difficultyState.enemiesPerWave);
+      // Defeating living actors must allow paced reserve replenishment instead of counting corpses.
+      const beforeReplenish = opening.activeCount;
+      for (const actor of opening.actors.slice(0, 4)) {
+        (opening as unknown as { defeat: (a: typeof actor) => void }).defeat(actor);
+      }
+      for (let sec = 0; sec < 4; sec++) {
+        mapWorld.update(1, new THREE.Vector3(start.x, 1.62, start.z), false);
+      }
+      expect(opening.activeCount).toBeGreaterThan(beforeReplenish);
       mapWorld.setEnemyDensity(0.5);
       mapWorld.setDecorDensity(0.6);
 

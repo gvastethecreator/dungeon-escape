@@ -30,7 +30,7 @@ const BIOME_CAMPAIGN_OVERRIDES: Record<BiomeId, Partial<DungeonParams>> = {
     maxRoomSize: 7,
     corridorRadius: 0,
     roomPadding: 2,
-    enemyDensity: 34,
+    enemyDensity: 56,
     lightLevel: 70,
   },
   frost: {
@@ -43,7 +43,7 @@ const BIOME_CAMPAIGN_OVERRIDES: Record<BiomeId, Partial<DungeonParams>> = {
     maxRoomSize: 8,
     corridorRadius: 0,
     roomPadding: 2,
-    enemyDensity: 40,
+    enemyDensity: 44,
     lightLevel: 68,
   },
   grim: {
@@ -56,7 +56,7 @@ const BIOME_CAMPAIGN_OVERRIDES: Record<BiomeId, Partial<DungeonParams>> = {
     maxRoomSize: 8,
     corridorRadius: 0,
     roomPadding: 2,
-    enemyDensity: 46,
+    enemyDensity: 62,
     lightLevel: 58,
   },
   verdant: {
@@ -69,7 +69,7 @@ const BIOME_CAMPAIGN_OVERRIDES: Record<BiomeId, Partial<DungeonParams>> = {
     maxRoomSize: 8,
     corridorRadius: 0,
     roomPadding: 2,
-    enemyDensity: 52,
+    enemyDensity: 68,
     lightLevel: 64,
   },
   ash: {
@@ -82,7 +82,7 @@ const BIOME_CAMPAIGN_OVERRIDES: Record<BiomeId, Partial<DungeonParams>> = {
     maxRoomSize: 9,
     corridorRadius: 0,
     roomPadding: 2,
-    enemyDensity: 58,
+    enemyDensity: 32,
     lightLevel: 56,
   },
   iron: {
@@ -95,7 +95,7 @@ const BIOME_CAMPAIGN_OVERRIDES: Record<BiomeId, Partial<DungeonParams>> = {
     maxRoomSize: 9,
     corridorRadius: 0,
     roomPadding: 1,
-    enemyDensity: 66,
+    enemyDensity: 74,
     lightLevel: 52,
   },
   obsidian: {
@@ -108,7 +108,7 @@ const BIOME_CAMPAIGN_OVERRIDES: Record<BiomeId, Partial<DungeonParams>> = {
     maxRoomSize: 10,
     corridorRadius: 0,
     roomPadding: 1,
-    enemyDensity: 74,
+    enemyDensity: 80,
     lightLevel: 48,
   },
   sunken: {
@@ -121,7 +121,7 @@ const BIOME_CAMPAIGN_OVERRIDES: Record<BiomeId, Partial<DungeonParams>> = {
     maxRoomSize: 10,
     corridorRadius: 1,
     roomPadding: 1,
-    enemyDensity: 82,
+    enemyDensity: 86,
     lightLevel: 46,
   },
   fungal: {
@@ -134,7 +134,7 @@ const BIOME_CAMPAIGN_OVERRIDES: Record<BiomeId, Partial<DungeonParams>> = {
     maxRoomSize: 11,
     corridorRadius: 1,
     roomPadding: 1,
-    enemyDensity: 90,
+    enemyDensity: 93,
     lightLevel: 42,
   },
   // Still the largest layout, with less endless-office maze pressure.
@@ -176,9 +176,14 @@ export function biomeCampaignParams(biomeId: BiomeId): DungeonParams {
   };
 }
 
-/** 0 = easiest (Ancient), higher = harder. */
+/** Legacy index in original roster order (kept for floor counts and watchers). */
 export function biomeDifficultyRank(biomeId: BiomeId): number {
   return listBiomeIds().indexOf(biomeId);
+}
+
+/** 0 = first campaign map (Ancient), higher = later in live travel order. */
+export function biomeCampaignRank(biomeId: BiomeId): number {
+  return CAMPAIGN_ORDER.indexOf(biomeId);
 }
 
 /** Each gate leads to an independent map. The final arena has one exit. */
@@ -195,9 +200,9 @@ export const CAMPAIGN_FLOOR_COUNT = CAMPAIGN_ORDER.reduce(
   0,
 );
 
-/** Original difficulty index for seeded chest placement, independent of travel order. */
+/** Zero-based campaign floor index in live travel order for progressive threats. */
 export function campaignMapIndex(biomeId: BiomeId, floor: number): number {
-  for (const id of listBiomeIds()) {
+  for (const id of CAMPAIGN_ORDER) {
     if (id === biomeId) break;
     floor += biomeCampaignFloorCount(id);
   }

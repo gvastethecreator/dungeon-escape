@@ -119,7 +119,7 @@ export function buildInitialRoomEnemyQuotas(
 ): ReadonlyMap<number, number> {
   const quotas = new Map(rooms.map((room) => [room.id, 0]));
   let remaining = initialEnemies;
-  for (let pass = 1; pass <= 3 && remaining > 0; pass++) {
+  for (let pass = 1; pass <= 5 && remaining > 0; pass++) {
     for (const room of rooms) {
       if (remaining <= 0) break;
       if (room.id === entranceRoomId || (available.get(room.id) ?? 0) < pass) continue;
@@ -142,11 +142,15 @@ export function buildDistributedEnemySpawns(
   count: number,
   excludedCells: EnemySpawnExclusionQuery = EMPTY_ENEMY_SPAWN_EXCLUSION_QUERY,
   approaches: readonly GridCell[] = [],
+  roomCapMultiplier = 1,
 ): PlannedEnemySpawn[] {
   if (rooms.length === 0 || count <= 0) return [];
   const random = createSeededRandom(`${seed}:enemy-cells`);
   const rankById = new Map(rooms.map((room, index) => [room.id, index]));
-  const seatCapById = new Map(rooms.map((room) => [room.id, roomEnemySeatCap(room)]));
+  const capScale = Number.isFinite(roomCapMultiplier) ? Math.max(1, roomCapMultiplier) : 1;
+  const seatCapById = new Map(
+    rooms.map((room) => [room.id, Math.round(roomEnemySeatCap(room) * capScale)]),
+  );
   const seatsByRoom = new Map<number, number>(rooms.map((room) => [room.id, 0]));
   const maxX = rooms.reduce((max, room) => Math.max(max, room.x + room.width), 1);
   const maxY = rooms.reduce((max, room) => Math.max(max, room.y + room.height), 1);
@@ -175,6 +179,7 @@ export function buildDistributedEnemySpawns(
     outskirts.get(room.id)!.sort((a, b) => distance(a) - distance(b));
   }
   const used = new FloorOccupancyOverlay(width, height);
+  const exactUsed = new FloorOccupancyOverlay(width, height);
   const result: PlannedEnemySpawn[] = [];
   let attempts = 0;
   let passIndex = 0;
@@ -199,17 +204,30 @@ export function buildDistributedEnemySpawns(
         const swap = random.integer(0, index);
         [candidates[index], candidates[swap]] = [candidates[swap]!, candidates[index]!];
       }
-      // Supply one patrol and two reserve seats even in furnished rooms.
-      if (seated < 3) candidates.push(...outskirts.get(room.id)!);
+      // Fill interior cells first, then nearby reachable approaches up to the
+      // room cap so furnished rooms keep their full encounter budget.
+      candidates.push(...outskirts.get(room.id)!);
       attempts += 1;
-      const cell = candidates.find(
+      let cell = candidates.find(
         (candidate) =>
           !used.isOccupied(candidate.x, candidate.y) &&
           !isEnemySpawnExcluded(excludedCells, candidate),
       );
+      // Hazard-heavy or tightly furnished rooms (e.g. Ancient, Molten) can fill
+      // their 3x3 spacing blocks before reaching their seat cap. Fall back to
+      // distinct unoccupied tiles when an approach list is supplied so compact
+      // maps do not collapse below their encounter budget.
+      if (!cell && approaches.length > 0) {
+        cell = candidates.find(
+          (candidate) =>
+            !exactUsed.isOccupied(candidate.x, candidate.y) &&
+            !isEnemySpawnExcluded(excludedCells, candidate),
+        );
+      }
       if (!cell) continue;
       // Tighter gap in small rooms so seat caps are actually reachable.
       markSpawnNeighborhood(used, cell, roomSpawnSeparation(room));
+      exactUsed.mark(cell.x, cell.y, FloorOccupancyBit.Object);
       const rank = rankById.get(room.id) ?? 0;
       // Each later pass is one danger band higher.
       // Opening pass stays tier 0; pass 1+ climbs so reserves unlock over time.

@@ -6,7 +6,7 @@
 
 import { planOffensePowerKind } from "./OffensePowerPlan";
 import { createSeededRandom } from "../core/random";
-import { biomeDifficultyRank } from "../systems/BiomeCampaign";
+import { biomeCampaignRank } from "../systems/BiomeCampaign";
 import type { BiomeId } from "../systems/BiomeIdentity";
 import { isBiomeId } from "../systems/BiomeIdentity";
 
@@ -47,7 +47,7 @@ function clamp(value: number, min: number, max: number): number {
 function resolveRank(moodOrBiomeId: string | null | undefined): number {
   if (!moodOrBiomeId) return 0;
   const id = moodOrBiomeId.trim().toLowerCase();
-  if (isBiomeId(id)) return Math.max(0, biomeDifficultyRank(id as BiomeId));
+  if (isBiomeId(id)) return Math.max(0, biomeCampaignRank(id as BiomeId));
   return 0;
 }
 

@@ -216,6 +216,9 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
   private animationElapsedValue = 0;
   private difficultyElapsedValue = 0;
   private difficultySecond = -1;
+  private lastProgressWaves = 0;
+  private lastReplenishElapsed = 0;
+  private wasSwarmActive = false;
   private biomeEventCycleValue = -1;
   private kindRotation = 0;
   private readonly fastSeconds: number;
@@ -347,9 +350,14 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         .sort((left, right) => roomDistance(dungeon, left) - roomDistance(dungeon, right));
       const kinds: readonly EnemyKind[] = ENEMY_ROSTER;
       const seatBudget = Math.max(enemyRooms.length * 2, totalEnemySeatBudget(enemyRooms));
+      // Compact/higher-difficulty floors expand per-room seat caps so dense
+      // encounters (e.g. Ancient, Molten, Grim) scale cleanly with shotgun ammo
+      // while capping late mega-maps so Swarm stays playable and fast.
+      const roomCapMultiplier =
+        mood.id === "ancient" ? 1.25 : Math.min(1.4, 1 + Math.max(0, difficulty - 0.35) * 0.72);
       const distributedTarget = Math.min(
         ENEMY_HARD_CAP - PURSUER_CAP,
-        Math.max(seatBudget, Math.round(seatBudget * (0.9 + difficulty * 0.35))),
+        Math.max(seatBudget, Math.round(seatBudget * roomCapMultiplier)),
       );
       const explicitExclusions = new FloorOccupancyOverlay(dungeon.width, dungeon.height);
       explicitExclusions.mark(dungeon.spawn.x, dungeon.spawn.y, FloorOccupancyBit.Object);
@@ -391,6 +399,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
             distributedTarget,
             excludedSpawnCells,
             approaches,
+            roomCapMultiplier,
           );
       const entranceRoom = enemyRooms.find(
         (room) =>
@@ -445,14 +454,29 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
           (a, b) =>
             Number(b.startsActive) - Number(a.startsActive) || Number(b.hidden) - Number(a.hidden),
         );
-      // A room's first two passes may both be in the opening. Count reserve
-      // seats separately or the first unlocked band can be completely empty.
-      // Allow for a key and a timed pulse on the same approach.
+      // Keep the first wave of reserve seats at startTier so early kills can
+      // replenish before the first timer pulse; subsequent reserves climb 1..4.
+      let openingIndex = 0;
       let reserveIndex = 0;
+      const startTier = openingTuning.startingTier;
+      const earlyReserveSlots = Math.max(2, openingTuning.enemiesPerWave);
       for (const spawn of plannedSpawns) {
-        spawn.tier = spawn.startsActive
-          ? 0
-          : Math.min(4, 1 + Math.floor(reserveIndex++ / (2 * openingTuning.enemiesPerWave)));
+        if (spawn.startsActive) {
+          spawn.tier = startTier > 0 ? openingIndex++ % (startTier + 1) : 0;
+        } else if (reserveIndex < earlyReserveSlots) {
+          spawn.tier = startTier;
+          reserveIndex += 1;
+        } else {
+          const climbed = reserveIndex - earlyReserveSlots;
+          reserveIndex += 1;
+          spawn.tier = Math.min(
+            4,
+            Math.max(
+              startTier,
+              1 + Math.floor(climbed / Math.max(2, 2 * openingTuning.enemiesPerWave)),
+            ),
+          );
+        }
       }
       this.activationRandom = createSeededRandom(`${dungeon.seed}:difficulty-activation`);
       this.kindRotation = 0;
@@ -516,7 +540,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
             shadowInstanceIndex: actorSpecs.length,
           });
       };
-      if (inferno) for (const kind of kinds) addSeats(kind, 3, 0);
+      if (inferno) for (const kind of kinds) addSeats(kind, 5, 0);
       // Extra practice instances stay outside the difficulty tiers.
       if (import.meta.env.DUNGEON_DEBUG && ResidentEnemyRuntimeOwner.practiceSeats) {
         const { kind, count } = ResidentEnemyRuntimeOwner.practiceSeats;
@@ -732,6 +756,14 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
     this.difficultyElapsedValue += safeDelta;
   }
 
+  private livingOrdinaryCount(): number {
+    let living = 0;
+    for (const actor of this.mutableActors) {
+      if (!actor.defeated && !actor.pursuer) living += 1;
+    }
+    return living;
+  }
+
   refreshDifficulty(difficulty: number, keysFound: number): Readonly<DifficultySnapshot> {
     this.assertActive();
     this.difficultyStateValue = resolveDifficultySnapshot(
@@ -744,7 +776,11 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       keysFound,
       !!this.firstAmbush,
     );
-    this.difficultyStateValue.activeEnemies = this.mutableActors.length;
+    let livingTotal = 0;
+    for (const actor of this.mutableActors) {
+      if (!actor.defeated) livingTotal += 1;
+    }
+    this.difficultyStateValue.activeEnemies = livingTotal;
     return this.difficultyStateValue;
   }
 
@@ -836,10 +872,46 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
     this.activatePursuers(player, input.keysFound, safeSpawnDistance);
     const activatedThisPulse: THREE.Vector3[] = [];
     const unlockedMaxTier = difficultyState.unlockedMaxTier;
-    while (
-      this.mutableActors.length - this.spawnedPursuers <
-      Math.min(target, ENEMY_HARD_CAP - PURSUER_CAP)
-    ) {
+    const desiredLiving = Math.min(target, ENEMY_HARD_CAP - PURSUER_CAP);
+    let activationBudget = Number.POSITIVE_INFINITY;
+    if (input.mode === "play") {
+      const waveAdvanced = difficultyState.progressWaves > this.lastProgressWaves;
+      const swarmStarted = input.swarmCurseActive && !this.wasSwarmActive;
+      this.wasSwarmActive = input.swarmCurseActive;
+      if (swarmStarted) {
+        this.lastProgressWaves = difficultyState.progressWaves;
+        this.lastReplenishElapsed = this.difficultyElapsedValue;
+        activationBudget = Math.max(difficultyState.enemiesPerWave * 2, 6);
+      } else if (waveAdvanced) {
+        this.lastProgressWaves = difficultyState.progressWaves;
+        this.lastReplenishElapsed = this.difficultyElapsedValue;
+        activationBudget = Math.max(
+          difficultyState.enemiesPerWave,
+          Math.ceil(difficultyState.enemiesPerWave * 1.5),
+        );
+      } else if (
+        this.difficultyElapsedValue - this.lastReplenishElapsed >=
+        (input.swarmCurseActive ? 2 : 3)
+      ) {
+        this.lastReplenishElapsed = this.difficultyElapsedValue;
+        activationBudget = input.swarmCurseActive
+          ? Math.max(3, difficultyState.enemiesPerWave)
+          : Math.max(2, Math.ceil(difficultyState.enemiesPerWave * 0.75));
+      } else {
+        activationBudget = 0;
+      }
+    } else {
+      this.wasSwarmActive = input.swarmCurseActive;
+      this.lastProgressWaves = difficultyState.progressWaves;
+      this.lastReplenishElapsed = this.difficultyElapsedValue;
+    }
+    let livingOrdinary = this.livingOrdinaryCount();
+    const livingPositions: THREE.Vector3[] = [];
+    for (const actor of this.mutableActors) {
+      if (!actor.defeated) livingPositions.push(actor.position);
+    }
+    const flankContext = input.mode === "play" ? { player, maxEngageDistance: 34 } : undefined;
+    while (livingOrdinary < desiredLiving && activatedThisPulse.length < activationBudget) {
       const candidates = filterEnemyActivationCandidates(this.mutableReserveActors, {
         mode: input.mode,
         player,
@@ -868,10 +940,11 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       const pool = preferEnemyActivationPool(
         this.mutableReserveActors,
         candidates,
-        this.mutableActors.map((enemy) => enemy.position),
+        livingPositions,
         activatedThisPulse,
         unlockedMaxTier,
         ENEMY_ACTIVATION_SPREAD,
+        flankContext,
       );
       // The room deck already mixes kinds. Preserve the same spread, danger
       // tier and random draw when several rooms join the pursuit.
@@ -901,7 +974,9 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       );
       this.kindRotation += 1;
       this.mutableActors.push(enemy);
+      livingPositions.push(enemy.position);
       activatedThisPulse.push(enemy.position);
+      livingOrdinary += 1;
     }
     this.refreshDifficulty(input.difficulty, input.keysFound);
   }
@@ -966,6 +1041,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
     this.assertActive();
     this.difficultyElapsedValue = Math.max(0, value);
     this.difficultySecond = Math.floor(this.difficultyElapsedValue);
+    this.lastReplenishElapsed = this.difficultyElapsedValue;
   }
 
   setBiomeEventCycle(cycle: number): void {

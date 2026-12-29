@@ -7,6 +7,7 @@ import {
   campaignMapIndex,
   biomeCampaignParams,
   biomeCampaignFloorCount,
+  biomeCampaignRank,
   biomeDifficultyRank,
   nextBiomeId,
 } from "../src/systems/BiomeCampaign";
@@ -78,21 +79,29 @@ describe("biome campaign difficulty ramp", () => {
     }
   });
 
-  test("ramps rooms, map size, and enemy density by original difficulty rank", () => {
-    const ids = listBiomeIds();
-    for (let i = 1; i < ids.length; i += 1) {
-      const prev = biomeCampaignParams(ids[i - 1]!);
-      const next = biomeCampaignParams(ids[i]!);
+  test("keeps legacy layout sizes stable while ramping enemy density in live campaign order", () => {
+    const legacy = listBiomeIds();
+    for (let i = 1; i < legacy.length; i += 1) {
+      const prev = biomeCampaignParams(legacy[i - 1]!);
+      const next = biomeCampaignParams(legacy[i]!);
       withinGenerationRanges(prev);
       withinGenerationRanges(next);
-      if (ids[i] === "inferno") {
+      if (legacy[i] === "inferno") {
         expect(next.loopRate).toBe(50);
         expect(next.corridorRadius).toBe(1);
       } else {
         expect(next.roomTarget).toBeGreaterThanOrEqual(prev.roomTarget);
         expect(next.mapWidth).toBeGreaterThanOrEqual(prev.mapWidth);
       }
+    }
+    for (let i = 1; i < CAMPAIGN_ORDER.length; i += 1) {
+      const prevId = CAMPAIGN_ORDER[i - 1]!;
+      const nextId = CAMPAIGN_ORDER[i]!;
+      const prev = biomeCampaignParams(prevId);
+      const next = biomeCampaignParams(nextId);
+      expect(biomeCampaignRank(nextId)).toBe(i);
       expect(next.enemyDensity).toBeGreaterThanOrEqual(prev.enemyDensity);
+      expect(campaignMapIndex(nextId, 0)).toBeGreaterThan(campaignMapIndex(prevId, 0));
     }
   });
 

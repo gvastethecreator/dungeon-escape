@@ -39,11 +39,13 @@ describe("curse chest placement plan", () => {
     expect(CURSE_MAX_PER_FLOOR).toBe(2);
     expect(CURSE_KIND_SPAWN_CHANCE).toBeLessThan(0.5);
     expect(isBiomeEligibleForCurseChests("ancient")).toBe(false);
-    expect(isBiomeEligibleForCurseChests("molten")).toBe(false);
+    expect(isBiomeEligibleForCurseChests("ash")).toBe(false);
     expect(isBiomeEligibleForCurseChests("frost")).toBe(false);
+    expect(isBiomeEligibleForCurseChests("molten")).toBe(true);
     expect(isBiomeEligibleForCurseChests("grim")).toBe(true);
     expect(isBiomeEligibleForCurseChests("backrooms")).toBe(true);
     expect(planCurseChestPlacements("seed-a", "ancient")).toEqual([]);
+    expect(planCurseChestPlacements("seed-a", "ash")).toEqual([]);
   });
 
   test("is deterministic, unique by kind, and stays under the positive-chest budget", () => {

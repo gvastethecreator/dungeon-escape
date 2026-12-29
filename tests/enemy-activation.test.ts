@@ -114,4 +114,21 @@ describe("EnemyActivation", () => {
     expect(pool.length).toBeGreaterThan(0);
     expect(pool).toContain(0);
   });
+
+  test("prefers nearby engagement bends in under-occupied flank sectors during play", () => {
+    const reserve = [
+      seat("goblin", 1, 18, 0), // East (already occupied by active threats)
+      seat("imp", 1, 0, 18), // South (open flank within engagement range)
+      seat("ghost", 1, 0, -60), // Far north (outside engagement band)
+    ];
+    const active = [
+      { x: 10, z: 0 },
+      { x: 14, z: 1 },
+    ];
+    const pool = preferEnemyActivationPool(reserve, [0, 1, 2], active, [], 1, 4, {
+      player: { x: 0, z: 0 },
+      maxEngageDistance: 34,
+    });
+    expect(pool).toEqual([1]);
+  });
 });

@@ -81,8 +81,24 @@ export function filterEnemyActivationCandidates(
   return candidates;
 }
 
+export interface EnemyFlankContext {
+  readonly player: { x: number; z: number };
+  /** Preferred maximum distance for live reinforcements (world units). */
+  readonly maxEngageDistance: number;
+}
+
+const FLANK_SECTORS = 6;
+
+function flankSector(origin: { x: number; z: number }, point: { x: number; z: number }): number {
+  const angle = Math.atan2(point.z - origin.z, point.x - origin.x);
+  const normalized = (angle + Math.PI) / (Math.PI * 2);
+  return Math.floor(normalized * FLANK_SECTORS) % FLANK_SECTORS;
+}
+
 /**
  * Prefer newest-tier seats that still honor spread, then spread-only, then raw candidates.
+ * During live play, bias toward reachable approach bends within engagement range and
+ * under-represented angular sectors so waves flank instead of stacking down one lane.
  */
 export function preferEnemyActivationPool(
   reserve: readonly EnemyActivationSeat[],
@@ -91,6 +107,7 @@ export function preferEnemyActivationPool(
   pulsePositions: readonly { x: number; z: number }[],
   unlockedMaxTier: number,
   minSpread: number,
+  flank?: EnemyFlankContext,
 ): number[] {
   const spreadCandidates: number[] = [];
   const newest: number[] = [];
@@ -112,8 +129,38 @@ export function preferEnemyActivationPool(
     spreadCandidates.push(index);
     if (isNewest) preferred.push(index);
   }
-  if (preferred.length > 0) return preferred;
-  if (spreadCandidates.length > 0) return spreadCandidates;
-  if (newest.length > 0) return newest;
-  return [...candidates];
+  let pool: number[];
+  if (preferred.length > 0) pool = preferred;
+  else if (spreadCandidates.length > 0) pool = spreadCandidates;
+  else if (newest.length > 0) pool = newest;
+  else pool = [...candidates];
+
+  if (!flank || pool.length <= 1) return pool;
+
+  const engaged = pool.filter(
+    (index) =>
+      enemyActivationDistance(reserve[index]!.position, flank.player) <= flank.maxEngageDistance,
+  );
+  const working = engaged.length > 0 ? engaged : pool;
+  if (working.length <= 1) return working;
+
+  const sectorLoad = new Int32Array(FLANK_SECTORS);
+  for (const active of activePositions) {
+    if (enemyActivationDistance(active, flank.player) <= flank.maxEngageDistance) {
+      sectorLoad[flankSector(flank.player, active)]! += 1;
+    }
+  }
+  for (const picked of pulsePositions) {
+    sectorLoad[flankSector(flank.player, picked)]! += 2;
+  }
+
+  let minLoad = Infinity;
+  for (const index of working) {
+    const load = sectorLoad[flankSector(flank.player, reserve[index]!.position)]!;
+    if (load < minLoad) minLoad = load;
+  }
+  const flanked = working.filter(
+    (index) => sectorLoad[flankSector(flank.player, reserve[index]!.position)]! <= minLoad,
+  );
+  return flanked.length > 0 ? flanked : working;
 }

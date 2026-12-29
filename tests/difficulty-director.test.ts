@@ -13,6 +13,7 @@ import {
   progressWaves,
   resolveDifficultySnapshot,
   resolveDifficultyTuning,
+  startingDangerTier,
   keyEnemyPressureBonus,
   unlockedMaxTierForWaves,
 } from "../src/game/DifficultyDirector";
@@ -30,14 +31,14 @@ describe("progressive difficulty director", () => {
 
     expect(start.label).toBe("STANDARD");
     expect(start.initialOccupiedRooms).toBe(42);
-    expect(start.initialEnemies).toBe(61);
-    expect(start.targetEnemies).toBe(61);
-    expect(perWave).toBe(14);
+    expect(start.initialEnemies).toBe(71);
+    expect(start.targetEnemies).toBe(71);
+    expect(perWave).toBe(16);
     expect(start.maxEnemies).toBeLessThanOrEqual(ENEMY_HARD_CAP);
     expect(start.waveSeconds).toBe(12);
-    expect(firstWave.targetEnemies).toBe(61 + perWave);
+    expect(firstWave.targetEnemies).toBe(71 + perWave);
     expect(minute.targetEnemies).toBe(
-      Math.min(start.maxEnemies, 61 + Math.floor(60 / start.waveSeconds) * perWave),
+      Math.min(start.maxEnemies, 71 + Math.floor(60 / start.waveSeconds) * perWave),
     );
     expect(late.targetEnemies).toBe(start.maxEnemies);
     expect(late.targetEnemies).toBeLessThanOrEqual(ENEMY_HARD_CAP);
@@ -47,10 +48,10 @@ describe("progressive difficulty director", () => {
     const small = resolveDifficultySnapshot(0.5, 600, 12, 0, 200, 60);
     const large = resolveDifficultySnapshot(0.5, 600, 42, 0, 200, 60);
     expect(small.initialOccupiedRooms).toBe(12);
-    expect(small.initialEnemies).toBe(17);
-    expect(large.initialEnemies).toBe(61);
+    expect(small.initialEnemies).toBe(20);
+    expect(large.initialEnemies).toBe(71);
     expect(small.enemiesPerWave).toBe(4);
-    expect(large.enemiesPerWave).toBe(14);
+    expect(large.enemiesPerWave).toBe(16);
     expect(small.enemiesPerWave).toBeLessThan(large.enemiesPerWave);
     expect(small.maxEnemies).toBeLessThan(large.maxEnemies);
   });
@@ -61,8 +62,8 @@ describe("progressive difficulty director", () => {
 
     expect(merciful.initialOccupiedRooms).toBe(42);
     expect(relentless.initialOccupiedRooms).toBe(42);
-    expect(merciful.initialEnemies).toBe(53);
-    expect(relentless.initialEnemies).toBe(69);
+    expect(merciful.initialEnemies).toBe(42);
+    expect(relentless.initialEnemies).toBe(88);
     expect(merciful.waveSeconds).toBe(12);
     expect(relentless.waveSeconds).toBe(12);
     expect(merciful.enemiesPerWave).toBeLessThan(relentless.enemiesPerWave);
@@ -71,6 +72,13 @@ describe("progressive difficulty director", () => {
     expect(relentlessSmall.maxEnemies).toBeGreaterThan(mercifulSmall.maxEnemies);
     expect(relentless.safeSpawnDistance).toBeGreaterThanOrEqual(11);
     expect(difficultyLabel(0.5)).toBe("STANDARD");
+    expect(startingDangerTier(0.32)).toBe(0);
+    expect(startingDangerTier(0.62)).toBe(1);
+    expect(startingDangerTier(0.86)).toBe(2);
+    expect(isEnemyKindUnlocked("goblin", 0, resolveDifficultyTuning(0.62, 14, 90, 38))).toBe(true);
+    expect(isEnemyKindUnlocked("bone-slime", 0, resolveDifficultyTuning(0.86, 20, 140, 42))).toBe(
+      true,
+    );
   });
 
   test("unlocks a new danger band every timed wave", () => {

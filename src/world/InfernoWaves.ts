@@ -72,10 +72,10 @@ export class InfernoWaves {
     const start = input.mode !== "play";
     const key = !start && input.keysFound > this.keys;
     this.keys = input.keysFound;
-    if (key) this.surgeUntil = elapsed + 6;
+    if (key) this.surgeUntil = elapsed + 7;
     if (!start && !key && elapsed < this.next) return;
     const rush = elapsed < this.surgeUntil || this.keys >= 4;
-    this.next = elapsed + (rush ? 0.85 : 1.35);
+    this.next = elapsed + (rush ? 0.65 : 0.95);
     let living = 0,
       close = 0;
     for (let i = this.actors.length - 1; i >= 0; i--) {
@@ -98,14 +98,23 @@ export class InfernoWaves {
         if (d < 6 ** 2) close++;
       }
     }
+    const cap = input.swarmCurseActive ? 52 : 42;
     const target = Math.min(
-      22,
+      cap,
       swarmTargetEnemies(
-        9 + Math.round(input.difficulty * 4) + this.keys + (rush ? 3 : 0),
+        16 + Math.round(input.difficulty * 6) + this.keys * 3 + (rush ? 5 : 0),
         input.swarmCurseActive,
       ),
     );
-    const count = start ? 6 + this.keys : close >= 4 ? 0 : key ? 3 : rush || living < 6 ? 2 : 1;
+    const count = start
+      ? 12 + this.keys * 2
+      : close >= 7
+        ? 0
+        : key
+          ? 5
+          : rush || living < Math.floor(target * 0.55)
+            ? 3
+            : 2;
     this.path.aimAt(player);
     for (let i = 0; i < count && living < target; i++) {
       const spot = this.approach(player, safe);
@@ -135,23 +144,32 @@ export class InfernoWaves {
     const vx = player.x - (this.previous?.x ?? player.x);
     const vz = player.z - (this.previous?.z ?? player.z);
     const length = Math.max(1, Math.hypot(vx, vz));
+    const mode = this.step % 4;
+    const minDist = mode === 3 ? safe + 2 : safe;
     let best = Infinity;
     let choice: WorldPoint | undefined;
     for (const point of this.candidates) {
       const d = distanceSq(point, player);
-      if (d < safe * safe || d > 36 ** 2) continue;
+      if (d < minDist * minDist || d > 36 ** 2) continue;
       const dot = ((point.x - player.x) * vx + (point.z - player.z) * vz) / (Math.sqrt(d) * length);
-      const angle = this.step % 3 === 1 ? Math.abs(dot) : 1 - dot;
+      const angle =
+        mode === 0
+          ? 1 - dot
+          : mode === 1
+            ? Math.abs(dot)
+            : mode === 2
+              ? Math.abs(dot - 0.5)
+              : 1 + dot;
       let cost = Math.sqrt(d) + angle * 5;
       if (cost >= best) continue;
       for (const a of this.actors) {
         if (a.defeated) continue;
         const gap = distanceSq(a.position, point);
-        if (gap < 4.8 ** 2) {
+        if (gap < 3.6 ** 2) {
           cost = Infinity;
           break;
         }
-        if (gap < 10 ** 2) cost += 4;
+        if (gap < 8 ** 2) cost += 4;
       }
       if (cost >= best || this.visible(point)) continue;
       const route = this.path.travelDistance(point);
