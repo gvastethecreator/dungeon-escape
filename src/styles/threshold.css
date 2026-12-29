@@ -178,7 +178,13 @@ body.is-booting:has(#boot-screen:not([hidden], .is-done)):not(:has(.threshold))
 }
 .end-overlay[data-end="won"] {
   background: var(--ground);
-  animation: arrive 0.18s ease-out;
+  animation: ground 0.18s ease-out;
+}
+/* Only the ground. The pieces over it have an entrance of their own. */
+@keyframes ground {
+  from {
+    background-color: transparent;
+  }
 }
 [data-end="won"] .end-stage {
   background: var(--ground);

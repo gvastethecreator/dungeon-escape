@@ -216,8 +216,45 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
         scale: none;
       }
     }
-    #end-overlay[hidden] .end-card {
-      scale: var(--ahead);
+    /* The result and the name are drawn the same way. Their card never moves or fades.
+       Once its pieces have left it goes out in one step, and then the ground does. */
+    #end-overlay .end-card,
+    #player-name-dialog {
+      opacity: 1;
+    }
+    #end-overlay[hidden] {
+      transition:
+        opacity 60ms 80ms,
+        display 140ms allow-discrete;
+      & .end-card {
+        opacity: 0;
+        transition: opacity 0s 80ms;
+      }
+    }
+    #player-name-dialog:not([open]) {
+      opacity: 0;
+      transition:
+        opacity 0s 80ms,
+        display 210ms allow-discrete,
+        overlay 210ms allow-discrete;
+      &::backdrop {
+        transition:
+          opacity var(--depart) 80ms var(--ease-out),
+          display 210ms allow-discrete,
+          overlay 210ms allow-discrete;
+      }
+    }
+    #end-overlay .end-card:after,
+    #end-overlay .end-summary:before {
+      transition: opacity var(--arrive) 80ms var(--ease-out);
+      @starting-style {
+        opacity: 0;
+      }
+    }
+    #end-overlay[hidden] .end-card:after,
+    #end-overlay[hidden] .end-summary:before {
+      opacity: 0;
+      transition: opacity 80ms;
     }
     #control-tuning,
     #hazard-status,
@@ -232,18 +269,13 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
         translate: 0 var(--lift);
       }
     }
-    #end-overlay .end-card {
-      @starting-style {
-        scale: var(--ahead);
-      }
-    }
-    dialog:is(#leave-run, #player-name-dialog, .reload-game),
+    dialog:is(#leave-run, .reload-game),
     dialog.map-results > div {
       @starting-style {
         scale: var(--ahead);
       }
     }
-    dialog:is(#leave-run, #player-name-dialog, .reload-game):not([open]),
+    dialog:is(#leave-run, .reload-game):not([open]),
     dialog.map-results:not([open]) > div {
       scale: var(--ahead);
     }

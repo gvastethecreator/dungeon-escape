@@ -55,14 +55,18 @@ function stop(el: Element) {
   return { opacity, translate, scale };
 }
 
-/** A piece turned around midway comes back from the pose it had. */
-export function enter(el: Element, { x = 0, y = 0, zoom = 1 }: Way = {}, delay = 0): void {
-  const { opacity, ...pose } = stop(el) ?? {
-    opacity: "0",
-    translate: `${x}px ${y}px`,
-    scale: String(zoom),
-  };
+/** Only what the way changes. A piece may be placed by a translate of its own. */
+const poseOf = ({ x = 0, y = 0, zoom = 1 }: Way) => ({
+  ...((x || y) && { translate: `${x}px ${y}px` }),
+  scale: String(zoom),
+});
+
+/** A piece turned around midway comes back at once from the pose it had. */
+export function enter(el: Element, way: Way = {}, delay = 0): void {
+  const caught = stop(el);
+  const { opacity, ...pose } = caught ?? { opacity: "0", ...poseOf(way) };
   if (motionPreference.matches) return;
+  if (caught && Number(opacity) > 0.01) delay = 0;
   const timing = { id: ID, duration: 180, delay, easing: GLIDE, fill: "backwards" } as const;
   const parts = [
     el.animate([{ opacity }, {}], timing),
@@ -75,12 +79,12 @@ export function enter(el: Element, { x = 0, y = 0, zoom = 1 }: Way = {}, delay =
 }
 
 const LEAVE = 80;
-function leave(el: Element, { x = 0, y = 0, zoom = 1 }: Way = {}): void {
+function leave(el: Element, way: Way = {}): void {
   const { opacity, ...pose } = stop(el) ?? { opacity: getComputedStyle(el).opacity };
   if (motionPreference.matches) return;
   const parts = [
     el.animate([{ opacity }, { opacity: 0 }], { id: ID, duration: LEAVE, fill: "forwards" }),
-    el.animate([pose, { translate: `${x}px ${y}px`, scale: zoom }], {
+    el.animate([pose, poseOf(way)], {
       id: ID,
       duration: LEAVE,
       easing: "ease-in",
@@ -95,7 +99,7 @@ function leave(el: Element, { x = 0, y = 0, zoom = 1 }: Way = {}): void {
 
 /** The pieces a surface is made of, in reading order. A button is one piece. */
 const PIECES =
-  "button, label, h1, h2, h3, p, strong, li, i.relic-crest, .light-reference, .map-crest, .end-treasure, dl > div, .hall-columns, #play-bindings > div";
+  "button, label, h1, h2, h3, p, strong, li, i.relic-crest, .light-reference, .map-crest, .end-treasure, dl > div, .hall-columns, #play-bindings > div, #welcome-profile-name";
 function pieces(box: Element): Element[] {
   const found: Element[] = [];
   for (const el of [box, ...box.querySelectorAll(PIECES)]) {
@@ -147,7 +151,8 @@ export function settle(
     const zoom = el.currentCSSZoom;
     const size = ink / inkOf(el);
     const grows = Math.abs(size - 1) > 0.02;
-    const middle = grows ? 0.5 : 0;
+    // Centred words keep the middle of their box when only its width changes.
+    const middle = grows || getComputedStyle(el).textAlign === "center" ? 0.5 : 0;
     const x = was.left + was.width * middle - now.left - now.width * middle;
     const y = was.top + was.height * middle - now.top - now.height * middle;
     slip(el, x / zoom, y / zoom, { delay });
@@ -158,11 +163,16 @@ export function settle(
 }
 const box = (el: Element) => el.getBoundingClientRect();
 
-const pinned = new WeakMap<HTMLElement, () => void>();
+interface Pin {
+  clock: Animation;
+  hold: (rest: number) => void;
+  undo: () => void;
+}
+const pinned = new WeakMap<HTMLElement, Pin>();
 const SIZES = ["step", "micro", "small", "body", "action", "label", "heading", "title"];
 
 /** Keeps a part that is over where it was, out of the layout, until its pieces have left. */
-function pin(el: HTMLElement, host: HTMLElement): () => void {
+function pin(el: HTMLElement, host: HTMLElement): Pin["hold"] {
   const was = box(el);
   const zoom = el.currentCSSZoom;
   const style = getComputedStyle(el);
@@ -170,7 +180,7 @@ function pin(el: HTMLElement, host: HTMLElement): () => void {
   const sizes = [...SIZES.map((name) => "--type-" + name), "--display-step"].map(
     (name) => [name, style.getPropertyValue(name)] as const,
   );
-  return () => {
+  return function hold(rest) {
     const inline = el.getAttribute("style");
     for (const [name, value] of sizes) el.style.setProperty(name, value);
     el.style.zoom = String(zoom / host.currentCSSZoom);
@@ -187,26 +197,40 @@ function pin(el: HTMLElement, host: HTMLElement): () => void {
       maxWidth: "none",
       pointerEvents: "none",
     });
+    // Shown again, it would play its own entrances over.
+    for (const own of el.getAnimations({ subtree: true }))
+      if (own instanceof CSSAnimation && own.effect?.getComputedTiming().endTime !== Infinity)
+        own.finish();
     // Measured, because any ancestor may be the one it hangs from.
     const now = box(el);
     el.style.left = (was.left - now.left) / el.currentCSSZoom + "px";
     el.style.top = (was.top - now.top) / el.currentCSSZoom + "px";
     el.inert = true;
-    const timer = setTimeout(() => release(el), LEAVE);
-    pinned.set(el, () => {
-      clearTimeout(timer);
-      if (inline === null) el.removeAttribute("style");
-      else el.setAttribute("style", inline);
-      el.inert = false;
+    // It shares the clock of the pieces, so a late first frame delays both.
+    const clock = el.animate([], { id: ID, duration: rest });
+    clock.onfinish = () => release(el);
+    pinned.set(el, {
+      clock,
+      hold,
+      undo() {
+        clock.onfinish = null;
+        clock.cancel();
+        if (inline === null) el.removeAttribute("style");
+        else el.setAttribute("style", inline);
+        el.inert = false;
+      },
     });
   };
 }
 function release(el: HTMLElement): void {
-  pinned.get(el)?.();
+  pinned.get(el)?.undo();
   pinned.delete(el);
 }
+const inked = (el: HTMLElement) =>
+  pieces(el).some((piece) => Number(getComputedStyle(piece).opacity) > 0.01);
 
-/** One pane gives way to another in the same host. The controls of the new one work at once. */
+/** One pane gives way to another in the same host. The controls of the new one work at once,
+    but it is not drawn until the last one is gone, so two texts never share a frame. */
 export function turnPane(
   host: HTMLElement,
   turn: Turn,
@@ -214,30 +238,44 @@ export function turnPane(
   change: () => void,
   stay: HTMLElement[] = [],
 ): void {
+  const leaving = panes.flatMap((el) => {
+    const { clock, hold } = pinned.get(el) ?? {};
+    return clock && hold
+      ? [{ el, hold, rest: Number(clock.effect!.getTiming().duration) - Number(clock.currentTime) }]
+      : [];
+  });
   panes.forEach(release);
-  if (motionPreference.matches) return change();
+  if (motionPreference.matches) {
+    change();
+    // A piece that was on its way out rests in its place.
+    return enterPieces(panes.filter(seen), turn);
+  }
   const old = panes.filter(seen);
-  const pins = old.map((el) => pin(el, host));
+  const drawn = old.filter(inked).map((el) => ({ el, hold: pin(el, host), rest: LEAVE }));
   const foot = box(host).bottom;
   // First what is over leaves, then the ones that stay travel, then what is new enters.
-  const delay = () => (old.some((el) => !seen(el)) ? LEAVE : 0);
-  const travels = settle(stay, change, delay);
+  let over: typeof leaving = [];
+  let wait = 0;
+  const travels = settle(
+    stay,
+    () => {
+      change();
+      over = [...leaving, ...drawn].filter(({ el }) => !seen(el));
+      wait = Math.max(0, ...over.map(({ rest }) => rest));
+    },
+    () => wait,
+  );
   // The clasp that closes a panel hangs from its lower edge.
   slip(host, 0, (foot - box(host).bottom) / host.currentCSSZoom, {
-    delay: delay(),
+    delay: wait,
     pseudoElement: "::after",
   });
-  const over = old.map((el) => !seen(el));
-  pins.forEach((hold, index) => {
-    if (!over[index]) return;
-    hold();
-    leavePieces([old[index]], turn);
-  });
-  enterPieces(
-    panes.filter((el) => seen(el) && !old.includes(el)),
-    turn,
-    travels ? delay() + 60 : 0,
-  );
+  const fresh = panes.filter((el) => seen(el) && !old.includes(el));
+  for (const { el, hold, rest } of over) {
+    hold(rest);
+    if (old.includes(el)) leavePieces([el], turn);
+  }
+  enterPieces(fresh, turn, Math.max(wait, travels ? 60 : 0));
 }
 
 interface Word {

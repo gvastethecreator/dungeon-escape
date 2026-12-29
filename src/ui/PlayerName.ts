@@ -2,6 +2,7 @@ import { savePlayerIdentity, type PlayerProfile } from "../game/PlayerProfile";
 import { mapLanguage } from "../systems/BiomeIdentity";
 import { input } from "./Controls";
 import { COPY } from "./copy";
+import { enterPieces, leavePieces } from "./Motion";
 import { closeNamePad, openNamePad } from "./NamePad";
 
 export const playerNameDialog = document.querySelector<HTMLDialogElement>("#player-name-dialog")!;
@@ -26,8 +27,8 @@ export function cancelPlayerName(): boolean {
   if (!playerNameDialog.open) return false;
   closeNamePad();
   input.releaseAll();
+  leavePieces([form], "back");
   playerNameDialog.close();
-  field.value = "";
   return true;
 }
 
@@ -90,6 +91,8 @@ export function bindPlayerName(
     field.value = profile.name;
     input.releaseAll();
     playerNameDialog.showModal();
+    // Its words wait for the backdrop to cover the ones behind.
+    enterPieces([form], "deeper", 100);
     field.select();
     if (input.usingPad) openNamePad(field);
   }

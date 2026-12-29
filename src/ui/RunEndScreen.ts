@@ -21,7 +21,7 @@ import { getDungeonMood, type DungeonMood, type DungeonMoodId } from "../systems
 import { elements } from "./AppElements";
 import { BiomeScreenParticles } from "./BiomeScreenParticles";
 import { COPY, formatTime } from "./copy";
-import { say, turnPane } from "./Motion";
+import { enterPieces, leavePieces, say, turnPane } from "./Motion";
 import { RoundResultsController, type RoundResultsState } from "./RoundResultsController";
 
 export interface RunEndScreenPorts {
@@ -58,6 +58,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
   });
   const roundResults = new RoundResultsController((limit) => loadLeaderboard(limit));
   const scoreForm = createEscapeScore(profile);
+  const endCard = elements.endOverlay.querySelector<HTMLElement>(".end-card")!;
 
   function escape(seconds: number, distance: number) {
     return {
@@ -74,7 +75,10 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
   }
 
   function showMapScore(seconds: number, distance: number, next: HTMLButtonElement) {
-    if (ports.practice || !isLeaderboardEligible(run.source)) return () => true;
+    if (ports.practice || !isLeaderboardEligible(run.source)) {
+      scoreForm.close();
+      return () => true;
+    }
     if (!ports.visualQa && run.mood) recordMapBest(run.mood.id, seconds);
     return scoreForm.show(escape(seconds, distance), next);
   }
@@ -155,13 +159,12 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
   }
   elements.endDetails.addEventListener("click", () => {
     const open = elements.endResults.hasAttribute("hidden");
-    const card = elements.endDetails.closest<HTMLElement>(".end-card")!;
-    const all = (selector: string) => [...card.querySelectorAll<HTMLElement>(selector)];
+    const all = (selector: string) => [...endCard.querySelectorAll<HTMLElement>(selector)];
     const stay = all(
       ".relic-crest, #end-title, #end-copy, .end-scoreboard > div, #end-details, .end-leaderboard-form, .end-actions button",
     );
     const parts = all("#end-results, #end-leaderboard-delta, .end-treasure");
-    turnPane(card, open ? "deeper" : "back", parts, () => revealDetails(open), stay);
+    turnPane(endCard, open ? "deeper" : "back", parts, () => revealDetails(open), stay);
   });
 
   const death = new DeathScreen(() => {
@@ -173,11 +176,11 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     death.clear();
     endScreenParticles.setActive(false);
     elements.endOverlay.removeAttribute("aria-busy");
+    if (!elements.endOverlay.hidden) leavePieces([endCard], "back");
     elements.endOverlay.hidden = true;
-    scoreForm.close();
-    elements.endLeaderboardNote.hidden = true;
-    elements.endLeaderboardNote.textContent = "";
-    hideEndNextBiome();
+    // Late replies are ignored. The card keeps its layout while its pieces leave, and
+    // every way of showing it again sets the form and the next run.
+    elements.endLeaderboardForm.onsubmit = null;
     roundResults.reset();
     elements.shell.dataset.mode = run.engineMode === "play" ? "playing" : run.engineMode;
     controller.setEnabled(ports.canEnablePlayController());
@@ -217,6 +220,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     elements.endOverlay.dataset.end = mode;
     elements.endDetails.hidden = mode !== "won";
     revealDetails(false);
+    const opening = elements.endOverlay.hidden;
     elements.endOverlay.hidden = false;
     endScreenParticles.setBiome(endingBiomeId);
     endScreenParticles.setActive(mode === "won" && !escaped);
@@ -269,6 +273,9 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
       elements.retry.hidden = false;
       elements.newDungeon.textContent = COPY.end.newDungeon;
     }
+    // A fresh death fades the finished result in over the scene.
+    // Otherwise the pieces wait for the ground to cover the run.
+    if (opening && !freshDeath) enterPieces([endCard], "deeper", 80);
     if (freshDeath) death.start();
     else window.requestAnimationFrame(focusEndAction);
   }
