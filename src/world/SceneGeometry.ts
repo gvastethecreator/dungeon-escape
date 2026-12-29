@@ -10,6 +10,7 @@ class VertexPage {
   readonly colors: Float32Array;
   readonly uvs: Float32Array;
   readonly indices: Uint32Array;
+  readonly referenced: Uint8Array;
   used = 0;
   count = 0;
 
@@ -23,6 +24,7 @@ class VertexPage {
     this.colors = new Float32Array(capacity * channels);
     this.uvs = new Float32Array(capacity * 2);
     this.indices = new Uint32Array(indices);
+    this.referenced = new Uint8Array(capacity);
   }
 }
 
@@ -67,7 +69,18 @@ export class SceneGeometry {
       page = new VertexPage(Math.max(8192, p.count), Math.max(16384, count), channels);
       this.pages.push(page);
     }
-    const { positions, normals, uvs, colors } = page;
+    const { positions, normals, uvs, colors, referenced } = page;
+    // Each vertex occupies a fresh slot in this page. Mark the ones the draw
+    // uses so shared corners only expand the cell bounds once.
+    if (index) {
+      for (let i = 0; i < count; i++) {
+        const local = index.array[i]!;
+        page.indices[page.count++] = offset + local;
+        referenced[page.used + local] = 1;
+      }
+    } else {
+      for (let i = 0; i < count; i++) page.indices[page.count++] = offset + i;
+    }
     let xyz = page.used * 3,
       st = page.used * 2,
       rgb = page.used * channels;
@@ -93,7 +106,8 @@ export class SceneGeometry {
       positions[xyz] = v.x;
       positions[xyz + 1] = v.y;
       positions[xyz + 2] = v.z;
-      this.extent.expandByPoint(v);
+      if (!index || referenced[page.used + i]) this.bounds.expandByPoint(v);
+      else this.extent.expandByPoint(v);
       v.fromBufferAttribute(n, i).applyNormalMatrix(normal);
       normals[xyz] = v.x;
       normals[xyz + 1] = v.y;
@@ -129,15 +143,8 @@ export class SceneGeometry {
               );
       }
     }
-    // Include only referenced, float-rounded positions, just like the draw.
-    for (let i = 0; i < count; i++) {
-      const local = index ? index.array[i]! : i;
-      page.indices[page.count++] = offset + local;
-      const j = (page.used + local) * 3;
-      this.bounds.expandByPoint(
-        this.point.set(positions[j]!, positions[j + 1]!, positions[j + 2]!),
-      );
-    }
+    // The full extent also includes vertices omitted from the draw.
+    this.extent.union(this.bounds);
     page.used += p.count;
     this.vertexCount += p.count;
     this.indexCount += count;

@@ -55,15 +55,18 @@ export function projectBoxUvs<T extends THREE.BufferGeometry>(
   const uv = new Float32Array(position.count * 2);
   for (let index = 0; index < position.count; index += 1) {
     let facing: Axis = "x";
-    for (const axis of AXES)
-      if (
-        Math.abs(component(normal, index, axis)) >
-        Math.abs(component(normal, index, facing)) + 1e-4
-      )
-        facing = axis;
-    const plane = AXES.filter((axis) => axis !== facing);
-    const along = plane.includes(grain) ? grain : plane[1]!;
-    const across = plane.find((axis) => axis !== along)!;
+    let dominant = Math.abs(normal.getX(index));
+    const y = Math.abs(normal.getY(index));
+    if (y > dominant + 1e-4) {
+      facing = "y";
+      dominant = y;
+    }
+    if (Math.abs(normal.getZ(index)) > dominant + 1e-4) facing = "z";
+    // Preserve XYZ order and use the second axis when the grain faces out.
+    const first = facing === "x" ? "y" : "x";
+    const second = facing === "z" ? "y" : "z";
+    const along = grain === first ? first : second;
+    const across = grain === first ? second : first;
     uv[index * 2] = component(position, index, across) / meters + offset[0];
     uv[index * 2 + 1] = component(position, index, along) / meters + offset[1];
   }
