@@ -1,5 +1,5 @@
 import { normalizePlayerName } from "../leaderboard/contract";
-import { listBiomeIds, type BiomeId } from "../systems/BiomeIdentity";
+import { CAMPAIGN_ORDER, listBiomeIds, type BiomeId } from "../systems/BiomeIdentity";
 
 export const PLAYER_PROFILE_KEY = "blackflag.dungeon.player.v1";
 export const PLAYER_PROFILE_VERSION = 1 as const;
@@ -11,7 +11,8 @@ export interface PlayerProfile {
   /** Empty until the first campaign escape is signed. */
   name: string;
   hasCompletedRun: boolean;
-  /** Highest campaign rank available to start; Ancient is rank zero. */
+  /** A migrated profile may have gaps below this rank. Authorize starts by id. */
+  unlockedBiomes: readonly BiomeId[];
   highestUnlockedRank: number;
   clears: Partial<Record<BiomeId, number>>;
   updatedAt: number;
@@ -19,17 +20,36 @@ export interface PlayerProfile {
 
 type StoragePort = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-function maxCampaignRank(): number {
-  return listBiomeIds().length - 1;
-}
-
 /** Case-insensitive match after name normalization. */
 export function isUnlockAllBiomesProfileName(name: string): boolean {
   return name.toLowerCase() === UNLOCK_ALL_BIOMES_PROFILE_NAME;
 }
 
-function startingUnlockedRank(name: string): number {
-  return isUnlockAllBiomesProfileName(name) ? maxCampaignRank() : 0;
+function access(ids: readonly BiomeId[]) {
+  const unlockedBiomes = CAMPAIGN_ORDER.filter((id) => ids.includes(id));
+  return {
+    unlockedBiomes,
+    highestUnlockedRank: CAMPAIGN_ORDER.indexOf(unlockedBiomes.at(-1)!),
+  };
+}
+
+// Version 13 stored a prefix of the original roster, not a set of ids.
+// Retain those grants and honor each clear in the new route as well.
+function readUnlocks(raw: unknown, rank: number, clears: PlayerProfile["clears"]) {
+  if (raw !== undefined) {
+    if (
+      !Array.isArray(raw) ||
+      !raw.includes("ancient") ||
+      !raw.every((id) => CAMPAIGN_ORDER.includes(id))
+    )
+      return null;
+    return access(raw);
+  }
+  const ids = listBiomeIds().slice(0, rank + 1);
+  CAMPAIGN_ORDER.forEach((id, i) => {
+    if (i > 0 && clears[CAMPAIGN_ORDER[i - 1]]) ids.push(id);
+  });
+  return access(ids);
 }
 
 function validRank(value: unknown): value is number {
@@ -77,13 +97,15 @@ function parseProfile(value: unknown): PlayerProfile | null {
   ) {
     return null;
   }
+  const grants = readUnlocks(raw.unlockedBiomes, raw.highestUnlockedRank, clears);
+  if (!grants) return null;
   const hasCompletedRun =
     raw.hasCompletedRun === true || raw.highestUnlockedRank > 0 || Object.keys(clears).length > 0;
   return {
     version: PLAYER_PROFILE_VERSION,
     name,
     hasCompletedRun,
-    highestUnlockedRank: raw.highestUnlockedRank,
+    ...grants,
     clears,
     updatedAt: raw.updatedAt,
   };
@@ -102,7 +124,7 @@ function initialProfile(name: string, updatedAt: number): PlayerProfile {
     version: PLAYER_PROFILE_VERSION,
     name,
     hasCompletedRun: false,
-    highestUnlockedRank: startingUnlockedRank(name),
+    ...access(isUnlockAllBiomesProfileName(name) ? CAMPAIGN_ORDER : ["ancient"]),
     clears: {},
     updatedAt,
   };
@@ -115,15 +137,12 @@ export function updatePlayerIdentity(
 ): PlayerProfile | null {
   const name = normalizePlayerName(inputName);
   if (!name) return null;
-  const highestUnlockedRank = isUnlockAllBiomesProfileName(name)
-    ? maxCampaignRank()
-    : profile.highestUnlockedRank;
-  return { ...profile, name, highestUnlockedRank, updatedAt };
+  const grants = isUnlockAllBiomesProfileName(name) ? access(CAMPAIGN_ORDER) : {};
+  return { ...profile, name, ...grants, updatedAt };
 }
 
 export function isBiomeUnlocked(profile: PlayerProfile, biomeId: BiomeId): boolean {
-  const rank = listBiomeIds().indexOf(biomeId);
-  return rank >= 0 && rank <= profile.highestUnlockedRank;
+  return profile.unlockedBiomes.includes(biomeId);
 }
 
 export function markPlayerRunCompleted(
@@ -139,9 +158,8 @@ export function completeCampaignBiome(
   biomeId: BiomeId,
   updatedAt = Date.now(),
 ): PlayerProfile {
-  const ids = listBiomeIds();
-  const rank = ids.indexOf(biomeId);
-  if (rank < 0 || rank > profile.highestUnlockedRank) return profile;
+  if (!isBiomeUnlocked(profile, biomeId)) return profile;
+  const next = CAMPAIGN_ORDER[CAMPAIGN_ORDER.indexOf(biomeId) + 1];
   const clears = {
     ...profile.clears,
     [biomeId]: (profile.clears[biomeId] ?? 0) + 1,
@@ -149,7 +167,7 @@ export function completeCampaignBiome(
   return {
     ...profile,
     hasCompletedRun: true,
-    highestUnlockedRank: Math.min(ids.length - 1, Math.max(profile.highestUnlockedRank, rank + 1)),
+    ...(next && access([...profile.unlockedBiomes, next])),
     clears,
     updatedAt,
   };

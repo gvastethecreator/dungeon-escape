@@ -8,7 +8,7 @@ import {
   biomeDifficultyRank,
   nextBiomeId,
 } from "../src/systems/BiomeCampaign";
-import { listBiomeIds } from "../src/systems/BiomeIdentity";
+import { CAMPAIGN_ORDER, listBiomeIds } from "../src/systems/BiomeIdentity";
 
 function withinGenerationRanges(params: ReturnType<typeof biomeCampaignParams>): void {
   for (const [key, range] of Object.entries(DUNGEON_GENERATION_INPUT_RANGES) as Array<
@@ -51,8 +51,20 @@ describe("biome campaign difficulty ramp", () => {
   });
 
   test("nextBiomeId walks campaign order and stops after Backrooms", () => {
-    const order = listBiomeIds();
-    expect(nextBiomeId("ancient")).toBe("molten");
+    const order = CAMPAIGN_ORDER;
+    expect(order).toEqual([
+      "ancient",
+      "ash",
+      "frost",
+      "molten",
+      "grim",
+      "verdant",
+      "iron",
+      "obsidian",
+      "sunken",
+      "fungal",
+      "backrooms",
+    ]);
     expect(nextBiomeId("fungal")).toBe("backrooms");
     expect(nextBiomeId("backrooms")).toBeNull();
     for (let i = 0; i < order.length - 1; i += 1) {
@@ -60,7 +72,7 @@ describe("biome campaign difficulty ramp", () => {
     }
   });
 
-  test("ramps rooms, map size, and enemy density by biome order", () => {
+  test("ramps rooms, map size, and enemy density by original difficulty rank", () => {
     const ids = listBiomeIds();
     for (let i = 1; i < ids.length; i += 1) {
       const prev = biomeCampaignParams(ids[i - 1]!);

@@ -1,3 +1,4 @@
+import { getBiomeIdentity } from "../systems/BiomeIdentity";
 import { loadReport } from "../ui/LoadRecovery";
 import { ITEM_RULES } from "../game/ItemRules";
 import { SHOTGUN_SHELLS } from "../game/Shotgun";
@@ -125,7 +126,6 @@ export class Panel {
         },
       );
     group(t("Go", "Ir"));
-    for (const id of a.state().maps) this.map.append(new Option(id, id));
     this.floor = number(0);
     row(
       field(t("Map", "Mapa"), this.map),
@@ -435,10 +435,11 @@ export class Panel {
     this.host.hidden = !on;
     if (!on) return;
     const s = this.sync();
+    this.map.replaceChildren(...s.maps.map((id) => new Option(getBiomeIdentity(id).label, id)));
     this.map.value = s.map;
     this.seed.value = s.seed;
     this.floor.value = String(s.floor);
-    this.status.textContent = s.map + " · " + s.seed;
+    this.status.textContent = getBiomeIdentity(s.map).label + " · " + s.seed;
     this.search.value = "";
     this.filter();
     this.search.focus();

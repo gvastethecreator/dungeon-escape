@@ -1,6 +1,12 @@
 import { mapBest } from "../game/MapBest";
 import { isBiomeUnlocked, type PlayerProfile } from "../game/PlayerProfile";
-import { listBiomeIdentities, mapLanguage, type BiomeId } from "../systems/BiomeIdentity";
+import {
+  CAMPAIGN_ORDER,
+  getBiomeIdentity,
+  listBiomeIds,
+  mapLanguage,
+  type BiomeId,
+} from "../systems/BiomeIdentity";
 import { menuCorridor } from "../world/MenuCorridor";
 import { formatTime } from "./copy";
 import { showMetal } from "./Patina";
@@ -11,7 +17,7 @@ export function renderBiomePicker(
   playerProfile: PlayerProfile,
   select: (id: BiomeId) => void,
 ): void {
-  const maps = listBiomeIdentities();
+  const maps = CAMPAIGN_ORDER.map(getBiomeIdentity);
   const es = mapLanguage === "es";
   const last = menuCorridor.lastPlayed;
   let index = isBiomeUnlocked(playerProfile, last) ? maps.findIndex((m) => m.id === last) : 0;
@@ -89,7 +95,8 @@ export function renderBiomePicker(
     const map = maps[index];
     const unlocked = isBiomeUnlocked(playerProfile, map.id);
     const seconds = unlocked ? mapBest(map.id) : null;
-    crest.style.backgroundPositionY = (100 * index) / (maps.length - 1) + "%";
+    crest.style.backgroundPositionY =
+      (100 * listBiomeIds().indexOf(map.id)) / (maps.length - 1) + "%";
     stops.forEach((stop, i) => stop.setAttribute("aria-current", String(index === i)));
     rank.textContent = String(index + 1).padStart(2, "0") + " / " + maps.length;
     button.setAttribute("aria-disabled", String(!unlocked));

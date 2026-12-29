@@ -1,6 +1,6 @@
 import { DEFAULT_DUNGEON_PARAMS, type DungeonParams } from "../domain/core";
 import type { BiomeId } from "./BiomeIdentity";
-import { listBiomeIds } from "./BiomeIdentity";
+import { CAMPAIGN_ORDER, listBiomeIds } from "./BiomeIdentity";
 
 /**
  * Default New Game campaign ramps: Ancient is the softest, Backrooms is a
@@ -176,7 +176,7 @@ export function biomeCampaignFloorCount(biomeId: BiomeId): number {
   return 4;
 }
 
-/** Zero-based journey position across biome boundaries. */
+/** Original difficulty index for seeded chest placement, independent of travel order. */
 export function campaignMapIndex(biomeId: BiomeId, floor: number): number {
   for (const id of listBiomeIds()) {
     if (id === biomeId) break;
@@ -187,7 +187,7 @@ export function campaignMapIndex(biomeId: BiomeId, floor: number): number {
 
 /** Next campaign biome after `biomeId`, or null on the final step (Backrooms). */
 export function nextBiomeId(biomeId: BiomeId): BiomeId | null {
-  const ids = listBiomeIds();
+  const ids = CAMPAIGN_ORDER;
   const index = ids.indexOf(biomeId);
   if (index < 0 || index >= ids.length - 1) return null;
   return ids[index + 1]!;

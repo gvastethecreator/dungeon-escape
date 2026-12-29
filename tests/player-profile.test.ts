@@ -68,14 +68,15 @@ describe("persistent player profile and ordered campaign", () => {
     expect(afterAncient.hasCompletedRun).toBe(true);
     expect(afterAncient.highestUnlockedRank).toBe(1);
     expect(afterAncient.clears.ancient).toBe(1);
-    expect(isBiomeUnlocked(afterAncient, "molten")).toBe(true);
+    expect(isBiomeUnlocked(afterAncient, "ash")).toBe(true);
+    expect(isBiomeUnlocked(afterAncient, "molten")).toBe(false);
     expect(isBiomeUnlocked(afterAncient, "frost")).toBe(false);
 
     // A locked biome cannot skip campaign order.
     expect(completeCampaignBiome(afterAncient, "frost", 300)).toEqual(afterAncient);
-    const afterMolten = completeCampaignBiome(afterAncient, "molten", 400);
-    expect(afterMolten.highestUnlockedRank).toBe(2);
-    expect(isBiomeUnlocked(afterMolten, "frost")).toBe(true);
+    const afterAsh = completeCampaignBiome(afterAncient, "ash", 400);
+    expect(afterAsh.highestUnlockedRank).toBe(2);
+    expect(isBiomeUnlocked(afterAsh, "frost")).toBe(true);
   });
 
   test("records the first finished game once and keeps older cleared profiles compatible", () => {
@@ -97,7 +98,15 @@ describe("persistent player profile and ordered campaign", () => {
         updatedAt: 100,
       }),
     );
-    expect(readPlayerProfile(storage)?.hasCompletedRun).toBe(true);
+    const veteran = readPlayerProfile(storage)!;
+    expect(veteran.hasCompletedRun).toBe(true);
+    expect(veteran.unlockedBiomes).toEqual(["ancient", "ash", "molten"]);
+    const advanced = completeCampaignBiome(veteran, "molten");
+    expect(writePlayerProfile(advanced, storage)).toBe(true);
+    const saved = readPlayerProfile(storage)!;
+    expect(saved.unlockedBiomes).toEqual(["ancient", "ash", "molten", "grim"]);
+    expect(saved.clears).toEqual({ ancient: 1, molten: 1 });
+    expect(isBiomeUnlocked(completeCampaignBiome(saved, "ash"), "frost")).toBe(true);
   });
 
   test("round-trips name and campaign clears through browser storage", () => {

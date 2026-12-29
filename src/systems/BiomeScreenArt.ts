@@ -1,5 +1,5 @@
 import type { PlayerBiomeStars } from "../leaderboard/contract";
-import { listBiomeIds, type BiomeId } from "./BiomeIdentity";
+import { CAMPAIGN_ORDER, type BiomeId } from "./BiomeIdentity";
 
 export type BiomeScreenArtKind = "main" | "ending";
 
@@ -148,7 +148,7 @@ export function mainScreenBiomeForPlayer(
 ): BiomeId {
   const stars = playerName ? playerBiomeStars[playerName] : undefined;
   let highestCompletedIndex = -1;
-  const ids = listBiomeIds();
+  const ids = CAMPAIGN_ORDER;
   for (let index = 0; index < ids.length; index += 1) {
     const id = ids[index]!;
     if (starCountForLabel(stars, BIOME_SCREEN_ART[id].label) > 0) {

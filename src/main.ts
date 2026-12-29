@@ -202,13 +202,8 @@ import { loadLeaderboard } from "./leaderboard/client";
 import { renderWelcomeLeaderboard, toggleHall } from "./leaderboard/render";
 import { createRunEndScreen } from "./ui/RunEndScreen";
 import type { LeaderboardEntry, PlayerBiomeStars } from "./leaderboard/contract";
-import {
-  biomeCampaignFloorCount,
-  biomeCampaignParams,
-  biomeDifficultyRank,
-  nextBiomeId,
-} from "./systems/BiomeCampaign";
-import { mapLanguage, parseBiomeId, type BiomeId } from "./systems/BiomeIdentity";
+import { biomeCampaignFloorCount, biomeCampaignParams, nextBiomeId } from "./systems/BiomeCampaign";
+import { CAMPAIGN_ORDER, mapLanguage, parseBiomeId, type BiomeId } from "./systems/BiomeIdentity";
 import { closeThreshold, holdThreshold, turnMap } from "./ui/Threshold";
 import { renderBiomePicker as fillBiomePicker } from "./ui/BiomePicker";
 import { uploadEnemyAtlas } from "./world/EnemyAtlasUpload";
@@ -1098,8 +1093,10 @@ function startNewGameWithBiome(biomeId: BiomeId): void {
   }).then((result) => {
     setWelcomeTransitionBusy(false);
     if (result.kind !== "entered-play") return;
+    const floors = biomeCampaignFloorCount(biomeId);
+    const es = mapLanguage === "es";
     setStatus(
-      `Level ${biomeDifficultyRank(biomeId) + 1} · ${getDungeonMood(biomeId).label} · ${biomeCampaignFloorCount(biomeId)} floor${biomeCampaignFloorCount(biomeId) === 1 ? "" : "s"}.`,
+      `${es ? "Nivel" : "Level"} ${CAMPAIGN_ORDER.indexOf(biomeId) + 1} · ${getDungeonMood(biomeId).label} · ${floors} ${es ? "piso" : "floor"}${floors === 1 ? "" : "s"}.`,
     );
   });
 }

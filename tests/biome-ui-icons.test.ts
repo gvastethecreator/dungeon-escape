@@ -37,11 +37,11 @@ describe("biome picker icons", () => {
     const stars = expandBiomeStars({ Molten: 2, Frost: 1, Ancient: 1 });
     expect(stars).toHaveLength(4);
     expect(stars.map((star) => star.label)).toEqual(
-      ["ancient", "molten", "molten", "frost"].map((id) => getBiomeIdentity(id as BiomeId).label),
+      ["ancient", "frost", "molten", "molten"].map((id) => getBiomeIdentity(id as BiomeId).label),
     );
     expect(new Set(stars.map((star) => star.color)).size).toBe(3);
-    expect(stars[1]?.color).toBe(biomeHoverColor("molten"));
+    expect(stars[1]?.color).toBe(biomeHoverColor("frost"));
     expect(stars[2]?.color).toBe(biomeHoverColor("molten"));
-    expect(stars[3]?.color).toBe(biomeHoverColor("frost"));
+    expect(stars[3]?.color).toBe(biomeHoverColor("molten"));
   });
 });

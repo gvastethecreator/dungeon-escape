@@ -1,4 +1,11 @@
-import { isBiomeId, listBiomeIdentities, listBiomeIds, type BiomeId } from "./BiomeIdentity";
+import {
+  CAMPAIGN_ORDER,
+  getBiomeIdentity,
+  isBiomeId,
+  listBiomeIdentities,
+  listBiomeIds,
+  type BiomeId,
+} from "./BiomeIdentity";
 
 /** UI accent for biome picker hover/focus and leaderboard stars. */
 export const BIOME_HOVER_COLOR: Record<BiomeId, string> = {
@@ -43,7 +50,7 @@ export function biomeColorFromLabel(label: string): string {
 
 /**
  * Expand saved biome star counts into ordered glyphs for a single row.
- * Order follows the canonical biome roster; each clear is one star.
+ * Order follows the campaign; each clear is one star.
  */
 export function expandBiomeStars(
   playerStars: Record<string, number>,
@@ -51,7 +58,8 @@ export function expandBiomeStars(
   const remaining = { ...playerStars };
   const stars: { label: string; color: string; id: BiomeId | null }[] = [];
 
-  for (const biome of listBiomeIdentities()) {
+  for (const id of CAMPAIGN_ORDER) {
+    const biome = getBiomeIdentity(id);
     const count = Math.max(0, Math.floor(remaining[biome.scoreKey] ?? 0));
     delete remaining[biome.scoreKey];
     for (let i = 0; i < count; i += 1) {

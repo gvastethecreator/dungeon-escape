@@ -85,7 +85,7 @@ describe("persistent leaderboard UI", () => {
       expect(COPY.end.finalBiomeSaved).toBe("Completaste el último mapa.");
       setMapLanguage("en");
       expect(COPY.end.nextRun).toBe("Next run");
-      expect(COPY.end.nextBiome("Vault of Bones")).toBe("Next · Vault of Bones");
+      expect(COPY.end.nextBiome("King's Basement")).toBe("Next · King's Basement");
       expect(COPY.end.finalBiomeSaved).toBe("Final biome cleared.");
     } finally {
       setMapLanguage(initial);

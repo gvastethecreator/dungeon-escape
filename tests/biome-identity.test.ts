@@ -21,16 +21,19 @@ describe("biome identity", () => {
   test("owns stable IDs, order and labels", () => {
     expect(listBiomeIds()).toEqual(ALL_BIOMES);
     for (const language of ["en", "es"] as const) {
-      const initials = new Set<string>();
+      const labels = new Set<string>();
       for (const id of ALL_BIOMES) {
         const map = getBiomeIdentity(id);
         expect(id[0].toUpperCase() + id.slice(1)).toBe(map.scoreKey);
-        const words = map[language].split(" ");
-        expect(words.length).toBeGreaterThanOrEqual(2);
-        expect(words.length).toBeLessThanOrEqual(4);
-        initials.add(words[0]);
+        const title = map[language];
+        if (id === "backrooms") expect(title).toBe("? ? ? ? ?");
+        else {
+          expect(title.split(" ").length).toBeGreaterThanOrEqual(2);
+          expect(title.split(" ").length).toBeLessThanOrEqual(id === "sunken" ? 5 : 4);
+        }
+        labels.add(title);
       }
-      expect(initials.size).toBe(ALL_BIOMES.length);
+      expect(labels.size).toBe(ALL_BIOMES.length);
     }
     expect(Object.isFrozen(listBiomeIds())).toBe(true);
     expect(Object.isFrozen(getBiomeIdentity("grim"))).toBe(true);

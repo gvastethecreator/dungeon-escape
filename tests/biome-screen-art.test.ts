@@ -36,7 +36,7 @@ describe("biome screen art", () => {
       },
     };
     expect(mainScreenBiomeForPlayer(null, stars)).toBe("ancient");
-    expect(mainScreenBiomeForPlayer("Cristian", stars)).toBe("frost");
+    expect(mainScreenBiomeForPlayer("Cristian", stars)).toBe("grim");
     expect(mainScreenBiomeForPlayer("Other player", stars)).toBe("ancient");
   });
 

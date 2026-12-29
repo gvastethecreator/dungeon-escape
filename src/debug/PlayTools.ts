@@ -7,7 +7,7 @@ import type { PlayRuntimeSnapshot } from "../game/PlayRuntime";
 import { PLAYER_COMBAT_EYE_HEIGHT } from "../player/CombatPose";
 import type { FirstPersonController, ControllerPose } from "../player/FirstPersonController";
 import { biomeCampaignFloorCount, nextBiomeId } from "../systems/BiomeCampaign";
-import { type BiomeId, isBiomeId, listBiomeIds, mapLanguage } from "../systems/BiomeIdentity";
+import { type BiomeId, isBiomeId, CAMPAIGN_ORDER, mapLanguage } from "../systems/BiomeIdentity";
 import type { PauseSession } from "../ui/PauseSession";
 import { KEY_ORDER } from "../ui/copy";
 import type { DungeonWorld } from "../world/DungeonWorld";
@@ -241,7 +241,7 @@ export class PlayTools {
     const d = this.p.dungeon();
     const { position, lookPitch: pitch, lookYaw: yaw } = this.p.controller.getState();
     return {
-      map: this.p.biome() ?? listBiomeIds()[0],
+      map: this.p.biome() ?? CAMPAIGN_ORDER[0],
       seed: d?.floor?.rootSeed ?? d?.seed ?? "sundial",
       floor: d?.floor?.index ?? 0,
       flight: this.sandbox.flight,
@@ -399,7 +399,7 @@ export class PlayTools {
         ready: p.ready() && this.floor === undefined,
         open: this.open,
         paused: this.paused,
-        maps: listBiomeIds(),
+        maps: CAMPAIGN_ORDER,
         flags: { ...sandbox.flags },
         look: { ...scope.look },
         speed: p.controller.speedScale,
@@ -424,7 +424,7 @@ export class PlayTools {
         const b = this.current();
         return b.floor + 1 < biomeCampaignFloorCount(b.map)
           ? this.go(b.map, b.seed, b.floor + 1)
-          : this.go(nextBiomeId(b.map) ?? listBiomeIds()[0], b.seed);
+          : this.go(nextBiomeId(b.map) ?? CAMPAIGN_ORDER[0], b.seed);
       },
       jump: (target: Target, index = 0) => this.jump(target, index),
       pose: (pose: ControllerPose) => this.place(pose),

@@ -4,28 +4,43 @@ export function setMapLanguage(language: "en" | "es") {
   mapLanguage = language;
 }
 
+// Keep this roster in its original order for seeds, difficulty, atlas rows and v13 saves.
 // The Hall stores the original case-sensitive keys across locales and versions.
 const BIOME_IDENTITY_SOURCE = [
-  { id: "ancient", scoreKey: "Ancient", en: "Vault of Bones", es: "Bóveda de huesos" },
-  { id: "molten", scoreKey: "Molten", en: "Chains Above Fire", es: "Cadenas sobre fuego" },
-  { id: "frost", scoreKey: "Frost", en: "Winter's Blue Vigil", es: "Vigilia de hielo" },
-  { id: "grim", scoreKey: "Grim", en: "Procession of the Damned", es: "Cortejo de condenados" },
-  { id: "verdant", scoreKey: "Verdant", en: "Where Roots Feast", es: "Raíces hambrientas" },
-  { id: "ash", scoreKey: "Ash", en: "Last of the Pyres", es: "Última pira" },
-  { id: "iron", scoreKey: "Iron", en: "Gaol of Hooks", es: "Prisión de garfios" },
-  { id: "obsidian", scoreKey: "Obsidian", en: "Altar of Black Glass", es: "Altar de vidrio negro" },
-  { id: "sunken", scoreKey: "Sunken", en: "Beneath the Cistern", es: "Bajo la cisterna" },
-  { id: "fungal", scoreKey: "Fungal", en: "Choir of Spores", es: "Coro de esporas" },
+  { id: "ancient", scoreKey: "Ancient", en: "King's Basement", es: "El sótano del rey" },
+  { id: "molten", scoreKey: "Molten", en: "The Cauldron", es: "El caldero" },
+  { id: "frost", scoreKey: "Frost", en: "Below Zero", es: "Bajo cero" },
+  { id: "grim", scoreKey: "Grim", en: "Midnight Mass", es: "Misa de medianoche" },
+  { id: "verdant", scoreKey: "Verdant", en: "No Man's Garden", es: "El jardín de nadie" },
+  { id: "ash", scoreKey: "Ash", en: "Abandoned Ruins", es: "Ruinas abandonadas" },
+  { id: "iron", scoreKey: "Iron", en: "The Slaughterhouse", es: "El matadero" },
+  { id: "obsidian", scoreKey: "Obsidian", en: "Ghostlight Prison", es: "Prisión de luz espectral" },
+  { id: "sunken", scoreKey: "Sunken", en: "The Drowned Passage", es: "El pasaje de los ahogados" },
+  { id: "fungal", scoreKey: "Fungal", en: "Caves of the Rotten", es: "Cuevas de los podridos" },
   {
     id: "backrooms",
     scoreKey: "Backrooms",
-    en: "Halls of False Day",
-    es: "Pasillos del falso día",
+    en: "? ? ? ? ?",
+    es: "? ? ? ? ?",
   },
 ] as const;
 
 export type BiomeIdentity = (typeof BIOME_IDENTITY_SOURCE)[number] & { readonly label: string };
 export type BiomeId = BiomeIdentity["id"];
+
+export const CAMPAIGN_ORDER: readonly BiomeId[] = Object.freeze([
+  "ancient",
+  "ash",
+  "frost",
+  "molten",
+  "grim",
+  "verdant",
+  "iron",
+  "obsidian",
+  "sunken",
+  "fungal",
+  "backrooms",
+]);
 
 const BIOME_IDENTITIES = Object.freeze(
   BIOME_IDENTITY_SOURCE.map((identity) =>
