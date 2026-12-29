@@ -1,13 +1,8 @@
-import {
-  updatePlayerIdentity,
-  writePlayerProfile,
-  type PlayerProfile,
-} from "../game/PlayerProfile";
+import { writePlayerProfile, type PlayerProfile } from "../game/PlayerProfile";
 import { loadLeaderboard } from "../leaderboard/client";
 import {
   computeLeaderboardScore,
   LEADERBOARD_MAX_LIMIT,
-  normalizePlayerName,
   type LeaderboardEntry,
   type LeaderboardSubmissionInput,
 } from "../leaderboard/contract";
@@ -44,21 +39,18 @@ function showRank(
 }
 
 /** One form, mounted in the active results surface. Ignore replies for an earlier map. */
-export function createEscapeScore(profile: { current: PlayerProfile }, syncName: () => void) {
+export function createEscapeScore(profile: { readonly current: PlayerProfile }) {
   const {
     endLeaderboardForm: form,
-    leaderboardName: name,
     leaderboardSubmit: submit,
     leaderboardSubmitStatus: status,
   } = elements;
-  const label = form.querySelector("label")!;
+  const label = form.querySelector<HTMLElement>("#leaderboard-score")!;
   const list = form.querySelector("ol")!;
 
   function close() {
-    name.value = "";
     form.hidden = true;
     form.onsubmit = null;
-    name.oninput = null;
   }
 
   function show(
@@ -66,28 +58,20 @@ export function createEscapeScore(profile: { current: PlayerProfile }, syncName:
     next: HTMLButtonElement,
     saved?: (entry: LeaderboardEntry) => void,
   ) {
-    let request: LeaderboardSubmissionInput | undefined;
     let ranked = false;
     const es = form.matches(":lang(es)");
     const guest = (es ? "Invitado " : "Guest ") + result.runId.slice(-6).toUpperCase();
-    const hint = es ? "En blanco se guarda como " + guest : "Leave blank to save as " + guest;
+    const { name, autoSubmitScores } = profile.current;
+    const submission = { ...result, playerName: name || guest };
     const hall = es ? "Clasificación" : COPY.leaderboard.title;
     const score = points(computeLeaderboardScore(result), es);
     form.hidden = false;
     list.replaceChildren();
     list.setAttribute("aria-label", hall);
-    label.textContent = (es ? "Tu nombre en la clasificación" : "Leaderboard name") + " · " + score;
-    name.value = profile.current.name;
-    name.disabled = false;
-    name.removeAttribute("aria-invalid");
-    name.placeholder = es ? "Hasta 20 caracteres" : "Up to 20 characters";
+    label.textContent = submission.playerName + " · " + score;
     submit.disabled = false;
-    submit.textContent = es ? "Guardar" : COPY.leaderboard.submit;
-    status.textContent = hint;
-    name.oninput = () => {
-      name.removeAttribute("aria-invalid");
-      status.textContent = name.value.trim() ? "" : hint;
-    };
+    submit.textContent = es ? "Publicar puntaje" : COPY.leaderboard.submit;
+    status.textContent = "";
 
     function retry(message: string) {
       submit.disabled = false;
@@ -98,34 +82,16 @@ export function createEscapeScore(profile: { current: PlayerProfile }, syncName:
     }
 
     function send() {
-      if (submit.disabled) return true;
-      const playerName = normalizePlayerName(name.value.trim() || guest);
-      if (!playerName) {
-        name.setAttribute("aria-invalid", "true");
-        status.textContent = es
-          ? "Empezá con una letra o número. También se admite espacio y . _ ' -"
-          : "Start with a letter or number. Spaces and . _ ' - are allowed.";
-        name.focus();
-        return false;
-      }
-      if (!request) {
-        request = { ...result, playerName };
-        if (!profile.current.name) {
-          profile.current = updatePlayerIdentity(profile.current, playerName)!;
-          syncName();
-        }
-      }
+      if (submit.disabled) return;
       const localSaved = writePlayerProfile(profile.current);
-      name.disabled = true;
       submit.disabled = true;
       status.textContent = es ? "Guardando…" : COPY.leaderboard.saving;
       if (document.activeElement === document.body || form.contains(document.activeElement))
         next.focus();
-      void save(request, localSaved);
-      return true;
+      void save(localSaved);
     }
 
-    async function save(submission: LeaderboardSubmissionInput, localSaved: boolean) {
+    async function save(localSaved: boolean) {
       if (!ranked) {
         let entry: LeaderboardEntry;
         try {
@@ -167,12 +133,11 @@ export function createEscapeScore(profile: { current: PlayerProfile }, syncName:
       send();
     }
     form.onsubmit = onSubmit;
-    if (profile.current.name) send();
-    else if (form.checkVisibility()) name.focus();
+    if (autoSubmitScores) send();
 
-    // Only the intermediate map's Next map button also confirms a name.
-    return function submitForNextMap() {
-      if (form.onsubmit !== onSubmit || (!request && !send())) return false;
+    // Continuing never opts the player into the leaderboard.
+    return function leaveResults() {
+      if (form.onsubmit !== onSubmit) return false;
       close();
       return true;
     };

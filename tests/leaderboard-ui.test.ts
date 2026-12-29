@@ -24,7 +24,7 @@ describe("persistent leaderboard UI", () => {
     expect(source).not.toContain("void refreshLeaderboard();\nconst localContinue");
   });
 
-  test("victory captures a bounded name and presents the trusted score", async () => {
+  test("victory presents the trusted score without prompting for a name", async () => {
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
     const source = await Bun.file(new URL("../src/ui/RunEndScreen.ts", import.meta.url)).text();
     const controller = await Bun.file(
@@ -36,8 +36,9 @@ describe("persistent leaderboard UI", () => {
     expect(host).toContain('id="end-leaderboard-delta"');
     expect(host).toContain('id="end-leaderboard-form"');
     expect(host).toContain('id="end-leaderboard-note"');
-    expect(host).toContain('id="leaderboard-name"');
-    expect(host).toContain('maxlength="20"');
+    expect(host).not.toContain('id="leaderboard-name"');
+    expect(host).toContain('id="leaderboard-score"');
+    expect(host).toMatch(/id="welcome-profile-name"[^>]*maxlength="20"/);
     expect(host).toContain('id="leaderboard-submit"');
     expect(controller).toContain("compareLeaderboardScore(");
     expect(source).toContain("new RoundResultsController((limit) => loadLeaderboard(limit))");
@@ -52,13 +53,18 @@ describe("persistent leaderboard UI", () => {
     const score = await Bun.file(new URL("../src/ui/EscapeScore.ts", import.meta.url)).text();
     expect(endScreen).toContain("showMapScore");
     expect(score).toContain("await saveEscape(submission)");
-    expect(score).toContain("if (profile.current.name) send()");
+    expect(score).toContain("if (autoSubmitScores) send()");
+    expect(endScreen).toContain("if (autoSubmitScores) queueEscape(");
+    expect(score).toContain("playerName: name || guest");
+    expect(score).not.toContain("updatePlayerIdentity");
+    expect(score.slice(score.indexOf("return function leaveResults"))).not.toContain("send()");
     expect(source).toContain("void refreshLeaderboard()");
     expect(endScreen).toContain('runSource: "campaign"');
     expect(endScreen).toContain("isLeaderboardEligible(run.source)");
     expect(source).toContain('setRunSource("custom"');
     expect(copy).toContain("Practice only.");
-    expect(endScreen).toMatch(/mode === "dead"[\s\S]*elements\.leaderboardName/);
+    expect(endScreen).toMatch(/mode === "dead"[\s\S]*elements\.retry\.focus\(\)/);
+    expect(endScreen).not.toContain("elements.leaderboardSubmit.focus()");
   });
 
   test("after Hall save, victory offers the next campaign biome", async () => {
@@ -136,13 +142,15 @@ describe("persistent leaderboard UI", () => {
     expect(shell).toMatch(
       /function showHome[\s\S]*welcomeLeaderboard\.hidden = false[\s\S]*classList\.add\("is-ranked"\)/,
     );
-    expect(shell).toMatch(/hydrateWelcome\(\);[^{}]*void refreshLeaderboard\(\);/);
+    expect(shell).toMatch(
+      /hydrateWelcome\(\);[\s\S]*?void refreshLeaderboard\(\);\s*shell\?\.classList\.add\("is-welcome"\)/,
+    );
     expect(source).toMatch(
       /setWelcomeOpen[\s\S]*showWelcomeHome\(\);[\s\S]*void refreshLeaderboard\(\);/,
     );
   });
 
-  test("responsive styles stack the ranking and name form", async () => {
+  test("responsive styles stack the ranking and score form", async () => {
     const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
     expect(css).toContain(".welcome-leaderboard");
     expect(css).toContain(

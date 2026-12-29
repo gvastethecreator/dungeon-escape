@@ -1815,23 +1815,6 @@ body {
   justify-content: center;
   gap: 22px;
 }
-.welcome-profile__form {
-  display: grid;
-  align-items: center;
-  gap: 10px 26px;
-  margin-top: 27px;
-  text-align: left;
-}
-#welcome-profile-status:empty {
-  display: none;
-}
-#welcome-profile-name[aria-invalid="true"] {
-  box-shadow: 0 0 0 3px #f28a64;
-}
-.welcome-profile__form:has([aria-invalid="true"]) #welcome-profile-status {
-  color: #ffaf86;
-  text-align: center;
-}
 .welcome-biome-picker {
   /* Keep the hall's fit on small screens, cap the combined zoom on large ones. */
   --type-zoom: min(1.2, var(--panel-zoom));
@@ -2996,9 +2979,13 @@ body:has(.play-vitals.is-wide):has(.item-break:not([hidden]) .break-fragment) {
   color: var(--quiet);
 }
 .end-leaderboard-form {
-  display: grid;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 2px 14px;
-  text-align: left;
+  text-align: center;
+  overflow-wrap: anywhere;
   font-size: 16px;
 }
 #leaderboard-submit-status {
@@ -3226,14 +3213,7 @@ body:has(.item-break:not([hidden]) .break-line:not(:empty)) .pickup-feedback {
   left: -50%;
   top: -34%;
 }
-/* Automatic submissions keep their status and recovery action. */
-.end-leaderboard-form:has(#leaderboard-name:disabled) {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-}
-.end-leaderboard-form:has(#leaderboard-name:disabled)
-  :is(label, #leaderboard-name, #leaderboard-submit:disabled),
+.end-leaderboard-form:has(#leaderboard-submit:disabled) #leaderboard-score,
 [data-end="won"] #end-next-biome:disabled,
 .welcome-leaderboard.is-expanded #leaderboard-status,
 .end-leaderboard-form:not([hidden]):has(#leaderboard-submit:enabled) ~ .end-actions button:before,

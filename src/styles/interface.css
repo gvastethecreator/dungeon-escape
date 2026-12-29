@@ -514,13 +514,6 @@ body:has(.map-panel.is-expanded, .folding-plan) .item-break {
   }
 }
 
-:is(.end-overlay, .map-results) .end-leaderboard-form {
-  & #leaderboard-submit-status,
-  & .name-pad small {
-    font-size: var(--type-body, 0.86em);
-  }
-  & .name-pad .chosen {
-    background: var(--accent);
-    color: var(--ground);
-  }
+:is(.end-overlay, .map-results) .end-leaderboard-form #leaderboard-submit-status {
+  font-size: var(--type-body, 0.86em);
 }

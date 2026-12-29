@@ -68,8 +68,6 @@ export function bindMenuLanguage(welcome: HTMLElement) {
     label("#welcome-new strong", es ? "Empezar partida" : "Start game");
     label("#welcome-profile-edit", es ? "Ajustes" : "Settings");
     label("#welcome-profile-title", es ? "Ajustes" : "Settings");
-    label(".welcome-profile__name span", es ? "Nombre" : "Name");
-    label("#welcome-profile-submit", es ? "Guardar nombre" : "Save name");
     label("#welcome-profile-back", es ? "Volver" : "Back");
     label("#hall-back", es ? "Volver" : "Back");
     label("#biome-picker-back", es ? "Volver" : "Back");

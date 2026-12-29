@@ -2,11 +2,13 @@ import type { InputFrame } from "../input";
 import "../styles/name-pad.css";
 
 let pad: HTMLElement | undefined;
+let listeners: AbortController;
 let cursor = 0;
 let upper = true;
 
 export function closeNamePad(): boolean {
   if (!pad) return false;
+  listeners.abort();
   pad.remove();
   pad = undefined;
   return true;
@@ -29,8 +31,9 @@ export function openNamePad(field: HTMLInputElement) {
   hint.textContent = es ? "A · Elegir    B · Cerrar" : "A · Select    B · Close";
   grid.append(hint);
   field.form!.append(grid);
-  field.addEventListener("blur", closeNamePad, { once: true });
-  field.addEventListener("keydown", closeNamePad, { once: true });
+  listeners = new AbortController();
+  field.addEventListener("blur", closeNamePad, { signal: listeners.signal });
+  field.addEventListener("keydown", closeNamePad, { signal: listeners.signal });
   pad = grid;
   return grid;
 }

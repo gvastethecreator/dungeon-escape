@@ -80,14 +80,6 @@
   font-size: round(1.4em, var(--type-step));
 }
 
-dialog.map-results:has(.name-pad) {
-  font-size: max(var(--type-step), round(clamp(15px, 2.3vh, 27px), var(--type-step)));
-}
-
-dialog.map-results .end-leaderboard-form label {
-  font-size: inherit;
-}
-
 .map-results > div > button {
   font: inherit;
   font-size: var(--type-action);

@@ -116,10 +116,13 @@ describe("pause options behavior", () => {
     );
   });
 
-  test("auto-saves a completed campaign with the persisted player identity", async () => {
+  test("only submits on consent and keeps retries available after failure", async () => {
     const score = await Bun.file(new URL("../src/ui/EscapeScore.ts", import.meta.url)).text();
-    expect(score).toContain("if (profile.current.name) send()");
-    expect(score).toContain("name.disabled = true");
+    expect(score).toContain("if (autoSubmitScores) send()");
+    expect(score).toMatch(/function onSubmit[^}]*send\(\)/);
+    expect(score).toMatch(/function send[^}]*submit\.disabled = true/);
+    expect(score).toMatch(/function retry[^}]*submit\.disabled = false/);
+    expect(score).toContain("if (!ranked)");
     expect(score).toContain("Retry save");
   });
 });

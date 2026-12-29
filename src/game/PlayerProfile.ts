@@ -8,8 +8,10 @@ export const UNLOCK_ALL_BIOMES_PROFILE_NAME = "unlock";
 
 export interface PlayerProfile {
   version: typeof PLAYER_PROFILE_VERSION;
-  /** Empty until the first campaign escape is signed. */
+  /** Empty on a fresh start or a continued unsigned save. */
   name: string;
+  /** Older names came from the Hall. Local names do not authorize publishing. */
+  autoSubmitScores: boolean;
   hasCompletedRun: boolean;
   /** A migrated profile may have gaps below this rank. Authorize starts by id. */
   unlockedBiomes: readonly BiomeId[];
@@ -84,7 +86,7 @@ function parseClears(value: unknown): Partial<Record<BiomeId, number>> | null {
 function parseProfile(value: unknown): PlayerProfile | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const raw = value as Record<string, unknown>;
-  const name = raw.name === "" ? "" : normalizePlayerName(raw.name);
+  const name = raw.name === undefined || raw.name === "" ? "" : normalizePlayerName(raw.name);
   const clears = parseClears(raw.clears);
   if (
     raw.version !== PLAYER_PROFILE_VERSION ||
@@ -101,10 +103,14 @@ function parseProfile(value: unknown): PlayerProfile | null {
   const grants = readUnlocks(raw.unlockedBiomes, raw.highestUnlockedRank, clears);
   if (!grants) return null;
   const hasCompletedRun =
-    raw.hasCompletedRun === true || raw.highestUnlockedRank > 0 || Object.keys(clears).length > 0;
+    raw.hasCompletedRun === true ||
+    (raw.hasCompletedRun === undefined && raw.highestUnlockedRank > 0) ||
+    Object.keys(clears).length > 0;
   return {
     version: PLAYER_PROFILE_VERSION,
     name,
+    autoSubmitScores:
+      !!name && (raw.autoSubmitScores === undefined || raw.autoSubmitScores === true),
     hasCompletedRun,
     ...grants,
     clears,
@@ -124,6 +130,7 @@ function initialProfile(name: string, updatedAt: number): PlayerProfile {
   return {
     version: PLAYER_PROFILE_VERSION,
     name,
+    autoSubmitScores: false,
     hasCompletedRun: false,
     ...access(isUnlockAllBiomesProfileName(name) ? CAMPAIGN_ORDER : ["ancient"]),
     clears: {},
@@ -139,7 +146,13 @@ export function updatePlayerIdentity(
   const name = normalizePlayerName(inputName);
   if (!name) return null;
   const grants = isUnlockAllBiomesProfileName(name) ? access(CAMPAIGN_ORDER) : {};
-  return { ...profile, name, ...grants, updatedAt };
+  return {
+    ...profile,
+    name,
+    autoSubmitScores: name === profile.name && profile.autoSubmitScores,
+    ...grants,
+    updatedAt,
+  };
 }
 
 export function isBiomeUnlocked(profile: PlayerProfile, biomeId: BiomeId): boolean {
@@ -189,7 +202,8 @@ export function loadCampaignPlayer(storage?: StoragePort): PlayerProfile {
   if (saved) return saved;
   try {
     const legacy = (storage ?? localStorage).getItem("dungeon-escape:leaderboard-name");
-    if (legacy) return initialProfile(normalizePlayerName(legacy) ?? "", Date.now());
+    const name = normalizePlayerName(legacy);
+    if (name) return { ...initialProfile(name, Date.now()), autoSubmitScores: true };
   } catch {
     // Storage can be disabled even for reads.
   }

@@ -109,6 +109,9 @@
                   <p id="welcome-save-details"></p>
                   <p id="welcome-save-meta"></p>
                 </section>
+                <p id="welcome-greeting" hidden>
+                  <span data-es="Hola, ">Welcome, </span><bdi></bdi>
+                </p>
                 <nav class="welcome-menu" aria-label="Main menu">
                   <button
                     id="welcome-continue"
@@ -189,30 +192,6 @@
                     <h2 id="welcome-profile-title">Settings</h2>
                   </div>
                 </header>
-                <form id="welcome-profile-form" class="welcome-profile__form" novalidate>
-                  <label class="welcome-profile__name">
-                    <span>Name</span>
-                    <input
-                      id="welcome-profile-name"
-                      name="player-name"
-                      type="text"
-                      autocomplete="nickname"
-                      minlength="1"
-                      maxlength="20"
-                      placeholder="Wanderer"
-                      aria-describedby="welcome-profile-status"
-                      required
-                    />
-                  </label>
-                  <p id="welcome-profile-status" class="welcome-profile__status" role="status"></p>
-                  <button
-                    id="welcome-profile-submit"
-                    type="submit"
-                    class="welcome-menu__item welcome-menu__item--primary"
-                  >
-                    SAVE NAME
-                  </button>
-                </form>
               </div>
               <div
                 id="welcome-biome-picker"
@@ -638,6 +617,11 @@
 
           <fieldset id="pause-settings" class="options-fx">
             <legend>Settings</legend>
+            <button type="button" id="rename-player" aria-haspopup="dialog">
+              <span data-es="Nombre del jugador">Player name</span>
+              <bdi></bdi>
+              <span data-es="Editar">Edit</span>
+            </button>
             <div class="settings-pages" role="group" aria-label="Settings pages">
               <button
                 type="button"
@@ -1512,17 +1496,11 @@
           </dl>
           <p id="end-leaderboard-note" class="end-leaderboard-note" hidden role="status"></p>
           <form id="end-leaderboard-form" class="end-leaderboard-form" hidden novalidate>
-            <label for="leaderboard-name">Leaderboard name</label>
+            <p id="leaderboard-score"></p>
             <div class="end-leaderboard-form__row">
-              <input
-                id="leaderboard-name"
-                name="playerName"
-                type="text"
-                maxlength="20"
-                autocomplete="off"
-                aria-describedby="leaderboard-submit-status"
-              />
-              <button id="leaderboard-submit" type="submit">Save score</button>
+              <button id="leaderboard-submit" type="submit" aria-describedby="leaderboard-score">
+                Publish score
+              </button>
             </div>
             <ol class="escape-ranks"></ol>
             <p id="leaderboard-submit-status" role="status" aria-live="polite"></p>
@@ -1538,6 +1516,32 @@
         </div>
       </section>
     </main>
+    <dialog id="player-name-dialog" aria-labelledby="player-name-title">
+      <form id="welcome-profile-form" novalidate>
+        <h2 id="player-name-title"></h2>
+        <label for="welcome-profile-name" data-es="Nombre del jugador">Player name</label>
+        <input
+          id="welcome-profile-name"
+          type="text"
+          autocomplete="nickname"
+          maxlength="20"
+          aria-describedby="player-name-hint welcome-profile-status"
+          required
+          autofocus
+        />
+        <p
+          id="player-name-hint"
+          data-es="Se guarda en este dispositivo. Vos elegís cuándo publicar tu puntaje."
+        >
+          Saved on this device. You choose when to share your score.
+        </p>
+        <p id="welcome-profile-status" role="status"></p>
+        <button id="welcome-profile-submit" type="submit" data-es="Guardar nombre">
+          Save name
+        </button>
+        <button id="player-name-back" type="button" data-es="Volver">Back</button>
+      </form>
+    </dialog>
 
     <script>
       // Keep reload reachable even when the first module never arrives.

@@ -14,10 +14,10 @@
 
 ## Names and score recovery
 
-- New players can start without a profile step. The first campaign gate they cross alive opens a focused name field in the results. Each intermediate map ranks its own time and distance. The final gate keeps the campaign totals.
-- Enter a name of up to 20 characters or leave the field blank for the displayed guest name. Confirm with **Save** or Enter in the field. Between maps, **Next map** also confirms the name. Leaving the final results for the menu or a new run discards an unconfirmed name without submitting a score. With a gamepad, use the directional pad to choose letters, A to select, and OK to save. B closes the keyboard.
-- The menu lets players change the name used for future escapes. Unlocks stay with the browser profile. Older profile names and leaderboard entries still work. Portrait art remains in the asset pack.
-- A saved name signs subsequent escapes automatically. The final crossing queues that score locally before the checkpoint retires. Submission still starts at results. If the walk is interrupted, use the menu retry. Results show the server rank, including positions beyond the main menu’s top eight.
+- **Start game** asks for a name only when the local profile has none. Enter up to 20 characters and choose **Save name** or press Enter. Back cancels without changing a saved run. On a gamepad, use the directional pad to choose letters, A to select and OK to save. B closes the keyboard.
+- **Settings → Player name** lets you edit the name without changing your progress. The name stays on this device until you choose **Publish score**. Continuing an older unnamed save skips name entry and offers a guest signature at results.
+- Each intermediate map ranks its own time and distance. The final gate keeps the campaign totals. **Next map** continues without publishing. Results show the server rank, including positions beyond the main menu’s top eight.
+- Previously saved leaderboard names still sign escapes automatically until renamed. For those profiles, the final crossing queues the score locally before the checkpoint retires and submits it at results. If the walk is interrupted, use the menu retry.
 - A failed score can be retried in results or from the main menu. The browser keeps pending scores when local storage is available. The checkpoint and retries share the same run ID, so crossing the same gate after a reload cannot duplicate its score.
 
 ## Local use

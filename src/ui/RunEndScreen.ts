@@ -41,13 +41,11 @@ export interface RunEndScreenPorts {
     readonly difficulty: number;
     readonly hallRunId: string;
   };
-  profile: { current: PlayerProfile };
+  profile: { readonly current: PlayerProfile };
   setMusicBed: (track: MusicTrack | null) => void;
   setActiveBiomeMusic: () => void;
   canEnablePlayController: () => boolean;
   recordPlayerRunCompleted: () => void;
-  syncPlayerProfileUi: () => void;
-  renderBiomePicker: () => void;
   playCue: (cue: "mode") => void;
 }
 
@@ -58,10 +56,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     seedSalt: 43,
   });
   const roundResults = new RoundResultsController((limit) => loadLeaderboard(limit));
-  const scoreForm = createEscapeScore(profile, () => {
-    ports.syncPlayerProfileUi();
-    ports.renderBiomePicker();
-  });
+  const scoreForm = createEscapeScore(profile);
 
   function escape(seconds: number, distance: number) {
     return {
@@ -271,10 +266,6 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
   function focusEndAction(): void {
     if (elements.endOverlay.hidden || death.running) return;
     if (elements.shell.dataset.mode === "dead" || run.source === "custom") elements.retry.focus();
-    else if (!elements.endLeaderboardForm.hidden && !elements.leaderboardName.disabled)
-      elements.leaderboardName.focus();
-    else if (!elements.endLeaderboardForm.hidden && !elements.leaderboardSubmit.disabled)
-      elements.leaderboardSubmit.focus();
     else if (!elements.endNextBiome.hidden && !elements.endNextBiome.disabled)
       elements.endNextBiome.focus();
     else elements.newDungeon.focus();
@@ -284,9 +275,8 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     death,
     prepareVictory,
     queueFinalScore(seconds: number, distance: number) {
-      // Unsigned players still choose their name in the results form.
-      const playerName = profile.current.name;
-      if (playerName) queueEscape({ ...escape(seconds, distance), playerName });
+      const { name, autoSubmitScores } = profile.current;
+      if (autoSubmitScores) queueEscape({ ...escape(seconds, distance), playerName: name });
     },
     showDeath: () => showEndOverlay("dead", true),
     closeEndOverlay,

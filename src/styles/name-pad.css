@@ -1,3 +1,91 @@
+#welcome-greeting {
+  margin: 0 0 1.25vh;
+  color: var(--accent);
+  font-size: var(--type-body);
+  overflow-wrap: anywhere;
+}
+
+#player-name-dialog {
+  color: var(--ink);
+  background: transparent;
+  padding: 0;
+  border: 0;
+  width: min(94vw, 36em);
+  max-height: 96dvh;
+  font: var(--type-body)/1.25 var(--font-pixel);
+  text-align: center;
+  text-shadow: 0 2px 4px #000;
+
+  &::backdrop {
+    background: radial-gradient(ellipse, #090706 18%, #090706e6 64%, #090706ab);
+    backdrop-filter: blur(6px);
+  }
+
+  & form {
+    display: grid;
+    justify-items: center;
+    gap: 0.55em;
+    padding: 0.4em;
+  }
+
+  & h2 {
+    margin: 0 0 0.24em;
+    font: min(6vh, 7vw, 64px)/1.15 var(--font-gothic);
+  }
+
+  & input {
+    font: 1.35em var(--font-pixel);
+    border: 0;
+    color: var(--ink);
+    background: #191817;
+    caret-color: var(--accent);
+    padding: 0.38em;
+    width: min(100%, 16em);
+    min-width: 0;
+    text-align: center;
+    user-select: text;
+    cursor: text;
+    &:focus {
+      background: var(--choice);
+      outline: none;
+    }
+    &::selection {
+      background: var(--accent);
+      color: var(--ground);
+    }
+  }
+
+  & p {
+    margin: 0 auto 0.4em;
+    text-wrap: balance;
+    color: var(--quiet);
+  }
+
+  & #welcome-profile-status {
+    color: #ffaf86;
+    &:empty {
+      display: none;
+    }
+  }
+
+  & button {
+    font: 1.3em var(--font-pixel);
+    padding: 0.25em 0.85em;
+    background: none;
+    color: inherit;
+    border: none;
+    cursor: pointer;
+    &:is(:focus-visible, :hover) {
+      color: var(--accent);
+      background: var(--choice);
+    }
+  }
+
+  & #player-name-back {
+    font-size: 1em;
+  }
+}
+
 .name-pad {
   display: grid;
   grid-template-columns: repeat(10, 1fr);
@@ -12,7 +100,6 @@
 .name-pad span {
   color: var(--ink);
   background: #171310;
-  border: 1px solid var(--metal-mid);
 }
 
 .name-pad .chosen {
@@ -27,17 +114,9 @@
   white-space: pre;
 }
 
-.map-results:has(.name-pad) {
-  font-size: clamp(15px, 2.3vh, 27px);
-}
-
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce]) .name-pad {
     mask: url("/assets/ui/relicario/fracture.webp") 0 0 / 100% 1600% no-repeat;
     animation: gather 210ms steps(7, end);
   }
-}
-
-.end-card:has(.name-pad) {
-  zoom: calc(var(--relic-scale) * 0.8);
 }

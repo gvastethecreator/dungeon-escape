@@ -5,8 +5,6 @@ import { biomeCampaignFloorCount } from "../systems/BiomeCampaign";
 import { mapLanguage, type BiomeId } from "../systems/BiomeIdentity";
 import { getDungeonMood } from "../systems/DungeonMood";
 import { elements } from "./AppElements";
-import { input } from "./Controls";
-import { openNamePad } from "./NamePad";
 import "../styles/map-results.css";
 
 interface MapResult {
@@ -58,7 +56,7 @@ export function showMapResults(
         <div><dt>${es ? "Distancia" : "Distance"}</dt><dd>${distance} m</dd></div>
       </dl>
       <p id="destination">${map(mood, activeFloor)}</p>
-      <button type="button" aria-describedby="destination">
+      <button type="button" aria-describedby="destination" autofocus>
         ${es ? "Siguiente mapa" : "Next map"}
       </button>
     </div>`;
@@ -75,7 +73,4 @@ export function showMapResults(
     next();
   };
   mapResults.showModal();
-  if (input.usingPad && document.activeElement instanceof HTMLInputElement) {
-    openNamePad(document.activeElement);
-  }
 }

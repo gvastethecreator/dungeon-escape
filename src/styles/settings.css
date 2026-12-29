@@ -269,21 +269,20 @@
     width: auto;
     font-size: 0.94em;
   }
-  & #welcome-profile-form {
-    display: flex;
-    margin: 0;
-    align-items: center;
+  & #rename-player {
     justify-content: center;
-    gap: 1em;
-    & button {
-      width: auto;
+    gap: 0.8em;
+    grid-column: 1/-1;
+    border: 0;
+    cursor: pointer;
+    & bdi {
+      overflow-wrap: anywhere;
     }
-    & label {
-      display: flex;
-      align-items: center;
+    & bdi:empty {
+      display: none;
     }
-    & input {
-      width: 10em;
+    & span:last-child {
+      color: var(--accent);
     }
   }
   & #language {

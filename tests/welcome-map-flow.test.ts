@@ -20,11 +20,24 @@ describe("welcome and map flow", () => {
     expect(host).not.toContain('id="pointer-lock"');
   });
 
-  test("the name editor is optional and never starts a descent", async () => {
+  test("only Start game requests a missing name and confirmation opens the picker", async () => {
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
     const shell = await Bun.file(new URL("../src/shell.ts", import.meta.url)).text();
     expect(host).toContain('id="welcome-profile-submit"');
-    expect(host).toContain("SAVE NAME");
+    const main = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
+    const editor = await Bun.file(new URL("../src/ui/PlayerName.ts", import.meta.url)).text();
+    expect(host).toContain("Save name");
+    expect(host).toContain('id="rename-player"');
+    expect(editor).toContain("if (current().name) pickMap()");
+    expect(editor).toContain("else open(pickMap)");
+    expect(editor).toContain("savePlayerIdentity(current(), field.value)");
+    expect(editor).not.toContain("loadRuntime(");
+    // The shell may unlock the final map after renderer warmup and before descent.
+    const handoff = main.indexOf("if (!signal.aborted)", main.indexOf("if (welcomeGraphics)"));
+    expect(handoff).toBeGreaterThan(-1);
+    expect(main.indexOf("loadCampaignPlayer()")).toBeGreaterThan(handoff);
+    expect(shell).toMatch(/if \(id === "welcome-new"\) \{\s*newGame\(/);
+    expect(main).toMatch(/welcomeNew\.addEventListener\("click"[^}]*newGame\(showBiomePicker\)/);
     expect(host).not.toContain("START NEW GAME");
     expect(shell).toMatch(/function hydrateWelcome[\s\S]*?showHome\(\);/);
     expect(shell).not.toContain("profile-submit");

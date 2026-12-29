@@ -52,9 +52,16 @@ describe("persistent player profile and ordered campaign", () => {
     const cleared = completeCampaignBiome(player, "ancient");
     expect(writePlayerProfile(cleared, storage)).toBe(true);
     expect(loadCampaignPlayer(storage)).toEqual(cleared);
+    const unsigned = { ...cleared, name: undefined, autoSubmitScores: undefined };
+    storage.setItem(PLAYER_PROFILE_KEY, JSON.stringify(unsigned));
+    expect(loadCampaignPlayer(storage)).toEqual(cleared);
     storage.removeItem(PLAYER_PROFILE_KEY);
     storage.setItem("dungeon-escape:leaderboard-name", "  Inés ");
-    expect(loadCampaignPlayer(storage).name).toBe("Inés");
+    const legacy = loadCampaignPlayer(storage);
+    expect(legacy.name).toBe("Inés");
+    expect(legacy.autoSubmitScores).toBe(true);
+    expect(updatePlayerIdentity(legacy, "Local")?.autoSubmitScores).toBe(false);
+    expect(cleared.autoSubmitScores).toBe(false);
   });
 
   test("starts at Ancient and unlocks exactly one next biome per clear", () => {
@@ -100,6 +107,7 @@ describe("persistent player profile and ordered campaign", () => {
     );
     const veteran = readPlayerProfile(storage)!;
     expect(veteran.hasCompletedRun).toBe(true);
+    expect(veteran.autoSubmitScores).toBe(true);
     expect(veteran.unlockedBiomes).toEqual(["ancient", "ash", "molten"]);
     const advanced = completeCampaignBiome(veteran, "molten");
     expect(writePlayerProfile(advanced, storage)).toBe(true);
@@ -169,6 +177,15 @@ describe("persistent player profile and ordered campaign", () => {
     expect(unlocked!.highestUnlockedRank).toBe(listBiomeIds().length - 1);
     expect(isBiomeUnlocked(unlocked!, "ancient")).toBe(true);
     expect(isBiomeUnlocked(unlocked!, "backrooms")).toBe(true);
+    const storage = memoryStorage();
+    expect(writePlayerProfile(unlocked!, storage)).toBe(true);
+    const restored = loadCampaignPlayer(storage);
+    expect(restored).toEqual(unlocked!);
+    expect(restored.hasCompletedRun).toBe(false);
+    expect(restored.autoSubmitScores).toBe(false);
+    expect(restored.clears).toEqual({});
+    expect(restored.unlockedBiomes).toHaveLength(12);
+    expect(isBiomeUnlocked(restored, "inferno")).toBe(true);
 
     const locked = createPlayerProfile("Runner", 100)!;
     expect(isBiomeUnlocked(locked, "molten")).toBe(false);
@@ -178,6 +195,8 @@ describe("persistent player profile and ordered campaign", () => {
     // Renaming away from the cheat keeps the granted unlocks.
     const kept = updatePlayerIdentity(renamed!, "Runner", 300);
     expect(kept?.highestUnlockedRank).toBe(listBiomeIds().length - 1);
+    expect(writePlayerProfile(kept!, storage)).toBe(true);
+    expect(loadCampaignPlayer(storage)).toEqual({ ...restored, name: "Runner", updatedAt: 300 });
   });
 });
 

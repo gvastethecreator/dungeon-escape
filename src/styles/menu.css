@@ -279,40 +279,6 @@
     position: relative;
     inset: auto;
   }
-
-  & form {
-    justify-items: center;
-    text-align: center;
-    margin: 2vh 0;
-    gap: 0.6vh;
-  }
-  & label {
-    display: grid;
-    gap: 0.4em;
-  }
-  & input {
-    background: rgb(14 11 9 / 72%);
-    color: var(--accent);
-    text-shadow: var(--shadow);
-    border: 0;
-    width: min(340px, 80vw);
-    border-bottom: 2px solid rgb(242 204 124 / 58%);
-    font: var(--type-body) var(--font-pixel);
-    text-align: center;
-    padding: 0.35em 0.55em;
-    transition:
-      background-color var(--response) var(--ease-out),
-      border-color var(--response) var(--ease-out);
-    &:focus {
-      outline: none;
-      background: rgb(26 20 14 / 88%);
-      border-bottom-color: var(--accent);
-    }
-    &:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 4px;
-    }
-  }
 }
 :is(#welcome-screen, .threshold) .map-selector {
   position: absolute;

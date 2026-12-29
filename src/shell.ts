@@ -9,8 +9,8 @@ import { renderWelcomeLeaderboard, toggleHall } from "./leaderboard/render";
 import { hashSeed } from "./core/random";
 import { canContinueCampaign, readLocalRunSave } from "./game/LocalRunSave";
 import { readMusicMuted, writeMusicMuted } from "./game/MusicMutePreference";
-import { loadCampaignPlayer, savePlayerIdentity } from "./game/PlayerProfile";
-import { normalizePlayerName } from "./leaderboard/contract";
+import { loadCampaignPlayer } from "./game/PlayerProfile";
+import { bindPlayerName } from "./ui/PlayerName";
 import { bindMenuLanguage, showSaveDetails } from "./ui/MenuLanguage";
 import { applyWelcomeMusicToggle } from "./ui/WelcomeMusicToggle";
 import { shouldLoadDungeonRuntime, shellDescent } from "./shellRoute";
@@ -60,9 +60,6 @@ const leaderboardList = element<HTMLOListElement>("leaderboard-list");
 const leaderboardStatus = element<HTMLElement>("leaderboard-status");
 const leaderboardRetry = element<HTMLButtonElement>("leaderboard-retry");
 const hallToggle = element<HTMLButtonElement>("welcome-hall-toggle");
-const welcomeProfileForm = element<HTMLFormElement>("welcome-profile-form");
-const profileName = element<HTMLInputElement>("welcome-profile-name");
-const profileStatus = element<HTMLElement>("welcome-profile-status");
 const profileBack = element<HTMLButtonElement>("welcome-profile-back");
 const continueButton = element<HTMLButtonElement>("welcome-continue");
 const boot = element<HTMLElement>("boot-screen");
@@ -98,9 +95,6 @@ function showHome(): void {
 }
 
 function showProfile(): void {
-  profileName.value = loadCampaignPlayer().name;
-  profileStatus.textContent = "";
-  profileName.removeAttribute("aria-invalid");
   welcomeHome.hidden = true;
   welcomeProfile.hidden = false;
   welcomeLeaderboard.hidden = false;
@@ -157,8 +151,6 @@ async function refreshLeaderboard(): Promise<void> {
 }
 
 function hydrateWelcome(): void {
-  const { name } = loadCampaignPlayer();
-  welcomeProfileForm.hidden = !name;
   showHome();
 
   let savedMapNotice = "";
@@ -260,27 +252,34 @@ back.addEventListener(
   },
   { signal: shellEvents.signal },
 );
+const newGame = bindPlayerName(
+  loadCampaignPlayer,
+  () => void refreshLeaderboard(),
+  shellEvents.signal,
+);
 function bindRouteButton(id: string): void {
   element<HTMLButtonElement>(id).addEventListener(
     "click",
     (event) => {
-      if (runtimeStarted) return;
+      if (runtimeStarted || welcomeHome.hidden) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (id === "welcome-new") {
-        const player = loadCampaignPlayer();
-        audio.setMusicTrack("biome-select");
-        shellSound("select");
-
-        const grid = element("biome-picker-grid");
-        renderBiomePicker(grid, player, (biome) => {
+        newGame(() => {
+          const player = loadCampaignPlayer();
+          audio.setMusicTrack("biome-select");
           shellSound("select");
-          void loadRuntime({ type: "descent", biome });
+
+          const grid = element("biome-picker-grid");
+          renderBiomePicker(grid, player, (biome) => {
+            shellSound("select");
+            void loadRuntime({ type: "descent", biome });
+          });
+          welcomeHome.hidden = true;
+          welcomeLeaderboard.hidden = true;
+          picker.hidden = false;
+          grid.querySelector<HTMLButtonElement>("button:enabled")?.focus();
         });
-        welcomeHome.hidden = true;
-        welcomeLeaderboard.hidden = true;
-        picker.hidden = false;
-        grid.querySelector<HTMLButtonElement>("button:enabled")?.focus();
         return;
       }
       void loadRuntime({ type: "click", targetId: id });
@@ -315,41 +314,6 @@ function cancelProfile(): void {
   element<HTMLButtonElement>("welcome-profile-edit").focus();
 }
 profileBack.addEventListener("click", cancelProfile, { signal: shellEvents.signal });
-profileName.addEventListener(
-  "input",
-  () => {
-    profileName.removeAttribute("aria-invalid");
-    profileStatus.textContent = "";
-  },
-  { signal: shellEvents.signal },
-);
-welcomeProfileForm.addEventListener(
-  "submit",
-  (event) => {
-    if (runtimeStarted) return;
-    event.preventDefault();
-    if (!normalizePlayerName(profileName.value)) {
-      profileStatus.textContent = COPY.profile.invalid;
-      profileName.setAttribute("aria-invalid", "true");
-      shellSound("back");
-      profileName.focus();
-      return;
-    }
-    profileName.removeAttribute("aria-invalid");
-    const result = savePlayerIdentity(loadCampaignPlayer(), profileName.value);
-    if (!result.ok) {
-      profileStatus.textContent = COPY.profile.blocked;
-      return;
-    }
-    shellSound("select");
-    hydrateWelcome();
-    void refreshLeaderboard();
-    status.textContent = mapLanguage === "es" ? "Nombre guardado." : "Name saved.";
-    element<HTMLButtonElement>("welcome-profile-edit").focus();
-  },
-  { signal: shellEvents.signal },
-);
-
 element<HTMLButtonElement>("welcome-hall-toggle").addEventListener(
   "click",
   () => {

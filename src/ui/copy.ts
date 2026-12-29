@@ -260,8 +260,8 @@ export const COPY = {
   profile: {
     get invalid() {
       return mapLanguage === "es"
-        ? "Usá de 1 a 20 letras, números, espacios o . _ ' -"
-        : "Use 1–20 letters, numbers, spaces, or . _ ' -";
+        ? "Empezá con una letra o número. Hasta 20 caracteres, con espacios o . _ ' -"
+        : "Start with a letter or number. Up to 20 characters, including spaces or . _ ' -";
     },
     get blocked() {
       return mapLanguage === "es"
@@ -286,7 +286,7 @@ export const COPY = {
         ? "La clasificación no está disponible."
         : "Local records are unavailable.";
     },
-    submit: "Save score",
+    submit: "Publish score",
     saving: "Saving…",
     get comparisonLoadingTitle() {
       return mapLanguage === "es" ? "CONSULTANDO" : "CHECKING THE LEADERBOARD";

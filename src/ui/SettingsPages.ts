@@ -45,15 +45,12 @@ function adjustPage() {
 }
 export function mountSettings(welcome: boolean) {
   const panel = el("pause-settings");
-  const form = el("welcome-profile-form");
   if (welcome) {
     el("welcome-profile").append(panel);
-    el("guide-settings").append(form);
     requestAnimationFrame(() =>
       panel.querySelector<HTMLButtonElement>('[data-settings-page][aria-pressed="true"]')?.focus(),
     );
   } else {
-    el("welcome-profile").append(form);
     el("options-settings-back").after(panel);
   }
 }

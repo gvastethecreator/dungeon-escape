@@ -194,7 +194,6 @@ import {
 } from "./game/LocalRunSave";
 import { type RunSource } from "./game/RunSource";
 import {
-  savePlayerIdentity,
   completeCampaignBiome,
   isBiomeUnlocked,
   markPlayerRunCompleted,
@@ -223,6 +222,7 @@ import { installUiSurfaceGuard } from "./ui/UiSurfaceGuard";
 import { createReloadHint } from "./ui/ReloadHint";
 import { input as mapper, controls } from "./ui/Controls";
 import { connectSettings, mountSettings, updateUserSettings } from "./ui/SettingsPages";
+import { bindPlayerName } from "./ui/PlayerName";
 import { startMenuInput, startWelcomeInput } from "./ui/MenuInput";
 import { bindPlayInput, syncControlLabels } from "./ui/PlayInput";
 import { syncWelcomeSaveSummary, type ContinuePresentation } from "./ui/WelcomeSave";
@@ -552,7 +552,6 @@ let hurt = new HurtState();
 const bodySound = (id: "air" | "breath" | "frost") => audio.playHurt(id, id === "frost" ? 0.55 : 1);
 let engineMode: EngineMode = "editor";
 let welcomeOpen = true;
-let playerProfile = loadCampaignPlayer();
 let leaderboardLoadSequence = 0;
 /**
  * Campaign (New Game / Hall seed / eligible continue) may rank.
@@ -776,6 +775,8 @@ if (welcomeGraphics) {
     );
 }
 if (shellDescent()) await yieldMapLoadFrame();
+// The shell can save a new name and map grants while the engine waits at the menu.
+let playerProfile = loadCampaignPlayer();
 const editorView = new LazyDungeonEditorView(elements.editorMap, {
   onSelectSpawn: selectEditorSpawn,
 });
@@ -964,28 +965,6 @@ function setWelcomeTransitionBusy(busy: boolean, message?: string): void {
   if (message) elements.welcomeStatus.textContent = message;
 }
 
-function syncPlayerProfileUi(): void {
-  elements.welcomeProfileForm.hidden = !playerProfile.name;
-}
-
-function persistPlayerIdentity(nameInput: unknown): boolean {
-  const result = savePlayerIdentity(playerProfile, nameInput);
-  elements.welcomeProfileName.removeAttribute("aria-invalid");
-  if (!result.ok) {
-    const invalid = result.reason === "invalid-identity";
-    if (invalid) elements.welcomeProfileName.setAttribute("aria-invalid", "true");
-    elements.welcomeProfileStatus.textContent = invalid
-      ? COPY.profile.invalid
-      : COPY.profile.blocked;
-    return false;
-  }
-  playerProfile = result.profile;
-  syncPlayerProfileUi();
-  void refreshLeaderboard();
-  renderBiomePicker();
-  return true;
-}
-
 function syncWelcomeLeaderboardVisibility(): boolean {
   const visible = welcomeOpen;
   elements.welcomeLeaderboard.hidden = !visible;
@@ -1007,7 +986,6 @@ function recordCampaignBiomeClear(biomeId: BiomeId): void {
   if (nextProfile === playerProfile) return;
   playerProfile = nextProfile;
   writePlayerProfile(nextProfile);
-  syncPlayerProfileUi();
   renderBiomePicker();
 }
 
@@ -1015,9 +993,6 @@ function showPlayerProfileEditor(): void {
   elements.welcomeHome.hidden = true;
   elements.welcomeBiomePicker.hidden = true;
   elements.welcomeProfile.hidden = false;
-  elements.welcomeProfileName.value = playerProfile.name;
-  elements.welcomeProfileName.removeAttribute("aria-invalid");
-  elements.welcomeProfileStatus.textContent = "";
   syncWelcomeLeaderboardVisibility();
   mountSettings(true);
 }
@@ -1072,7 +1047,6 @@ function setWelcomeOpen(open: boolean): void {
 
 function showWelcomeHome(): void {
   const wasProfileOpen = !elements.welcomeProfile.hidden;
-  syncPlayerProfileUi();
   elements.welcomeHome.hidden = false;
   elements.welcomeProfile.hidden = true;
   elements.welcomeBiomePicker.hidden = true;
@@ -1477,16 +1451,11 @@ const endings = createRunEndScreen({
     get current() {
       return playerProfile;
     },
-    set current(next) {
-      playerProfile = next;
-    },
   },
   setMusicBed,
   setActiveBiomeMusic,
   canEnablePlayController,
   recordPlayerRunCompleted,
-  syncPlayerProfileUi,
-  renderBiomePicker,
   playCue,
 });
 
@@ -3389,9 +3358,17 @@ elements.runSelect.addEventListener("change", () => {
     }
   })();
 });
+const newGame = bindPlayerName(
+  () => playerProfile,
+  (profile) => {
+    playerProfile = profile;
+    if (welcomeOpen) void refreshLeaderboard();
+  },
+);
 elements.welcomeNew.addEventListener("click", () => {
+  if (!welcomeOpen || elements.welcomeHome.hidden) return;
   void audio.unlock();
-  showBiomePicker();
+  newGame(showBiomePicker);
 });
 bindScoreRetry(elements.scoreRetry, refreshLeaderboard);
 elements.leaderboardRetry.addEventListener("click", () => {
@@ -3407,20 +3384,6 @@ elements.welcomeProfileEdit.addEventListener("click", () => {
 });
 elements.welcomeProfileBack.addEventListener("click", () => {
   showWelcomeHome();
-  window.requestAnimationFrame(() => elements.welcomeProfileEdit.focus());
-});
-elements.welcomeProfileName.addEventListener("input", () => {
-  elements.welcomeProfileName.removeAttribute("aria-invalid");
-  elements.welcomeProfileStatus.textContent = "";
-});
-elements.welcomeProfileForm.addEventListener("submit", (event) => {
-  event.preventDefault();
-  if (!persistPlayerIdentity(elements.welcomeProfileName.value)) {
-    elements.welcomeProfileName.focus();
-    return;
-  }
-  showWelcomeHome();
-  elements.welcomeStatus.textContent = mapLanguage === "es" ? "Nombre guardado." : "Name saved.";
   window.requestAnimationFrame(() => elements.welcomeProfileEdit.focus());
 });
 elements.biomePickerBack.addEventListener("click", () => {
