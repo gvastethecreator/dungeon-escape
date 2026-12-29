@@ -2,6 +2,7 @@ import { Vector3, type PerspectiveCamera } from "three";
 import { invertPovLensNdc } from "../systems/BodycamOptics";
 import type { WorldUpdate } from "../world/DungeonWorld";
 import { COPY } from "./copy";
+import { say } from "./Motion";
 
 /** Project the selected object's foot. CSS clamps the whole button, including long labels. */
 export class InteractionPrompt {
@@ -36,7 +37,7 @@ export class InteractionPrompt {
       this.action = action;
       this.button.toggleAttribute("data-locked", action === "locked-gate");
       const text = COPY.interaction[action];
-      this.label.textContent = text;
+      say(this.label, text);
       this.button.setAttribute("aria-label", text.toLowerCase());
     }
 

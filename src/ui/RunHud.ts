@@ -6,12 +6,10 @@ import type { PlayRuntimeState } from "../game/PlayRuntime";
 import type { DungeonWorld, WorldUpdate } from "../world/DungeonWorld";
 import type { HazardSurfaceEffect } from "../world/HazardTileSystem";
 import { mapLanguage } from "../systems/BiomeIdentity";
-import { revealHud } from "./VitalsHud";
 import { elements } from "./AppElements";
 import { keyLabel, type KeyId } from "./copy";
 import { formatRunClock } from "../game/DifficultyDirector";
 import { PlayStatusHud } from "./PlayStatusHud";
-import "../styles/inventory.css";
 
 export interface RunHudPorts {
   world: DungeonWorld;
@@ -42,9 +40,12 @@ export class RunHud {
   poisoned = false;
   hazardKind: HazardSurfaceEffect["kind"] = null;
   private shownHazard: HazardSurfaceEffect["kind"] | undefined;
+  private hazardHold?: ReturnType<typeof setTimeout>;
   private runSecond = -1;
   private keysFound = -1;
-  private shells = 0;
+  private keysSeated = -1;
+  private kick?: Animation;
+  private shells = -1;
   private spare = 0;
   private fireShells = 0;
   private fireSpare = 0;
@@ -69,6 +70,7 @@ export class RunHud {
       },
       cullBrand: { root: elements.cullBrandStatus, value: elements.cullBrandValue },
       shotgun: { root: elements.shotgunStatus, value: elements.shotgunValue },
+      reserve: { shell: elements.shellReserve, fire: elements.fireReserve },
       fogClear: { root: elements.fogClearStatus, value: elements.fogClearValue },
       mobility: { root: elements.mobilityStatus, value: elements.mobilityValue },
       slowCurse: { root: elements.slowCurseStatus, value: elements.slowCurseValue },
@@ -129,33 +131,18 @@ export class RunHud {
       this.fireShells !== fireLoaded ||
       this.fireSpare !== fireSpare
     ) {
-      if (!world.reducedMotion) {
-        const spent = from.shotgunShells < this.shells || fireLoaded < this.fireShells;
-        const gained =
-          world.spareShells > this.spare ||
-          fireLoaded > this.fireShells ||
-          fireSpare > this.fireSpare;
-        // Keep the number current. Only the painted counter recoils.
-        elements.shotgunValue.animate(
-          [
-            { translate: "none" },
-            {
-              translate: spent ? "-5px -5px" : "0 -7px",
-              color: fireLoaded > this.fireShells ? "#ffb85c" : "#fff3b5",
-              offset: 0.22,
-            },
-            { translate: "0 2px", offset: 0.64 },
-            { translate: "none" },
-          ],
-          { duration: gained ? 360 : 240, easing: "ease-out" },
-        );
+      if (!world.reducedMotion && this.shells >= 0) {
+        if (from.shotgunShells < this.shells) this.recoil();
+        else if (from.shotgunShells > this.shells) nudge(elements.shotgunValue, "::before");
+        if (world.spareShells > this.spare) nudge(elements.shellReserve);
+        if (fireSpare > this.fireSpare) nudge(elements.fireReserve);
       }
       this.spare = world.spareShells;
       this.shells = from.shotgunShells;
       this.fireShells = fireLoaded;
       this.fireSpare = fireSpare;
-      revealHud(elements.inventory);
     }
+    this.syncSeats();
     this.status.sync({
       timeFreeze: from.timeFreezeRemaining,
       luminousWard: from.luminousWardRemaining,
@@ -190,7 +177,13 @@ export class RunHud {
     if (effect.kind === this.shownHazard) return;
     this.shownHazard = effect.kind;
     const hazardKey = effect.kind ?? "none";
-    elements.hazardStatus.hidden = effect.kind === null;
+    // One touch lasts a few frames. Its name stays long enough to be read.
+    clearTimeout(this.hazardHold);
+    if (effect.kind) elements.hazardStatus.hidden = false;
+    else
+      this.hazardHold = setTimeout(() => {
+        elements.hazardStatus.hidden = true;
+      }, 1000);
     // Keep the outgoing label intact while display fades to none.
     if (effect.kind) {
       elements.hazardStatus.textContent =
@@ -203,11 +196,13 @@ export class RunHud {
   clearHazard(): void {
     this.shownHazard = undefined;
     this.syncHazard(NO_HAZARD);
+    clearTimeout(this.hazardHold);
+    elements.hazardStatus.hidden = true;
   }
 
   /** The next sync repaints the slots. An open gate is not announced again. */
   resetQuest(gateOpen: boolean): void {
-    this.keysFound = -1;
+    this.keysFound = this.keysSeated = -1;
     this.gateOpen = false;
     this.gateAnnounced = gateOpen;
   }
@@ -216,7 +211,6 @@ export class RunHud {
   syncQuest(quest: PlayRuntimeState["quest"]): boolean {
     const { keysFound, gateOpen } = quest;
     if (keysFound === this.keysFound && gateOpen === this.gateOpen) return false;
-    if (this.keysFound >= 0 || keysFound > 0) revealHud(elements.inventory);
     this.keysFound = keysFound;
     this.gateOpen = gateOpen;
 
@@ -235,10 +229,43 @@ export class RunHud {
     return true;
   }
 
+  /** A key lights its slot in the hand and its mark when it turns in the gate. */
+  private syncSeats(): void {
+    const { arrived } = this.ports.world.itemMotion.keys;
+    if (arrived.size === this.keysSeated) return;
+    this.keysSeated = arrived.size;
+    for (const slot of elements.keySlots)
+      slot.classList.toggle("is-seated", arrived.has(slot.dataset.key as KeyId));
+  }
+
+  /** The count and the sight kick on the frame of the shot. A new shot restarts both. */
+  private recoil(): void {
+    nudge(elements.shotgunValue, "::before");
+    this.kick?.cancel();
+    this.kick = elements.reticle.animate([{ scale: 1.7 }, { scale: 1 }], {
+      duration: 230,
+      easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+    });
+  }
+
   private showClock(seconds: number, label: string): void {
     const clock = formatRunClock(seconds);
     elements.runTimer.textContent = clock;
     elements.runTimer.dateTime = `PT${seconds}S`;
     elements.runTimer.setAttribute("aria-label", `${label} ${clock}`);
   }
+}
+
+const nudges = new WeakMap<HTMLElement, Animation>();
+/** The number is already correct. Only its ink flares, from the current frame. */
+function nudge(target: HTMLElement, pseudoElement?: string): void {
+  nudges.get(target)?.cancel();
+  nudges.set(
+    target,
+    target.animate([{ color: "#fff6d8", translate: "0 -4px" }, {}], {
+      duration: 260,
+      easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+      pseudoElement: pseudoElement ?? null,
+    }),
+  );
 }

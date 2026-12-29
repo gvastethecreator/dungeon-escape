@@ -56,12 +56,13 @@
   & .inventory {
     right: 27px;
     bottom: 28px;
-    flex-direction: column;
-    gap: 6px;
+    background: none;
   }
-  & .inventory:has(.is-held) .key-slots {
-    display: grid;
-    grid-template-columns: repeat(2, auto);
+  & .play-keys {
+    top: auto;
+    right: 27px;
+    bottom: calc(28px + var(--over-shells, 64px));
+    z-index: 10;
   }
   & .run-timer {
     top: calc(46px - 0.625em);
@@ -93,11 +94,30 @@
     & .play-vitals {
       bottom: calc(min(108px, 15vw) / var(--relic-scale));
     }
+    & .play-keys {
+      bottom: calc(var(--over-shells, 64px) + min(108px, 15vw) / var(--relic-scale));
+    }
   }
 }
 
-/* The needle lifts into view when the gate opens. As the sheet unfolds,
-   reveal the instruments in their new seats without sweeping across the ink. */
+/* Large numbers need a taller row under the keys. */
+[data-large] .play-hud {
+  --over-shells: 78px;
+}
+
+/* Sideways, the plan reaches under the right pad. Its shells and keys stop before it. */
+@media (pointer: coarse) and (max-height: 500px) {
+  .play-hud:has(.map-panel.is-expanded) :is(.inventory, .play-keys) {
+    right: calc(88px / var(--relic-scale));
+  }
+}
+
+/* The needle lifts into view when the gate opens. The instruments travel to their seats
+   over the sheet, in Motion.ts. */
+.play-hud:has(.folding-plan)
+  > :is(#gate-compass, .run-timer, .play-keys, .inventory, .play-progress) {
+  z-index: 10;
+}
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce]) #gate-compass {
     transition:
@@ -111,23 +131,6 @@
     @starting-style {
       opacity: 0;
       translate: 0 6px;
-    }
-  }
-
-  :root:not([data-reduce])
-    .play-hud:has(.map-panel.is-expanded)
-    :is(#gate-compass, .run-timer, .inventory, .play-progress) {
-    animation: plan-arrive 150ms 80ms ease-out backwards;
-  }
-  :root:not([data-reduce])
-    .play-hud:has(.folding-plan)
-    :is(#gate-compass, .run-timer, .inventory, .play-progress) {
-    animation: plan-arrive 130ms 50ms ease-out backwards;
-  }
-  @keyframes plan-arrive {
-    from {
-      opacity: 0;
-      translate: 0 -5px;
     }
   }
 }

@@ -136,6 +136,7 @@ export class ItemBreaks {
   private readonly previous = new Float32Array(clocks.length);
   private shown?: Breakable;
   private left = 0;
+  private notice?: Animation;
   private wasArmed = false;
   private lastShells = 0;
   private load = 0;
@@ -239,7 +240,8 @@ export class ItemBreaks {
   private advance(delta: number) {
     if (this.left > 0) {
       this.left -= delta;
-      if (this.left > 0) return;
+      // Two powers can end together. The next one takes over once this has been read.
+      if (this.left > (this.pending.length ? 0.75 : 0)) return;
       this.left = 0;
       this.line.textContent = "";
       this.draw();
@@ -253,7 +255,7 @@ export class ItemBreaks {
       mapLanguage === "es"
         ? `Se rompió · ${lootName(kind === "resolve" ? "flask" : kind, name)}`
         : name + " has broken";
-    this.line.animate(
+    this.notice = this.line.animate(
       [{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.82 }, { opacity: 0 }],
       1550,
     );
@@ -279,9 +281,11 @@ export class ItemBreaks {
   frame(delta: number, world: DungeonWorld, playing: boolean, crossing: boolean) {
     if (!playing && !crossing) {
       if (!this.root.hidden) this.root.hidden = true;
+      if (this.notice?.playState === "running") this.notice.pause();
       return;
     }
     if (this.root.hidden) this.root.hidden = false;
+    if (this.notice?.playState === "paused") this.notice.play();
     this.age += delta;
     this.advance(delta);
     this.present();

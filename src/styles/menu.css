@@ -33,10 +33,12 @@
     transparent max(74vw, calc(50vw + 46vh)),
     black
   );
+  opacity: 0;
   transition: opacity 0.55s;
 }
-.app-shell[data-arrival]:has(#menu-corridor)::before {
-  opacity: 0;
+/* The corridor stays mounted during a run. Its veil belongs to the menu alone. */
+.app-shell:has(#menu-corridor):is(.is-welcome, body:has(.threshold) *):not([data-arrival])::before {
+  opacity: 1;
 }
 @media (max-aspect-ratio: 3/2), (prefers-reduced-motion: reduce) {
   .app-shell:has(#menu-corridor)::before {

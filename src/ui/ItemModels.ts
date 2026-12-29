@@ -208,16 +208,10 @@ export class ItemModels {
         if (!canvas.parentElement!.hidden) this.show(canvas.dataset.item as Item, canvas);
       const ammo = elements.shotgunValue.dataset;
       if (!elements.shotgunStatus.hidden) {
-        const equipped = elements.shell.dataset.shotgun === "true";
-        const count = equipped ? Number(ammo.rounds) : 1;
+        const count = Number(ammo.rounds);
         for (let i = 0; i < Math.min(count, this.rounds.length); i++) {
           const { slot, canvas } = this.rounds[i]!;
-          const kind = equipped
-            ? slot.dataset.kind
-            : Number(ammo.fireSpare) > 0 && !Number(ammo.spare)
-              ? "fire-shell"
-              : "shell";
-          this.show((kind ?? "shell") as Supply, canvas);
+          this.show((slot.dataset.kind ?? "shell") as Supply, canvas);
         }
       }
       if (showing) {

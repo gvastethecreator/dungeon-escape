@@ -1069,7 +1069,6 @@ textarea:disabled {
 }
 
 .app-shell[data-engine-mode="play"].options-open .touch-controls,
-.app-shell[data-engine-mode="play"].options-open .play-hud,
 .app-shell[data-mode="dead"] .play-hud,
 .app-shell[data-mode="won"] .play-hud,
 .app-shell[data-mode="dead"] .touch-controls,
@@ -1988,13 +1987,6 @@ body {
 [data-biome-id="inferno"] {
   --vista-focus: 50% 50%;
   --vista: url("/assets/ui/biome-screens/inferno-main.webp");
-  /* Leave clearance for both rows of hearts carried into the last floor. */
-  @media (width > 760px) and (not (pointer: coarse)) {
-    &:not(:has(.item-break:not([hidden]) :is(.break-line:not(:empty), .break-fragment)))
-      #interaction-prompt[data-locked] {
-      --bottom: 27dvh;
-    }
-  }
 }
 [data-biome-id="backrooms"] {
   --vista-focus: 70% 44%;
@@ -2123,17 +2115,6 @@ body {
   image-rendering: pixelated;
   flex: none;
 }
-.status-chip:not([hidden]) {
-  animation: surface-in 0.6s ease-out;
-}
-@keyframes surface-in {
-  from {
-    filter: brightness(1.06);
-  }
-  to {
-    filter: brightness(1);
-  }
-}
 .status-chip {
   --spent: attr(data-spent type(<percentage>), 0%);
 }
@@ -2207,32 +2188,6 @@ body {
     grid-column: 1/-1;
   }
 }
-.inventory {
-  right: 0;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 4px 6px;
-  image-rendering: pixelated;
-}
-.inventory #key-count {
-  position: static;
-  clip: auto;
-  width: auto;
-  height: auto;
-  margin: 0;
-  font-size: 23px;
-  color: var(--gold);
-}
-.key-slots {
-  display: flex;
-  gap: 4px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.key-slot,
 .end-treasure i {
   display: grid;
   place-items: center;
@@ -2242,13 +2197,13 @@ body {
 /* The canvas is a viewport into the shared 3D item scene. */
 .status-chip__icon,
 .inventory canvas,
+.play-keys canvas,
 .end-treasure canvas,
 .pickup-feedback > canvas,
 .break-fragment {
   image-rendering: auto;
   pointer-events: none;
 }
-.key-slot canvas,
 .end-treasure canvas {
   width: 32px;
   height: 48px;
@@ -2272,85 +2227,7 @@ body {
     filter: brightness(1.2);
   }
 }
-.shotgun-status {
-  width: auto;
-  background: none;
-}
 .shotgun-status__label {
-  display: none;
-}
-#shotgun-value {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-}
-[data-shotgun="true"] #shotgun-value[data-rounds="0"]:before {
-  color: #ff8660;
-}
-#shotgun-value[data-rounds="0"] i {
-  display: none;
-}
-#shotgun-value:after {
-  content: "+ " attr(data-spare);
-  color: #dfc697;
-  font-size: 0.89em;
-  margin-left: 4px;
-}
-[data-shotgun="false"] #shotgun-value:before {
-  content: none;
-}
-[data-shotgun="false"] #shotgun-value:not([data-spare="0"]):after {
-  content: attr(data-spare);
-  font-size: 0.9em;
-}
-
-[data-shotgun="false"] #shotgun-value i {
-  display: none;
-}
-#shotgun-value:before {
-  content: attr(data-rounds);
-  margin-right: 7px;
-}
-#shotgun-value i {
-  width: 14px;
-  height: 32px;
-  & canvas {
-    width: 100%;
-    height: 100%;
-  }
-}
-#shotgun-value[data-rounds="1"] i:nth-child(n + 2),
-#shotgun-value[data-rounds="2"] i:nth-child(n + 3),
-#shotgun-value[data-rounds="3"] i:nth-child(n + 4),
-#shotgun-value[data-rounds="4"] i:nth-child(n + 5),
-#shotgun-value[data-rounds="5"] i:nth-child(n + 6) {
-  display: none;
-}
-[data-shotgun="false"] #shotgun-value[data-rounds] i:first-child {
-  display: block;
-}
-#shotgun-value i[data-kind="fire-shell"]:not(:has(canvas)) {
-  filter: sepia(1) saturate(6.5) hue-rotate(-14deg) brightness(1.38)
-    drop-shadow(0 0 6px rgba(255, 118, 28, 0.85));
-}
-[data-shotgun="false"] #shotgun-value[data-spare="0"]:not([data-fire-spare="0"]):before {
-  filter: sepia(1) saturate(6.5) hue-rotate(-14deg) brightness(1.38);
-}
-[data-shotgun="false"] #shotgun-value[data-spare="0"]:not([data-fire-spare="0"]):after {
-  content: none;
-}
-.shotgun-fire-count {
-  display: inline-flex;
-  align-items: center;
-  margin-left: 10px;
-  padding: 2px 7px;
-  background: rgba(88, 24, 6, 0.72);
-  color: #ffc56c;
-  font: 15px/1 var(--font-pixel);
-  letter-spacing: 0.06em;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.88);
-}
-.shotgun-fire-count[hidden] {
   display: none;
 }
 .map-panel {
@@ -2435,31 +2312,6 @@ kbd {
     0 -1px #100b05,
     0 1px #100b05,
     0 2px 3px #000;
-}
-/* Keep both lines above the shards, including their upward kick before they fall. */
-body {
-  --break-size: clamp(58px, 10vh, 105px);
-  --break-floor: 8dvh;
-  --break-inset: 8dvh;
-  --break-rise: clamp(46px, 6.7dvh, 72px);
-}
-body:has(.play-vitals.is-wide) {
-  --break-inset: 23dvh;
-}
-:where(body:has(.play-vitals.is-wide)) #interaction-prompt {
-  --bottom: calc(50dvh - var(--break-inset));
-}
-body:has(.item-break:not([hidden]) .break-fragment) {
-  --break-inset: calc(var(--break-floor) + var(--break-size) + var(--break-rise));
-}
-body:has(.play-vitals.is-wide):has(.item-break:not([hidden]) .break-fragment) {
-  --break-size: clamp(46px, 6.8vh, 76px);
-  --break-floor: 13.5dvh;
-  --break-inset: calc(var(--break-floor) + var(--break-size) + var(--break-rise));
-}
-:where(body:has(.item-break:not([hidden]) :is(.break-line:not(:empty), .break-fragment)))
-  #interaction-prompt {
-  --bottom: calc(50dvh - var(--break-inset) - 2 * var(--type-label));
 }
 #interaction-prompt kbd {
   padding: 0;
@@ -2964,9 +2816,6 @@ body:has(.play-vitals.is-wide):has(.item-break:not([hidden]) .break-fragment) {
   .play-hud {
     bottom: 228px;
   }
-  #interaction-prompt {
-    --bottom: max(72px, 50dvh - 172px);
-  }
   .pickup-feedback {
     bottom: 360px;
   }
@@ -3006,16 +2855,6 @@ body:has(.play-vitals.is-wide):has(.item-break:not([hidden]) .break-fragment) {
 }
 #display-settings {
   padding-bottom: 12px;
-}
-/* The floor plan doubles as the status view. Only the instruments that
-   matter now stay lit outside it. The compass stays up until crossing. */
-.inventory,
-.play-progress {
-  transition: opacity 200ms ease-out;
-}
-.play-hud:not(:has(.map-panel.is-expanded))
-  :is(.inventory, .play-progress):not(.recent):not(:has([data-urgent])) {
-  opacity: 0.86;
 }
 .map-panel:not(.is-expanded)::before {
   content: "";
@@ -3103,41 +2942,22 @@ body:has(.play-vitals.is-wide):has(.item-break:not([hidden]) .break-fragment) {
   }
 }
 
-body:has(.item-break:not([hidden]) .break-line:not(:empty)) .pickup-feedback {
-  visibility: hidden;
-}
 .item-break {
   position: fixed;
   pointer-events: none;
   left: 50%;
-  bottom: var(--break-inset);
   transform: translateX(-50%);
   z-index: 61;
   text-align: center;
 }
 .break-line {
-  font: clamp(16px, 2vw, 30px) var(--font-gothic);
-  color: #f1ddba;
   white-space: nowrap;
-  text-shadow:
-    0 2px 3px black,
-    0 0 10px black;
 }
 .break-pieces {
   position: absolute;
-  width: var(--break-size);
   aspect-ratio: 1;
   left: 50%;
-  top: calc(100% + var(--break-rise));
   transform: translateX(-50%);
-}
-@media (min-width: 900px) {
-  body:has(.pickup-feedback.is-active) .break-pieces {
-    margin-left: -300px;
-  }
-  body:has(.play-vitals.is-wide) .break-pieces {
-    margin-left: clamp(160px, 14.2vw, 272px);
-  }
 }
 .break-fragment {
   position: absolute;

@@ -1,0 +1,310 @@
+import { motionPreference } from "../game/MotionPreference";
+
+/* Every element answers for itself. What stays never fades. What changes place travels
+   from where it is. Only what is new enters and only what is over leaves. */
+
+const GLIDE = "cubic-bezier(0.22, 0.8, 0.24, 1)";
+const running = new WeakMap<Element, Animation[]>();
+
+export interface Way {
+  x?: number;
+  y?: number;
+  zoom?: number;
+}
+/** Sideways between pages of one level, in depth between levels. */
+export type Turn = "next" | "previous" | "deeper" | "back";
+const COMES: Record<Turn, Way> = {
+  next: { x: 14 },
+  previous: { x: -14 },
+  deeper: { zoom: 0.94 },
+  back: { zoom: 1.05 },
+};
+const GOES: Record<Turn, Way> = {
+  next: { x: -10 },
+  previous: { x: 10 },
+  deeper: { zoom: 1.05 },
+  back: { zoom: 0.94 },
+};
+
+const seen = (el: Element) => el.checkVisibility({ checkVisibilityCSS: true });
+
+/** Moves add up, so a new one starts where the last one is and never jumps. */
+function slip(el: Element, x: number, y: number, duration = 260, pseudoElement?: string): void {
+  if (Math.abs(x) + Math.abs(y) < 0.5) return;
+  el.animate([{ translate: `${x}px ${y}px` }, { translate: "0px" }], {
+    duration,
+    easing: GLIDE,
+    composite: "add",
+    pseudoElement,
+  });
+}
+
+function stop(el: Element): string | undefined {
+  const old = running.get(el);
+  if (!old) return;
+  const { opacity } = getComputedStyle(el);
+  for (const animation of old) animation.cancel();
+  running.delete(el);
+  return opacity;
+}
+
+/** A piece turned around midway comes back from the opacity it had. */
+export function enter(el: Element, { x = 0, y = 0, zoom = 1 }: Way = {}, delay = 0): void {
+  const opacity = stop(el) ?? "0";
+  if (motionPreference.matches) return;
+  const timing = { duration: 180, delay, easing: GLIDE, fill: "backwards" } as const;
+  const parts = [el.animate([{ opacity }, {}], timing)];
+  if (x || y)
+    parts.push(
+      el.animate([{ translate: `${x}px ${y}px` }, { translate: "0px" }], {
+        ...timing,
+        duration: 240,
+        composite: "add",
+      }),
+    );
+  if (zoom !== 1) parts.push(el.animate([{ scale: zoom }, {}], { ...timing, duration: 240 }));
+  running.set(el, parts);
+  void Promise.allSettled(parts.map((part) => part.finished)).then(() => {
+    if (running.get(el) === parts) running.delete(el);
+  });
+}
+
+const LEAVE = 100;
+function leave(el: Element, { x = 0, y = 0, zoom = 1 }: Way = {}): void {
+  const opacity = stop(el) ?? getComputedStyle(el).opacity;
+  if (motionPreference.matches) return;
+  const parts = [
+    el.animate([{ opacity }, { opacity: 0 }], { duration: LEAVE, fill: "forwards" }),
+    el.animate([{}, { translate: `${x}px ${y}px`, scale: zoom }], {
+      duration: LEAVE,
+      easing: "ease-in",
+    }),
+  ];
+  running.set(el, parts);
+  // The surface is gone by now. Its pieces are ready for the next visit.
+  setTimeout(() => {
+    if (running.get(el) === parts) stop(el);
+  }, LEAVE + 80);
+}
+
+/** The pieces a surface is made of, in reading order. A button is one piece. */
+const PIECES =
+  "button, label, h1, h2, h3, p, strong, li, i.relic-crest, .map-crest, .end-treasure, dl > div, .hall-columns, #play-bindings > div";
+function pieces(box: Element): Element[] {
+  const found: Element[] = [];
+  for (const el of [box, ...box.querySelectorAll(PIECES)]) {
+    if (!el.matches(PIECES) || found.at(-1)?.contains(el) || !seen(el)) continue;
+    found.push(el);
+  }
+  return found;
+}
+export function enterPieces(boxes: Element[], turn: Turn, wait = 0): void {
+  boxes
+    .flatMap(pieces)
+    .forEach((el, index) => enter(el, COMES[turn], wait + Math.min(index, 9) * 14));
+}
+export function leavePieces(boxes: Element[], turn: Turn): void {
+  for (const el of boxes.flatMap(pieces)) leave(el, GOES[turn]);
+}
+
+/** One menu screen gives way to another. The first screen of a visit just appears. */
+export function turnScreen(
+  from: HTMLElement[],
+  to: HTMLElement,
+  turn: Turn,
+  change: () => void,
+): void {
+  const old = from.filter((el) => el !== to && !el.hidden && seen(el));
+  leavePieces(old, turn);
+  change();
+  if (old.length) enterPieces([to], turn);
+}
+
+const inkOf = (el: HTMLElement) => parseFloat(getComputedStyle(el).fontSize) * el.currentCSSZoom;
+
+/** Runs a change of layout. Each element travels from its old place and, if its letters
+    change size, grows from the old one. Answers whether anything had to travel. */
+export function settle(els: HTMLElement[], change: () => void): boolean {
+  const before = motionPreference.matches
+    ? []
+    : els.filter(seen).map((el) => [el, box(el), inkOf(el)] as const);
+  change();
+  let travels = false;
+  for (const [el, was, ink] of before) {
+    if (!seen(el)) continue;
+    const now = box(el);
+    const zoom = el.currentCSSZoom;
+    const size = ink / inkOf(el);
+    const grows = Math.abs(size - 1) > 0.02;
+    const middle = grows ? 0.5 : 0;
+    const x = was.left + was.width * middle - now.left - now.width * middle;
+    const y = was.top + was.height * middle - now.top - now.height * middle;
+    slip(el, x / zoom, y / zoom);
+    if (Math.abs(x) + Math.abs(y) > 4) travels = true;
+    if (grows) el.animate([{ scale: size }, {}], { duration: 260, easing: GLIDE });
+  }
+  return travels;
+}
+const box = (el: Element) => el.getBoundingClientRect();
+
+const pinned = new WeakMap<HTMLElement, () => void>();
+const SIZES = ["step", "micro", "small", "body", "action", "label", "heading", "title"];
+
+/** Keeps a part that is over where it was, out of the layout, until its pieces have left. */
+function pin(el: HTMLElement, host: HTMLElement): () => void {
+  const was = box(el);
+  const zoom = el.currentCSSZoom;
+  const style = getComputedStyle(el);
+  const { display } = style;
+  const sizes = [...SIZES.map((name) => "--type-" + name), "--display-step"].map(
+    (name) => [name, style.getPropertyValue(name)] as const,
+  );
+  return () => {
+    const inline = el.getAttribute("style");
+    for (const [name, value] of sizes) el.style.setProperty(name, value);
+    el.style.zoom = String(zoom / host.currentCSSZoom);
+    Object.assign(el.style, {
+      display,
+      position: "absolute",
+      margin: "0",
+      boxSizing: "border-box",
+      left: "0",
+      top: "0",
+      width: was.width / zoom + "px",
+      height: was.height / zoom + "px",
+      maxWidth: "none",
+      pointerEvents: "none",
+    });
+    // Measured, because any ancestor may be the one it hangs from.
+    const now = box(el);
+    el.style.left = (was.left - now.left) / el.currentCSSZoom + "px";
+    el.style.top = (was.top - now.top) / el.currentCSSZoom + "px";
+    el.inert = true;
+    const timer = setTimeout(() => release(el), LEAVE);
+    pinned.set(el, () => {
+      clearTimeout(timer);
+      if (inline === null) el.removeAttribute("style");
+      else el.setAttribute("style", inline);
+      el.inert = false;
+    });
+  };
+}
+function release(el: HTMLElement): void {
+  pinned.get(el)?.();
+  pinned.delete(el);
+}
+
+/** One pane gives way to another in the same host. The controls of the new one work at once. */
+export function turnPane(
+  host: HTMLElement,
+  turn: Turn,
+  panes: HTMLElement[],
+  change: () => void,
+  stay: HTMLElement[] = [],
+): void {
+  panes.forEach(release);
+  if (motionPreference.matches) return change();
+  const old = panes.filter(seen);
+  const pins = old.map((el) => pin(el, host));
+  const foot = box(host).bottom;
+  const travels = settle(stay, change);
+  // The clasp that closes a panel hangs from its lower edge.
+  slip(host, 0, (foot - box(host).bottom) / host.currentCSSZoom, 260, "::after");
+  const over = old.map((el) => !seen(el));
+  pins.forEach((hold, index) => {
+    if (!over[index]) return;
+    hold();
+    leavePieces([old[index]], turn);
+  });
+  enterPieces(
+    panes.filter((el) => seen(el) && !old.includes(el)),
+    turn,
+    // What is new waits until the ones that travel have left its place.
+    travels ? 80 : 0,
+  );
+}
+
+interface Word {
+  text: string;
+  rect: DOMRect;
+}
+function wordsOf(el: Element): Word[] {
+  const found: Word[] = [];
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  while (walk.nextNode()) {
+    for (const match of walk.currentNode.textContent!.matchAll(/\S+/g)) {
+      range.setStart(walk.currentNode, match.index);
+      range.setEnd(walk.currentNode, match.index + match[0].length);
+      found.push({ text: match[0], rect: range.getBoundingClientRect() });
+    }
+  }
+  return found;
+}
+const spoken = new WeakMap<HTMLElement, { text: string; line: Element; done: () => void }>();
+
+/** Writes a line. Words that stay keep their place or slide to the new one. */
+export function say(el: HTMLElement, text: string): void {
+  let last = spoken.get(el);
+  // Someone else wrote here since. That text is the one to start from.
+  if (last && last.line.parentNode !== el) {
+    last.done();
+    last = undefined;
+  }
+  if ((last?.text ?? el.textContent) === text) return;
+  const moving = !!el.textContent && !motionPreference.matches && !!el.checkVisibility?.();
+  if (last) for (const ghost of el.querySelectorAll("[data-over]")) ghost.remove();
+  const old = moving ? wordsOf(el) : [];
+  last?.done();
+  if (!moving) {
+    el.textContent = text;
+    return;
+  }
+  const line = document.createElement("span");
+  line.style.position = "relative";
+  const fresh = text.split(/(\s+)/).map((part) => {
+    if (!part.trim()) return document.createTextNode(part);
+    const word = document.createElement("span");
+    word.style.display = "inline-block";
+    word.textContent = part;
+    return word;
+  });
+  line.append(...fresh);
+  el.replaceChildren(line);
+  const zoom = el.currentCSSZoom;
+  const left = [...old];
+  for (const word of fresh) {
+    if (!(word instanceof HTMLElement)) continue;
+    const index = left.findIndex((other) => other.text === word.textContent);
+    if (index < 0) {
+      word.animate([{ opacity: 0 }, {}], { duration: 160, delay: 40, fill: "backwards" });
+      continue;
+    }
+    const [{ rect }] = left.splice(index, 1);
+    const now = box(word);
+    slip(word, (rect.left - now.left) / zoom, (rect.top - now.top) / zoom, 200);
+  }
+  const origin = box(line);
+  for (const { text: gone, rect } of left) {
+    const ghost = document.createElement("span");
+    ghost.dataset.over = "";
+    ghost.ariaHidden = "true";
+    ghost.textContent = gone;
+    ghost.style.cssText = `position:absolute;white-space:nowrap;left:${(rect.left - origin.left) / zoom}px;top:${(rect.top - origin.top) / zoom}px`;
+    line.append(ghost);
+    ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 90, fill: "forwards" });
+  }
+  // Plain text again once it rests.
+  const timer = setTimeout(() => {
+    spoken.delete(el);
+    if (line.parentNode === el) el.textContent = text;
+  }, 260);
+  spoken.set(el, {
+    text,
+    line,
+    done: () => {
+      clearTimeout(timer);
+      spoken.delete(el);
+    },
+  });
+}

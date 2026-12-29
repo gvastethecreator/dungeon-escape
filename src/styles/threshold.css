@@ -133,11 +133,10 @@ body.is-booting:has(#boot-screen:not([hidden], .is-done)):not(:has(.threshold))
   will-change: opacity;
 }
 /* Keep the filtered instruments on their own layers through the first fade.
-   Rasterize the key images and count separately from their fading rail.
-   Combining them stalls Chromium's first raster flush on control handoff. */
-.play-hud :is(.inventory, .run-timer, .play-progress),
-.play-hud .key-slot canvas,
-.inventory #key-count {
+   Rasterize the key images separately. Combining them stalls Chromium's first
+   raster flush on control handoff. */
+.play-hud :is(.inventory, .play-keys, .run-timer, .play-progress),
+.play-hud .key-slot canvas {
   will-change: transform;
 }
 .boot-screen .boot-screen__track,
@@ -268,7 +267,7 @@ body.is-booting:has(#boot-screen:not([hidden], .is-done)):not(:has(.threshold))
   }
 }
 
-.app-shell[data-crossing] :is(.play-hud, .reticle, .touch-controls) {
+.app-shell[data-crossing] :is(.reticle, .touch-controls) {
   opacity: 0;
   transition: opacity 210ms;
 }

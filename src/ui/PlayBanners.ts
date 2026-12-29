@@ -1,7 +1,7 @@
 import { motionPreference } from "../game/MotionPreference";
-import { revealHud } from "./VitalsHud";
 import { elements } from "./AppElements";
 import { COPY, lootName } from "./copy";
+import { say } from "./Motion";
 import { projectPickupFeedback } from "./PickupFeedback";
 
 let arrival: Animation | undefined;
@@ -45,7 +45,8 @@ export function showObjectiveBanner(
   else clearObjectiveBannerTimers();
   const el = elements.playObjective;
   el.hidden = false;
-  el.textContent = text;
+  if (visible) say(el, text);
+  else el.textContent = text;
   el.dataset.state = state;
   el.classList.remove("is-fading");
   el.classList.add("is-visible");
@@ -77,9 +78,10 @@ export function showPickupFeedback(
   flags: Parameters<typeof projectPickupFeedback>[0] = {},
 ): void {
   const feedback = projectPickupFeedback(flags);
-  if (!feedback.keyId) revealHud(elements.playProgress);
-  elements.pickupFeedbackText.textContent = lootName(feedback.kind, label);
-  elements.pickupFeedbackKicker.textContent = COPY.pickup[feedback.kickerKey];
+  const shown = elements.pickupFeedback.classList.contains("is-active");
+  const write = shown ? say : (el: HTMLElement, text: string) => (el.textContent = text);
+  write(elements.pickupFeedbackText, lootName(feedback.kind, label));
+  write(elements.pickupFeedbackKicker, COPY.pickup[feedback.kickerKey]);
   elements.pickupFeedback.dataset.kind = feedback.kind;
   if (feedback.keyId) elements.pickupFeedback.dataset.key = feedback.keyId;
   else delete elements.pickupFeedback.dataset.key;

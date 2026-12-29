@@ -3,6 +3,8 @@
  * One owner for active flag, whole-second countdown, ISO duration, and urgent threshold.
  */
 
+import { motionPreference } from "../game/MotionPreference";
+
 export const TIMED_STATUS_URGENT_SECONDS = 3;
 export const TIMED_STATUS_ACTIVE_EPSILON = 0.0001;
 
@@ -100,5 +102,11 @@ export class TimedStatusChip {
       elements.value.setAttribute("datetime", display.dateTime);
     }
     elements.value.setAttribute("aria-label", `${second}s ${ariaRemaining}`);
+    // Each of the last seconds lands as a beat. The number itself never waits.
+    if (display.urgent && !motionPreference.matches)
+      elements.value.animate?.([{ scale: 1.35 }, { scale: 1 }], {
+        duration: 240,
+        easing: "ease-out",
+      });
   }
 }

@@ -284,10 +284,9 @@ export function turnMap(panel: HTMLElement, canvas: HTMLCanvasElement, from: DOM
   const small = opening ? from : to;
   const large = opening ? to : from;
   const pocket = {
-    opacity: 0.4,
     clipPath: `inset(0 0 ${100 * (1 - small.height / large.height)}% ${100 * (1 - small.width / large.width)}%)`,
   };
-  const full = { clipPath: "inset(0)", opacity: 1 };
+  const full = { clipPath: "inset(0)" };
   if (opening || motionPreference.matches) {
     travel(panel, [pocket, full], 230);
     return;
@@ -303,7 +302,15 @@ export function turnMap(panel: HTMLElement, canvas: HTMLCanvasElement, from: DOM
   sheet.className = "folding-plan";
   sheet.setAttribute("aria-hidden", "true");
   panel.after(sheet);
-  travel(sheet, [full, { ...pocket, opacity: 0 }], 180);
+  travel(
+    sheet,
+    [
+      { ...full, opacity: 1 },
+      { opacity: 1, offset: 0.6 },
+      { ...pocket, opacity: 0 },
+    ],
+    180,
+  );
   const remove = () => sheet.remove();
   crossing?.addEventListener("finish", remove, { once: true });
   crossing?.addEventListener("cancel", remove, { once: true });

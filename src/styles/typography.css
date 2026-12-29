@@ -76,7 +76,6 @@ button.pause-settings-back,
 
 .welcome-menu .welcome-menu__item,
 .run-timer,
-.inventory #key-count,
 .end-scoreboard dd {
   font-size: var(--type-action);
 }

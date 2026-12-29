@@ -2,7 +2,6 @@ import { SHOTGUN_SHELLS } from "../game/Shotgun";
 import { mapLanguage } from "../systems/BiomeIdentity";
 import type { DungeonWorld } from "../world/DungeonWorld";
 import { controls } from "./Controls";
-import "./ReloadHint.css";
 
 export function createReloadHint(chip: HTMLElement) {
   const hint = document.createElement("span");

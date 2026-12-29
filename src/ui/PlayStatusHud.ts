@@ -18,6 +18,8 @@ export interface PlayStatusHudPorts {
   annihilationPulse: PlayStatusChipElements;
   cullBrand: PlayStatusChipElements;
   shotgun: PlayStatusChipElements;
+  /** Ordinary and incendiary shells carried outside the gun. */
+  reserve?: { shell: HTMLElement; fire: HTMLElement };
   fogClear: PlayStatusChipElements;
   mobility: PlayStatusChipElements;
   slowCurse: PlayStatusChipElements;
@@ -77,7 +79,6 @@ export class PlayStatusHud {
   private lastFireSpareShells = -1;
   private lastUnlimited = false;
   private lastShotgunEquipped: boolean | null = null;
-  private readonly shotgunFireCount: HTMLElement | null;
 
   constructor(private readonly ports: PlayStatusHudPorts) {
     const shell = ports.shell;
@@ -147,20 +148,6 @@ export class PlayStatusHud {
       shellDatasetKey: "spinCurse",
       ariaRemaining: "spin curse remaining",
     });
-    if (
-      typeof document !== "undefined" &&
-      typeof document.createElement === "function" &&
-      typeof ports.shotgun.root.append === "function"
-    ) {
-      const badge = document.createElement("span");
-      badge.className = "shotgun-fire-count";
-      badge.setAttribute("aria-hidden", "true");
-      badge.hidden = true;
-      ports.shotgun.root.append(badge);
-      this.shotgunFireCount = badge;
-    } else {
-      this.shotgunFireCount = null;
-    }
   }
 
   reset(): void {
@@ -302,16 +289,12 @@ export class PlayStatusHud {
         else delete slot.dataset.kind;
       }
     }
-    if (this.shotgunFireCount) {
-      this.shotgunFireCount.hidden = fireTotal === 0;
-      if (fireTotal > 0) {
-        this.shotgunFireCount.dataset.count = String(fireTotal);
-        this.shotgunFireCount.textContent =
-          mapLanguage === "es" ? `${fireTotal} FUEGO` : `${fireTotal} FIRE`;
-      } else {
-        delete this.shotgunFireCount.dataset.count;
-        this.shotgunFireCount.textContent = "";
-      }
+    const reserve = this.ports.reserve;
+    if (reserve) {
+      reserve.shell.lastElementChild!.textContent = unlimited ? "∞" : String(spare);
+      reserve.shell.toggleAttribute("data-empty", !unlimited && !spare);
+      reserve.fire.hidden = !fireSpare;
+      if (fireSpare) reserve.fire.lastElementChild!.textContent = String(fireSpare);
     }
     const fireDetail =
       mapLanguage === "es"

@@ -33,6 +33,7 @@ export function showResolve(health: number, count: number): void {
   previous = health;
   display.classList.toggle("is-low", health <= 30);
   display.classList.toggle("is-wide", count > PER_ROW / 2);
+  display.classList.toggle("is-tall", count > PER_ROW);
   const value = health / HEART;
   display.setAttribute("aria-valuemax", String(count));
   display.setAttribute("aria-valuenow", String(value));

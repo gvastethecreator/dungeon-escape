@@ -19,6 +19,7 @@
     <link rel="stylesheet" href="/src/styles/typography.css" />
     <link rel="stylesheet" href="/src/styles/interface.css" />
     <link rel="stylesheet" href="/src/styles/motion.css" />
+    <link rel="stylesheet" href="/src/styles/hud.css" />
     <link rel="preload" as="font" href="/assets/fonts/hierro-text.woff2" crossorigin />
     <link rel="preload" as="font" href="/assets/fonts/hierro-display.woff2" crossorigin />
     <link
@@ -261,6 +262,16 @@
           >00:00</time
         >
 
+        <section class="play-keys" aria-label="Keys">
+          <ul class="key-slots" aria-label="Keys">
+            <li class="key-slot" data-key="bone" aria-label="Bone key, missing"></li>
+            <li class="key-slot" data-key="iron" aria-label="Iron key, missing"></li>
+            <li class="key-slot" data-key="eye" aria-label="Eye key, missing"></li>
+            <li class="key-slot" data-key="crown" aria-label="Crown key, missing"></li>
+          </ul>
+          <strong id="key-count" class="visually-hidden">0/4</strong>
+        </section>
+
         <canvas
           id="gate-compass"
           role="img"
@@ -470,7 +481,7 @@
             <time id="biome-event-value" datetime="PT0S"></time>
           </div>
         </section>
-        <section class="inventory" aria-label="Keys and supplies">
+        <section class="inventory" aria-label="Ammunition">
           <div
             id="shotgun-status"
             class="status-chip shotgun-status"
@@ -485,15 +496,14 @@
               <span id="shotgun-value" class="status-chip__value" role="img"
                 ><i></i><i></i><i></i><i></i><i></i><i></i
               ></span>
+              <span class="reserves" aria-hidden="true">
+                <span id="fire-reserve" hidden
+                  ><canvas data-item="fire-shell"></canvas><b></b
+                ></span>
+                <span id="shell-reserve"><canvas data-item="shell"></canvas><b></b></span>
+              </span>
             </span>
           </div>
-          <ul class="key-slots" aria-label="Keys">
-            <li class="key-slot" data-key="bone" aria-label="Bone key, missing"></li>
-            <li class="key-slot" data-key="iron" aria-label="Iron key, missing"></li>
-            <li class="key-slot" data-key="eye" aria-label="Eye key, missing"></li>
-            <li class="key-slot" data-key="crown" aria-label="Crown key, missing"></li>
-          </ul>
-          <strong id="key-count" class="visually-hidden">0/4</strong>
         </section>
 
         <aside id="map-panel" class="map-panel" aria-label="Dungeon map">

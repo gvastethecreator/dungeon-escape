@@ -1,0 +1,551 @@
+/* The playing view. Survival sits on one baseline at the bottom: hearts left, shells
+   right. The way through the dungeon stays together at the top right: time, keys, plan.
+   Every instrument keeps its seat. A change moves the thing that changed, never its
+   neighbours. */
+body {
+  /* Hearts are drawn in viewport units. Everything above them measures from here. */
+  --row-top: 14.5dvh;
+  --ammo-lane: 0px;
+  --notice: max(var(--type-step), round(24px * var(--relic-scale), var(--type-step)));
+  --stroke: 0 2px 2px #000, 0 0 5px #000;
+}
+body:has(.play-vitals.is-tall) {
+  --row-top: 23dvh;
+}
+
+.play-hud {
+  /* Two display steps: 24 real pixels at 720p and at 1080p. */
+  --readable: max(var(--display-step), var(--type-body));
+  --icon: 34px;
+  --rail: linear-gradient(90deg, #080808d9, #080808a6 70%, transparent);
+  --readout: 0 2px 2px #000, 0 0 4px #000, 0 0 8px #000;
+}
+
+/* Time, keys and plan share one right edge. */
+.play-hud .run-timer,
+.play-hud .play-keys {
+  position: absolute;
+  right: 200px;
+}
+.play-hud .run-timer {
+  top: 4px;
+  padding: 0 4px;
+  color: var(--ink);
+  font-size: var(--type-action);
+  text-shadow: var(--readout);
+}
+.play-hud .play-keys {
+  top: 40px;
+  filter: drop-shadow(0 1px 1px #000) drop-shadow(0 0 3px #000a);
+}
+.key-slots {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.play-hud .key-slot {
+  position: relative;
+  width: 26px;
+  height: 54px;
+  & canvas {
+    display: block;
+    width: 26px;
+    height: 43px;
+    opacity: 0.5;
+    filter: grayscale(1) brightness(0.9);
+    transition:
+      opacity var(--arrive),
+      filter var(--arrive);
+  }
+  /* The lock mark: cold iron, warm while the key flies, lit once it turns. */
+  &:after {
+    content: "";
+    position: absolute;
+    left: 5px;
+    bottom: 0;
+    width: 16px;
+    height: 4px;
+    background: #6d6a65;
+    opacity: 0.75;
+  }
+  &.is-held {
+    & canvas {
+      opacity: 1;
+      filter: none;
+    }
+    &:after {
+      background: var(--accent);
+      opacity: 0.55;
+      scale: 0.4 1;
+    }
+  }
+  &.is-seated:after {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+/* Shells. Six fixed seats, so a shot never slides the row. */
+.play-hud .inventory {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 5px 0 5px 34px;
+  background: linear-gradient(270deg, #080808b8, #08080894 72%, transparent);
+  color: var(--ink);
+  text-shadow: var(--readout);
+  &:not(:has(#shotgun-status:not([hidden]))) {
+    background: none;
+  }
+}
+.play-hud .shotgun-status {
+  width: auto;
+  height: auto;
+  min-height: 48px;
+  padding: 0;
+  background: none;
+  & .status-chip__copy {
+    gap: 14px;
+  }
+}
+#shotgun-value {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  &:before {
+    content: attr(data-rounds);
+    min-width: 1ch;
+    margin-right: 9px;
+    color: var(--ink);
+    font-size: max(var(--type-step), round(38px, var(--type-step)));
+    line-height: 1;
+    text-align: right;
+  }
+  &[data-rounds="0"]:before {
+    color: var(--warning);
+  }
+  & i {
+    position: relative;
+    width: 17px;
+    height: 38px;
+    /* The seat stays when its shell has gone. */
+    &:after {
+      content: "";
+      position: absolute;
+      inset: auto 4px 1px;
+      height: 4px;
+      background: #7d7871;
+    }
+    &[data-kind]:after {
+      opacity: 0;
+    }
+    & canvas {
+      position: relative;
+      z-index: 1;
+      display: block;
+      width: 100%;
+      height: 100%;
+      filter: brightness(1.3);
+      opacity: 0;
+    }
+    &[data-kind] canvas {
+      opacity: 1;
+    }
+  }
+}
+[data-shotgun="false"] #shotgun-value {
+  display: none;
+}
+.reserves {
+  display: grid;
+  --line: max(24px, 1.05 * var(--type-action));
+  grid-template-rows: var(--line) var(--line);
+  align-items: center;
+  & span {
+    grid-row: 2;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: var(--line);
+  }
+  & #fire-reserve {
+    grid-row: 1;
+    color: #ffb866;
+  }
+  & canvas {
+    width: 10px;
+    height: 23px;
+    filter: brightness(1.3);
+  }
+  & b {
+    display: inline-block;
+    min-width: 2ch;
+    font: inherit;
+    font-size: var(--type-action);
+    line-height: 1;
+  }
+  & [data-empty] {
+    opacity: 0.55;
+  }
+  & span {
+    transition:
+      opacity var(--arrive),
+      display var(--arrive) allow-discrete;
+    @starting-style {
+      opacity: 0;
+    }
+    &[hidden] {
+      display: none;
+      opacity: 0;
+    }
+  }
+}
+.reload-hint:not([hidden]) {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 12px);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: max-content;
+  padding: 4px 0;
+  color: var(--ink);
+  font-size: var(--type-action);
+  text-shadow: var(--readout);
+  & kbd {
+    min-width: 0;
+    padding: 0.12em 0.5em;
+    border: 0;
+    color: var(--accent);
+    background: #080808d9;
+    font: inherit;
+    line-height: 1.2;
+  }
+}
+
+/* Powers. A chip that ends folds its own row and the rest close up behind it. */
+.play-hud:not(:has(.map-panel.is-expanded)) .play-progress {
+  display: flex;
+  flex-flow: column wrap;
+  align-content: flex-start;
+  gap: 0 4px;
+  height: 368px;
+  & .status-chip {
+    --mark: var(--accent);
+    --row: max(42px, 1.5 * var(--type-action));
+    width: max(226px, 9.6 * var(--readable));
+    height: var(--row);
+    margin-bottom: 4px;
+    padding: 0 14px 0 6px;
+    gap: 8px;
+    overflow: clip;
+    background: var(--rail);
+    text-shadow: var(--readout);
+    transition:
+      opacity var(--arrive) var(--ease-out),
+      translate var(--arrive) var(--settle),
+      height var(--arrive) var(--settle),
+      margin-bottom var(--arrive) var(--settle),
+      display var(--arrive) allow-discrete;
+    @starting-style {
+      height: 0;
+      margin-bottom: 0;
+      opacity: 0;
+    }
+    &[hidden] {
+      height: 0;
+      margin-bottom: 0;
+    }
+    &.curse-status,
+    &[data-urgent] {
+      --mark: var(--warning);
+    }
+    & .status-chip__icon {
+      width: var(--icon);
+      height: var(--icon);
+    }
+    & .status-chip__copy {
+      justify-content: space-between;
+      gap: 4px;
+    }
+    & .status-chip__label {
+      position: static;
+      clip-path: none;
+      color: var(--ink);
+      font-size: var(--readable);
+      white-space: nowrap;
+    }
+    & .status-chip__value {
+      display: inline-block;
+      color: var(--mark);
+      font-size: var(--type-action);
+    }
+    & .curse-status__sticky {
+      display: none;
+    }
+    &.curse-status .status-chip__label {
+      color: var(--mark);
+    }
+    &[data-spent]:after {
+      content: "";
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: calc(100% - 14px);
+      height: 3px;
+      background: linear-gradient(90deg, var(--mark) calc(100% - var(--spent)), #3a3733 0);
+    }
+  }
+}
+
+/* Beside the plan a chip keeps only its icon and its last seconds. */
+.play-hud:has(.map-panel.is-expanded) .status-chip__value {
+  color: var(--ink);
+  font-size: var(--type-action);
+}
+
+/* The sight is thin iron with its own dark edge, so it reads on snow and on black. */
+.play-hud ~ .reticle {
+  opacity: 0.82;
+  &::before,
+  &::after,
+  & i::before,
+  & i::after {
+    background: #e9e2d2;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 62%);
+  }
+  /* Two pixels fall on the grid. One, centred, smears into two grey halves. */
+  &::before,
+  &::after {
+    width: 2px;
+  }
+  & i::before,
+  & i::after {
+    height: 2px;
+  }
+}
+.app-shell[data-shot-hit="true"] .reticle {
+  opacity: 1;
+  &::before,
+  &::after {
+    height: 9px;
+  }
+  & i::before,
+  & i::after {
+    width: 9px;
+  }
+  &::before,
+  &::after,
+  & i::before,
+  & i::after {
+    background: #ffd98c;
+    box-shadow: 0 0 0 1px rgb(60 22 0 / 85%);
+  }
+}
+
+/* One fixed lane over the instruments: the prompt, then what just broke. The prompt
+   keeps its height whether or not something breaks under it. */
+.item-break {
+  bottom: calc(var(--row-top) + var(--ammo-lane) + 1dvh);
+}
+.break-line {
+  min-height: 1.25em;
+  color: var(--accent);
+  font: var(--notice) / 1.25 var(--font-pixel);
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3px #090909;
+  text-shadow: var(--stroke);
+}
+/* The pieces fall through the gap between the hearts and the shells. */
+.break-pieces {
+  --size: clamp(52px, 9dvh, 100px);
+  width: var(--size);
+  top: calc(100% + 1dvh);
+}
+body:has(.play-vitals.is-wide) .break-pieces {
+  margin-left: min(35dvh, 19vw);
+}
+.app-shell #interaction-prompt {
+  --bottom: calc(50dvh - var(--row-top) - var(--ammo-lane) - 2dvh - 1.25 * var(--notice));
+}
+.hazard-status[data-hazard] {
+  left: var(--hud-inset);
+  bottom: calc(var(--row-top) + var(--ammo-lane) + 1dvh);
+  min-width: 0;
+  padding: 0.25em 1.6em 0.25em 0.5em;
+  border: 0;
+  transform: none;
+  background: linear-gradient(90deg, #080808d9, #080808a6 70%, transparent);
+  color: var(--warning);
+  font-size: var(--notice);
+  letter-spacing: 0;
+  text-shadow: var(--stroke);
+}
+.pickup-feedback {
+  min-height: 62px;
+  text-shadow: var(--stroke);
+  & small {
+    font-size: var(--type-small);
+  }
+  & strong {
+    font-size: max(var(--display-step), round(28px, var(--display-step)));
+  }
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  /* The controls own the bottom of a touch screen. */
+  body {
+    --row-top: 262px;
+    --ammo-lane: 0px;
+  }
+  body:has(.play-vitals.is-tall) {
+    --row-top: 278px;
+  }
+  body:has(.play-vitals.is-wide):has(#shotgun-status:not([hidden])) {
+    --ammo-lane: 34px;
+  }
+  .play-hud {
+    --readable: var(--type-body);
+  }
+  .play-hud:not(:has(.map-panel.is-expanded)) {
+    bottom: calc(212px / var(--relic-scale));
+    &:has(.play-vitals.is-wide) .inventory {
+      bottom: calc((var(--row-top) - 208px) / var(--relic-scale));
+    }
+  }
+  .break-pieces {
+    display: none;
+  }
+}
+/* Upright, the needle stands between the powers and the keys. */
+@media (max-width: 480px) {
+  .play-hud:not(:has(.map-panel.is-expanded)) #gate-compass {
+    left: calc(42.5% - 22px);
+  }
+}
+/* On a phone held sideways the space between the two hands is free. */
+@media (pointer: coarse) and (max-height: 500px) {
+  body,
+  body:has(.play-vitals.is-tall) {
+    --row-top: 8dvh;
+    --ammo-lane: 0px;
+  }
+  /* Hearts rest on the left pad. Shells rest on the taller right one. */
+  .play-hud:not(:has(.map-panel.is-expanded)) {
+    bottom: calc(118px / var(--relic-scale));
+    & .inventory,
+    &:has(.play-vitals.is-wide) .inventory {
+      bottom: calc(52px / var(--relic-scale));
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce]) .play-hud {
+    & .key-slot.is-held:not(.is-seated) {
+      & canvas {
+        animation: key-catch 320ms var(--ease-out);
+      }
+      &:after {
+        animation: key-travels 620ms ease-in-out infinite alternate;
+      }
+    }
+    & .key-slot.is-seated {
+      & canvas {
+        animation: key-turns 300ms var(--ease-out);
+      }
+      &:after {
+        transition:
+          scale 180ms var(--ease-out),
+          opacity 180ms;
+      }
+    }
+    & #shotgun-value i {
+      /* A spent shell is thrown clear. Its seat is already empty. */
+      & canvas {
+        translate: 12px -30px;
+        rotate: 80deg;
+        transition:
+          opacity 210ms ease-in,
+          translate 210ms ease-out,
+          rotate 210ms linear;
+      }
+      &[data-kind] canvas {
+        translate: 0 0;
+        rotate: 0deg;
+        transition: none;
+        animation: shell-in 190ms var(--ease-out);
+      }
+      /* One name for both kinds. A seat that only changes colour does not drop again. */
+      &[data-kind="fire-shell"] {
+        --flare: 0 0 5px #ff8a2a;
+      }
+    }
+    & .play-progress .status-chip:not([hidden]) {
+      animation: chip-lit 460ms ease-out;
+    }
+    &:not(:has(.map-panel.is-expanded)) .play-progress .status-chip {
+      @starting-style {
+        translate: -14px 0;
+      }
+      &[hidden] {
+        translate: -14px 0;
+      }
+    }
+  }
+  :root:not([data-reduce]) .reload-hint:not([hidden]) {
+    animation: hint-in 160ms var(--ease-out);
+  }
+}
+@keyframes key-catch {
+  from {
+    opacity: 0;
+    translate: -14px 10px;
+    rotate: -34deg;
+    scale: 1.5;
+  }
+  60% {
+    opacity: 1;
+    filter: brightness(1.5);
+  }
+}
+@keyframes key-travels {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 0.9;
+  }
+}
+@keyframes key-turns {
+  from {
+    translate: 0 -5px;
+    filter: brightness(2.1);
+  }
+  45% {
+    translate: 0 2px;
+  }
+}
+@keyframes shell-in {
+  from {
+    opacity: 0;
+    translate: 0 -18px;
+  }
+  60% {
+    translate: 0 2px;
+    filter: brightness(1.8) drop-shadow(var(--flare, 0 0 0 transparent));
+  }
+}
+@keyframes chip-lit {
+  from {
+    background-color: rgb(196 134 48 / 60%);
+  }
+}
+@keyframes hint-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}

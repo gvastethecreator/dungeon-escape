@@ -192,7 +192,8 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
   transition-duration: var(--depart);
   interactivity: inert;
 }
-.play-hud > :is(.inventory, .play-progress, .run-timer, .map-panel, #gate-compass, #heart) {
+.play-hud
+  > :is(.inventory, .play-keys, .play-progress, .run-timer, .map-panel, #gate-compass, #heart) {
   transition: opacity var(--arrive);
 }
 
@@ -200,6 +201,7 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
    translate/scale overrides that break structural transforms or fixed descendants. */
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce]) {
+    /* The veil fades behind the commands. They come and go one by one, in Motion.ts. */
     [data-engine-mode="play"] #options-menu {
       & #options-card {
         @starting-style {
@@ -207,7 +209,8 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
         }
       }
       &.is-closing[hidden] #options-card {
-        scale: var(--behind);
+        opacity: 1;
+        scale: none;
       }
     }
     #end-overlay[hidden] .end-card {

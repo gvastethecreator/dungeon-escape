@@ -208,6 +208,7 @@ import { createRunEndScreen } from "./ui/RunEndScreen";
 import type { LeaderboardEntry, PlayerBiomeStars } from "./leaderboard/contract";
 import { biomeCampaignFloorCount, biomeCampaignParams, nextBiomeId } from "./systems/BiomeCampaign";
 import { CAMPAIGN_ORDER, mapLanguage, parseBiomeId, type BiomeId } from "./systems/BiomeIdentity";
+import { settle } from "./ui/Motion";
 import { closeThreshold, holdThreshold, turnMap } from "./ui/Threshold";
 import { renderBiomePicker as fillBiomePicker } from "./ui/BiomePicker";
 import { uploadEnemyAtlas } from "./world/EnemyAtlasUpload";
@@ -3011,7 +3012,18 @@ function toggleMap(forceExpanded = !mapExpanded): void {
   if (mapExpanded !== forceExpanded) {
     const from = elements.mapPanel.getBoundingClientRect();
     mapExpanded = forceExpanded;
-    elements.mapPanel.classList.toggle("is-expanded", mapExpanded);
+    // The instruments travel to the corners of the sheet and back.
+    settle(
+      [
+        elements.runTimer,
+        elements.playKeys,
+        elements.inventory,
+        elements.playProgress,
+        elements.gateCompass,
+        elements.playVitals,
+      ],
+      () => elements.mapPanel.classList.toggle("is-expanded", mapExpanded),
+    );
     turnMap(elements.mapPanel, elements.minimap, from);
     refreshMinimapViewport();
     drawMap(true);
@@ -3043,7 +3055,13 @@ function scheduleMinimapLayout(): void {
 }
 
 const headMotion = new HeadMotion();
-const movingHud = [elements.playVitals, elements.runTimer, elements.inventory, elements.minimap];
+const movingHud = [
+  elements.playVitals,
+  elements.runTimer,
+  elements.playKeys,
+  elements.inventory,
+  elements.minimap,
+];
 let viewHeight = window.innerHeight;
 function resize(): void {
   const height = window.innerHeight;
