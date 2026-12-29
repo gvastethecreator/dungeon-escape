@@ -9,8 +9,83 @@ body {
   --notice: max(var(--type-step), round(24px * var(--relic-scale), var(--type-step)));
   --stroke: 0 2px 2px #000, 0 0 5px #000;
 }
-body:has(.play-vitals.is-tall) {
-  --row-top: 23dvh;
+@media (width > 760px) and (not (pointer: coarse)) {
+  body:has(.play-vitals.is-tall) {
+    --row-top: 23dvh;
+  }
+}
+
+/* A small screen has no room for a row that grows. One heart of the game and its number
+   keep one seat over the left pad, with 5 hearts or 29, with the plan open or folded. */
+.play-life {
+  display: none;
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .play-vitals {
+    clip-path: inset(50%);
+  }
+  .play-life {
+    --px: calc(1px / var(--relic-scale));
+    /* Whole device pixels, so the drawing stays even. */
+    --texel: calc(round(down, 1.5px, 1px / var(--type-dpr)) / var(--relic-scale));
+    --over: 212px;
+    position: absolute;
+    z-index: 10;
+    left: calc(8 * var(--px));
+    /* From the upper edge, the only one the plan does not move. */
+    top: calc((94dvh - 33px - var(--over)) / var(--relic-scale));
+    display: flex;
+    align-items: center;
+    gap: calc(5 * var(--px));
+    height: calc(33 * var(--px));
+    padding: 0 calc(18 * var(--px)) 0 calc(8 * var(--px));
+    pointer-events: none;
+    background: linear-gradient(90deg, #080808b8, #08080894 72%, transparent);
+    color: var(--ink);
+    font: max(var(--type-step), round(24 * var(--px), var(--type-step))) / 1 var(--font-pixel);
+    text-shadow: var(--stroke);
+    & canvas {
+      width: calc(34 * var(--texel));
+      height: calc(52 * var(--texel));
+      margin: calc(-10 * var(--texel)) calc(-8 * var(--texel)) calc(-20 * var(--texel));
+      image-rendering: pixelated;
+    }
+    /* Every figure has its seat, so nothing slides when one comes or goes. */
+    & b {
+      width: calc(20 * var(--px));
+      text-align: right;
+    }
+    & span {
+      position: relative;
+      width: calc(20 * var(--px));
+      height: 100%;
+      margin-left: calc(-3 * var(--px));
+    }
+    & :is(b, i, small) {
+      font-weight: 400;
+      font-style: normal;
+      transform-origin: 50% 70%;
+    }
+    & :is(i, small) {
+      position: absolute;
+      left: 0;
+    }
+    & i {
+      top: calc(-5 * var(--px));
+    }
+    & small {
+      bottom: calc(5 * var(--px));
+      color: var(--quiet);
+      font-size: max(var(--type-step), round(12 * var(--px), var(--type-step)));
+    }
+  }
+  .play-hud:has(.map-panel.is-expanded) .play-life,
+  #death-screen .play-life {
+    background: none;
+  }
+  .play-vitals.is-low + .play-life :is(b, i) {
+    color: var(--warning);
+  }
 }
 
 .play-hud {
@@ -417,20 +492,11 @@ body:has(.play-vitals.is-wide) .break-pieces {
     --row-top: 262px;
     --ammo-lane: 0px;
   }
-  body:has(.play-vitals.is-tall) {
-    --row-top: 278px;
-  }
-  body:has(.play-vitals.is-wide):has(#shotgun-status:not([hidden])) {
-    --ammo-lane: 34px;
-  }
   .play-hud {
     --readable: var(--type-body);
   }
   .play-hud:not(:has(.map-panel.is-expanded)) {
     bottom: calc(212px / var(--relic-scale));
-    &:has(.play-vitals.is-wide) .inventory {
-      bottom: calc((var(--row-top) - 208px) / var(--relic-scale));
-    }
   }
   .break-pieces {
     display: none;
@@ -448,26 +514,29 @@ body:has(.play-vitals.is-wide) .break-pieces {
     right: 0;
   }
 }
+/* The narrowest phones need that needle's room back from the powers. */
+@media (max-width: 360px) {
+  .play-hud:not(:has(.map-panel.is-expanded)) .play-progress .status-chip {
+    width: calc(108px / var(--relic-scale));
+  }
+}
 /* On a phone held sideways the space between the two hands is free. */
 @media (pointer: coarse) and (max-height: 500px) {
-  body,
-  body:has(.play-vitals.is-tall),
-  body:has(.play-vitals.is-wide):has(#shotgun-status:not([hidden])) {
+  body {
     --row-top: 8dvh;
     --ammo-lane: 0px;
   }
-  /* A hazard is named over the hearts, never under a thumb. */
+  /* A hazard is named over the heart, never under a thumb. */
   .hazard-status[data-hazard] {
-    bottom: 154px;
+    bottom: 164px;
   }
-  body:has(.play-vitals.is-tall) .hazard-status[data-hazard] {
-    bottom: 188px;
+  .play-life {
+    --over: 118px;
   }
-  /* Hearts rest on the left pad. Shells rest on the taller right one. */
+  /* The heart rests on the left pad. Shells rest on the taller right one. */
   .play-hud:not(:has(.map-panel.is-expanded)) {
     bottom: calc(118px / var(--relic-scale));
-    & .inventory,
-    &:has(.play-vitals.is-wide) .inventory {
+    & .inventory {
       bottom: calc(52px / var(--relic-scale));
     }
   }

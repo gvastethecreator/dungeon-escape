@@ -75,6 +75,7 @@ export const elements = {
   playKeys: requireElement<HTMLElement>(".play-keys"),
   playProgress: requireElement<HTMLElement>(".play-progress"),
   playVitals: requireElement<HTMLCanvasElement>(".play-vitals"),
+  playLife: requireElement<HTMLElement>(".play-life"),
   runTimer: requireElement<HTMLTimeElement>("#run-timer"),
   timeFreezeStatus: requireElement<HTMLElement>("#time-freeze-status"),
   timeFreezeValue: requireElement<HTMLTimeElement>("#time-freeze-value"),

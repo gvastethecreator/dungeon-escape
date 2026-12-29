@@ -22,7 +22,7 @@ export class DeathScreen {
     elements.deathScreen.lang = mapLanguage;
     elements.deathScreen.querySelector("span")!.textContent = COPY.end.loseTitle.toUpperCase();
     elements.deathScreen.hidden = false;
-    elements.deathScreen.append(elements.playVitals);
+    elements.deathScreen.append(elements.playVitals, elements.playLife);
     heart.finishLoss(0, motionPreference.matches);
     elements.endOverlay.inert = true;
     this.reveal = elements.endOverlay.animate([{ opacity: 0 }, { opacity: 1 }], {
@@ -66,7 +66,7 @@ export class DeathScreen {
     this.reveal.onfinish = null;
     this.reveal.cancel();
     this.reveal = null;
-    elements.playHud.prepend(elements.playVitals);
+    elements.playHud.prepend(elements.playVitals, elements.playLife);
     elements.deathScreen.hidden = true;
     elements.endOverlay.inert = false;
     window.removeEventListener("keydown", this.consume, true);

@@ -3066,6 +3066,7 @@ function scheduleMinimapLayout(): void {
 const headMotion = new HeadMotion();
 const movingHud = [
   elements.playVitals,
+  elements.playLife,
   elements.runTimer,
   elements.playKeys,
   elements.inventory,

@@ -190,7 +190,16 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
   interactivity: inert;
 }
 .play-hud
-  > :is(.inventory, .play-keys, .play-progress, .run-timer, .map-panel, #gate-compass, #heart) {
+  > :is(
+    .inventory,
+    .play-keys,
+    .play-progress,
+    .run-timer,
+    .map-panel,
+    #gate-compass,
+    #heart,
+    .play-life
+  ) {
   transition: opacity var(--arrive);
 }
 
@@ -246,10 +255,10 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
     .app-shell[data-engine-mode="play"] .play-hud {
       --edge: -8px;
       opacity: 1;
-      & > :is(.inventory, #heart) {
+      & > :is(.inventory, #heart, .play-life) {
         --edge: 8px;
       }
-      & > :is(.inventory, .play-keys, .play-progress, .run-timer, .map-panel, #heart) {
+      & > :is(.inventory, .play-keys, .play-progress, .run-timer, .map-panel, #heart, .play-life) {
         transition:
           opacity var(--arrive) var(--wait, 0ms),
           translate var(--arrive) var(--wait, 0ms) var(--settle),
@@ -388,6 +397,13 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
     left: var(--hud-inset);
     bottom: 6dvh;
     width: min(101dvh, 55%);
+    animation: death-words 250ms 520ms reverse forwards;
+  }
+  & .play-life {
+    --relic-scale: 1;
+    left: calc(var(--hud-inset) + 8px);
+    top: auto;
+    bottom: 6dvh;
     animation: death-words 250ms 520ms reverse forwards;
   }
   & span {

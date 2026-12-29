@@ -55,6 +55,11 @@ function fill(halves: number, index: number) {
   return Math.max(0, Math.min(2, halves - 2 * index));
 }
 
+/** What is left in the last heart that still holds blood. */
+function top(halves: number) {
+  return halves && 2 - (halves % 2);
+}
+
 class Chamber {
   from = 0;
   to = 0;
@@ -65,7 +70,11 @@ class Chamber {
 
 export class Heart {
   readonly mount: HeartMount;
-  private readonly ctx: CanvasRenderingContext2D;
+  private ctx: CanvasRenderingContext2D;
+  private readonly soloCtx: CanvasRenderingContext2D;
+  /** The heart being spent, alone, for a small screen. */
+  private readonly solo = new Chamber();
+  private change = 0;
   private readonly sheet = makeHeartArt();
   private readonly slots = Array.from({ length: MAX_HEARTS }, () => new Chamber());
   private halves = 0;
@@ -78,7 +87,12 @@ export class Heart {
   private painted = -1;
   private animating = false;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, solo: HTMLCanvasElement) {
+    solo.width = PITCH + 12;
+    solo.height = ROW_HEIGHT - ROW_GAP;
+    this.soloCtx = solo.getContext("2d")!;
+    this.soloCtx.imageSmoothingEnabled = false;
+    this.soloCtx.translate(0, -ROW_GAP);
     canvas.width = ROW_WIDTH;
     canvas.height = ROW_HEIGHT;
     this.mount = new HeartMount(canvas);
@@ -96,6 +110,14 @@ export class Heart {
       this.age = this.stress = this.strength = 0;
       this.animating = false;
     }
+    const { solo } = this;
+    solo.from = initial ? top(halves) : top(this.halves);
+    solo.to = top(halves);
+    solo.growing = !initial && count > this.count;
+    solo.wound = this.wound;
+    this.change = initial ? 0 : halves - this.halves;
+    if (initial) solo.age = 2;
+    else if (this.change || solo.growing) solo.age = 0;
     let delay = 0;
     for (let i = 0; i < count; i++) {
       const slot = this.slots[i]!;
@@ -155,8 +177,8 @@ export class Heart {
     if (this.painted === id && !this.animating) return;
     let changed = this.painted !== id;
     this.animating = false;
-    for (let i = 0; i < this.count; i++) {
-      const slot = this.slots[i]!;
+    for (let i = -1; i < this.count; i++) {
+      const slot = this.slots[i] ?? this.solo;
       if (slot.age >= 1) continue;
       const old = Math.floor(slot.age * 24);
       slot.age = reduce ? 1 : slot.age + dt;
@@ -180,7 +202,21 @@ export class Heart {
     }
     if (this.count > PER_ROW) this.ctx.resetTransform();
     if (effects && this.halves) this.charms(effects);
+    this.drawSolo(pulse, effects);
     this.mount.texture.needsUpdate = true;
+  }
+
+  private drawSolo(pulse: number, effects: number) {
+    const { solo, change, ctx } = this;
+    this.ctx = this.soloCtx;
+    this.ctx.clearRect(0, 0, ROW_WIDTH, ROW_HEIGHT);
+    const x = 8;
+    if (solo.growing && solo.age < 0.92) this.grow(x, solo.to, solo.age);
+    else if (change < 0 && solo.age < 0.8) this.break(x, solo, solo.age, change < -1);
+    else if (change > 0 && solo.age < 0.46) this.refill(x, solo, solo.age);
+    else this.sprite(solo.to, x, 0, pulse);
+    if (effects && this.halves) this.charms(effects);
+    this.ctx = ctx;
   }
 
   private sprite(frame: Ink, x: number, dy = 0, scale = 0) {
@@ -212,7 +248,7 @@ export class Heart {
     if (effects & CURSE) for (let i = 9; i <= 24; i += 5) this.pixel(i, TOP - 4, "#b064bc", 2, 3);
   }
 
-  private break(x: number, slot: Chamber, t: number) {
+  private break(x: number, slot: Chamber, t: number, whole = !slot.to) {
     const { from, to, wound } = slot;
     const hue = stain[wound];
     const poison = hue === Ink.Poison;
@@ -245,7 +281,7 @@ export class Heart {
       const offset = Math.round(1 + 11 * a);
       const fall = Math.round(60 * a * a - 19 * a);
       this.sprite(from === 1 ? Ink.Left : Ink.Right, x + direction * offset, fall);
-      if (from === 2 && !to) this.sprite(Ink.Left, x - offset, fall);
+      if (from === 2 && whole) this.sprite(Ink.Left, x - offset, fall);
     }
     // Arcing clot, rising gas bubbles, sparks or chips of ice.
     for (let j = 0; j < 8; j++) {
