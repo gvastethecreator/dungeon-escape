@@ -38,6 +38,19 @@ export function bindPlayerName(
   signal?: AbortSignal,
 ) {
   showName(current());
+  // The second press on New Game can land on the dialog's hint and blur the field.
+  playerNameDialog.addEventListener(
+    "mousedown",
+    (event) => {
+      if (
+        document.activeElement === field &&
+        event.target instanceof Element &&
+        !event.target.closest("input, button, label")
+      )
+        event.preventDefault();
+    },
+    { signal },
+  );
   // Holding Enter must not submit the field or activate the newly focused map.
   document.addEventListener(
     "keydown",
