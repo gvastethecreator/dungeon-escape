@@ -1,11 +1,11 @@
 import "../styles/hall.css";
 import { formatTime } from "../ui/copy";
 import { getBiomeIdentity, mapLanguage, parseBiomeId } from "../systems/BiomeIdentity";
-import { expandBiomeStars } from "../systems/BiomeUi";
+import { biomeIdFromLabel, expandBiomeStars } from "../systems/BiomeUi";
 import type { LeaderboardEntry, PlayerBiomeStars } from "./contract";
 
 function mapName(key: string) {
-  const id = parseBiomeId(key);
+  const id = parseBiomeId(key) ?? biomeIdFromLabel(key);
   return id ? getBiomeIdentity(id).label : key;
 }
 

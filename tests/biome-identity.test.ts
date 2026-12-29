@@ -45,8 +45,8 @@ describe("biome identity", () => {
       es: "Los ahogados",
     });
     expect(getBiomeIdentity("inferno")).toMatchObject({
-      en: "Flesh Inferno",
-      es: "Infierno de carne",
+      en: "The Flesh",
+      es: "The Flesh",
     });
     expect(Object.isFrozen(listBiomeIds())).toBe(true);
     expect(Object.isFrozen(getBiomeIdentity("grim"))).toBe(true);

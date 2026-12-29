@@ -3,13 +3,12 @@ import { isBiomeUnlocked, type PlayerProfile } from "../game/PlayerProfile";
 import {
   CAMPAIGN_ORDER,
   getBiomeIdentity,
-  listBiomeIds,
   mapLanguage,
   type BiomeId,
 } from "../systems/BiomeIdentity";
-import { biomeIconSrc } from "../systems/BiomeUi";
 import { menuCorridor } from "../world/MenuCorridor";
 import { formatTime } from "./copy";
+import { createBiomeSymbol } from "./MenuSymbols";
 import { showMetal } from "./Patina";
 import { crossThreshold } from "./Threshold";
 
@@ -56,6 +55,7 @@ export function renderBiomePicker(
   rank.className = "map-rank";
   const crest = document.createElement("span");
   crest.className = "map-crest";
+  crest.setAttribute("aria-hidden", "true");
   const trail = document.createElement("div");
   trail.className = "map-trail";
   const stops = maps.map((map, i) => {
@@ -98,12 +98,9 @@ export function renderBiomePicker(
     const map = maps[index];
     const unlocked = isBiomeUnlocked(playerProfile, map.id);
     const seconds = unlocked ? mapBest(map.id) : null;
-    // The original sheet ends at Backrooms. Inferno has its own crest.
-    const ids = listBiomeIds();
-    crest.style.backgroundImage = map.id === "inferno" ? 'url("' + biomeIconSrc(map.id) + '")' : "";
-    crest.style.backgroundSize = map.id === "inferno" ? "contain" : "";
-    crest.style.backgroundPositionY =
-      map.id === "inferno" ? "50%" : (100 * ids.indexOf(map.id)) / ids.indexOf("backrooms") + "%";
+    crest.dataset.biomeId = map.id;
+    crest.dataset.locked = String(!unlocked);
+    crest.replaceChildren(createBiomeSymbol(grid.ownerDocument, map.id));
     stops.forEach((stop, i) => stop.setAttribute("aria-current", String(index === i)));
     rank.textContent = String(index + 1).padStart(2, "0") + " / " + maps.length;
     button.setAttribute("aria-disabled", String(!unlocked));

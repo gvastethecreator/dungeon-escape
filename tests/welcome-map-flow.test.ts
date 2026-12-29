@@ -105,6 +105,33 @@ describe("welcome and map flow", () => {
     expect(css).toContain(".map-name");
     expect(css).not.toContain("biome-screens/");
     expect(css).not.toContain("--vista");
+    expect(css).not.toContain("map-crests.png");
+  });
+
+  test("ships unique single-ink symbols for all 12 maps and main menu actions", async () => {
+    const { CAMPAIGN_ORDER } = await import("../src/systems/BiomeIdentity");
+    const { BIOME_SYMBOL_PATHS, MENU_ACTION_PATHS, biomeSymbolMarkup, menuActionSvg } =
+      await import("../src/ui/MenuSymbols");
+    const css = await Bun.file(new URL("../src/styles/menu.css", import.meta.url)).text();
+    const seen = new Set<string>();
+    for (const id of CAMPAIGN_ORDER) {
+      const path = BIOME_SYMBOL_PATHS[id];
+      expect(path.length).toBeGreaterThan(20);
+      expect(seen.has(path)).toBe(false);
+      seen.add(path);
+      const svg = biomeSymbolMarkup(id);
+      expect(svg).toContain('fill="currentColor"');
+      expect(svg).not.toMatch(/gradient|image|#[0-9a-f]{3}|rgb\(|hsl\(/i);
+    }
+    expect(seen.size).toBe(12);
+    for (const [key, path] of Object.entries(MENU_ACTION_PATHS)) {
+      expect(path.length).toBeGreaterThan(15);
+      expect(seen.has(path)).toBe(false);
+      seen.add(path);
+      const svg = menuActionSvg(key as keyof typeof MENU_ACTION_PATHS);
+      expect(svg).toContain('fill="currentColor"');
+      expect(css).toContain(path);
+    }
   });
 
   test("routes Start game to biome pick and Continue to play", async () => {

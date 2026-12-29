@@ -23,7 +23,7 @@ const BIOME_IDENTITY_SOURCE = [
     en: "? ? ? ? ?",
     es: "? ? ? ? ?",
   },
-  { id: "inferno", scoreKey: "Inferno", en: "Flesh Inferno", es: "Infierno de carne" },
+  { id: "inferno", scoreKey: "Inferno", en: "The Flesh", es: "The Flesh" },
 ] as const;
 
 export type BiomeIdentity = (typeof BIOME_IDENTITY_SOURCE)[number] & { readonly label: string };

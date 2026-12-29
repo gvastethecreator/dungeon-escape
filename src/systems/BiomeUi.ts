@@ -23,11 +23,17 @@ export const BIOME_HOVER_COLOR: Record<BiomeId, string> = {
   backrooms: "#c4b44a",
 };
 
-const LABEL_TO_ID = new Map(
-  listBiomeIdentities().flatMap((biome) =>
+const LEGACY_LABELS: readonly (readonly [string, BiomeId])[] = [
+  ["flesh inferno", "inferno"],
+  ["infierno de carne", "inferno"],
+];
+
+const LABEL_TO_ID = new Map<string, BiomeId>([
+  ...LEGACY_LABELS,
+  ...listBiomeIdentities().flatMap((biome) =>
     [biome.en, biome.es].map((name) => [name.toLowerCase(), biome.id] as const),
   ),
-);
+]);
 
 export function biomeIconSrc(id: BiomeId): string {
   return `/assets/ui/biome-icons/${id}.webp`;
