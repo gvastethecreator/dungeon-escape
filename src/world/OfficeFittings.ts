@@ -129,7 +129,12 @@ export function paintArchive(root: THREE.Group) {
   });
 }
 
-export function officeModel(m: DungeonMaterials, variant: number, kind: OfficePiece) {
+export function officeModel(
+  m: DungeonMaterials,
+  variant: number,
+  kind: OfficePiece,
+  panels?: Map<string, THREE.BufferGeometry>,
+) {
   const root = new THREE.Group();
   const enamel = variant % 2 ? 0x9da993 : 0xd3c69f;
   const dark = 0x514c42;
@@ -144,7 +149,14 @@ export function officeModel(m: DungeonMaterials, variant: number, kind: OfficePi
     depth: number,
     bevel = 0.008,
   ) {
-    const part = new THREE.Mesh(bevelBoxGeometry([width, height, depth], bevel), material);
+    // Only the floor batch shares shapes. The archive baker paints each panel's geometry.
+    const shape = `${width}:${height}:${depth}:${bevel}`;
+    let geometry = panels?.get(shape);
+    if (!geometry) {
+      geometry = bevelBoxGeometry([width, height, depth], bevel);
+      panels?.set(shape, geometry);
+    }
+    const part = new THREE.Mesh(geometry, material);
     part.userData.tint = tint;
     part.position.set(x, y, z);
     root.add(part);
@@ -272,7 +284,7 @@ export function officeModel(m: DungeonMaterials, variant: number, kind: OfficePi
         0.009,
         0.316,
       ).rotation.y = 0.34 - j * 0.16;
-    const chair = officeModel(m, variant, "chair");
+    const chair = officeModel(m, variant, "chair", panels);
     chair.position.set(-0.24, 0, 0.62);
     chair.rotation.y = Math.PI + (variant % 2 ? 0.39 : -0.08);
     root.add(chair);

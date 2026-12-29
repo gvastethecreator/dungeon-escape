@@ -173,6 +173,7 @@ export class RoomGroups extends SceneGeometry {
   }
   private readonly models = new Map<string, THREE.Group>();
   private readonly officeModels = new Map<string, { root: THREE.Group; bounds: THREE.Box3 }>();
+  private officePanels?: Map<string, THREE.BufferGeometry>;
   constructor(
     private readonly materials: DungeonMaterials,
     private readonly mood: DungeonMoodId,
@@ -278,7 +279,8 @@ export class RoomGroups extends SceneGeometry {
     const id = key + (variant % 3);
     let template = this.officeModels.get(id);
     if (!template) {
-      const root = officeModel(this.materials, variant % 3, key);
+      this.officePanels ??= new Map();
+      const root = officeModel(this.materials, variant % 3, key, this.officePanels);
       root.updateMatrixWorld(true);
       template = { root, bounds: new THREE.Box3().setFromObject(root, true) };
       this.officeModels.set(id, template);
