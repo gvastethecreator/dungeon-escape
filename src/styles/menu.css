@@ -528,8 +528,7 @@
     .biome-picker-option.is-denied {
       animation: map-deny 200ms var(--ease-out);
     }
-    #welcome-screen
-      :is(#welcome-home, #welcome-biome-picker, #welcome-profile, #welcome-leaderboard) {
+    #welcome-screen :is(#welcome-biome-picker, #welcome-profile, #welcome-leaderboard) {
       transition:
         opacity 200ms var(--ease-out),
         translate 220ms var(--settle),
@@ -544,6 +543,30 @@
         translate: 0 -6px;
         pointer-events: none;
         transition-duration: 120ms;
+      }
+    }
+    /* Keep #welcome-home free of transforms so fixed music/language controls stay at viewport corners. */
+    #welcome-screen #welcome-home {
+      transition:
+        opacity 200ms var(--ease-out),
+        display 140ms allow-discrete;
+      @starting-style {
+        opacity: 0;
+      }
+      & > :not(#welcome-music-toggle, #menu-language) {
+        transition: translate 220ms var(--settle);
+        @starting-style {
+          translate: 0 8px;
+        }
+      }
+      &[hidden] {
+        opacity: 0;
+        pointer-events: none;
+        transition-duration: 120ms;
+        & > :not(#welcome-music-toggle, #menu-language) {
+          translate: 0 -6px;
+          transition-duration: 120ms;
+        }
       }
     }
   }

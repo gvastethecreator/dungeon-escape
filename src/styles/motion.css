@@ -5,10 +5,35 @@ body {
   --lift: 7px;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --settle: cubic-bezier(0.2, 0.72, 0.3, 1);
+  --fade-transition:
+    opacity var(--arrive) var(--ease-out), display var(--arrive) allow-discrete,
+    overlay var(--arrive) allow-discrete;
   --surface-transition:
     opacity var(--arrive) var(--ease-out), translate var(--arrive) var(--settle),
     scale var(--arrive) var(--settle), display var(--arrive) allow-discrete,
     overlay var(--arrive) allow-discrete;
+}
+
+:is(
+  #welcome-biome-picker,
+  #welcome-profile,
+  #end-overlay,
+  #end-results,
+  #control-tuning,
+  #hazard-status,
+  .item-break,
+  .play-progress .status-chip,
+  #shotgun-status,
+  #biome-event-status
+),
+[data-engine-mode="play"] #options-menu,
+dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
+  transition: var(--surface-transition);
+}
+
+/* #welcome-home hosts position: fixed corner buttons; never put transform/translate/scale on it. */
+#welcome-home {
+  transition: var(--fade-transition);
 }
 
 :is(
@@ -27,8 +52,6 @@ body {
 ),
 [data-engine-mode="play"] #options-menu,
 dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
-  transition: var(--surface-transition);
-
   &:is([hidden], dialog:not([open])) {
     opacity: 0;
     transition-duration: var(--depart);
@@ -65,6 +88,7 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
   }
 }
 #welcome-screen,
+#welcome-home,
 [data-engine-mode="play"] #options-menu {
   @starting-style {
     opacity: 0;
@@ -88,8 +112,6 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
       scale var(--arrive) var(--settle);
     @starting-style {
       opacity: 0;
-      translate: 0 var(--lift);
-      scale: 0.985;
     }
   }
   &.is-closing[hidden] {
@@ -99,16 +121,12 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
     }
     & #options-card {
       opacity: 0;
-      translate: 0 var(--lift);
-      scale: 0.985;
       transition-duration: var(--depart);
     }
   }
 }
 #end-overlay[hidden] .end-card {
   opacity: 0;
-  translate: 0 var(--lift);
-  scale: 0.988;
   transition-duration: var(--depart);
 }
 #end-overlay .end-card,
@@ -120,28 +138,13 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
 #shotgun-status,
 #biome-event-status {
   transition: var(--surface-transition);
-  &[hidden] {
-    translate: 0 var(--lift);
-  }
   @starting-style {
-    translate: 0 var(--lift);
     opacity: 0;
-  }
-}
-#end-overlay .end-card {
-  @starting-style {
-    scale: 0.988;
   }
 }
 dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
   @starting-style {
     opacity: 0;
-    translate: 0 var(--lift);
-    scale: 0.985;
-  }
-  &:not([open]) {
-    translate: 0 var(--lift);
-    scale: 0.985;
   }
   & > div {
     transition:
@@ -149,12 +152,10 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
       translate var(--arrive) var(--settle);
     @starting-style {
       opacity: 0;
-      translate: 0 var(--lift);
     }
   }
   &:not([open]) > div {
     opacity: 0;
-    translate: 0 var(--lift);
   }
   &::backdrop {
     transition:
@@ -171,7 +172,7 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
   }
 }
 
-/* The prompt is projected in viewport pixels. Never tween the tracking position. */
+/* The prompt is projected in viewport pixels. Never tween or override its structural translate. */
 #interaction-prompt {
   transition:
     opacity var(--response),
@@ -185,7 +186,6 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
   transition: var(--surface-transition);
   @starting-style {
     opacity: 0;
-    translate: 0 var(--lift);
   }
 }
 .app-shell[data-engine-mode="play"]:is(
@@ -197,15 +197,94 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
   )
   .play-hud {
   opacity: 0;
-  translate: 0 var(--lift);
   transition-duration: var(--depart);
   interactivity: inert;
 }
 .play-hud > :is(.inventory, .play-progress, .run-timer, .map-panel, #gate-compass, #heart) {
-  transition:
-    opacity var(--arrive),
-    transform var(--arrive) var(--settle);
+  transition: opacity var(--arrive);
 }
+
+/* Gate arrival/departure spatial motion so reduced motion never needs !important
+   translate/scale overrides that break structural transforms or fixed descendants. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce]) {
+    [data-engine-mode="play"] #options-menu {
+      & #options-card {
+        @starting-style {
+          translate: 0 var(--lift);
+          scale: 0.985;
+        }
+      }
+      &.is-closing[hidden] #options-card {
+        translate: 0 var(--lift);
+        scale: 0.985;
+      }
+    }
+    #end-overlay[hidden] .end-card {
+      translate: 0 var(--lift);
+      scale: 0.988;
+    }
+    #end-overlay .end-card,
+    #end-results,
+    #control-tuning,
+    #hazard-status,
+    .item-break,
+    .play-progress .status-chip,
+    #shotgun-status,
+    #biome-event-status {
+      &[hidden] {
+        translate: 0 var(--lift);
+      }
+      @starting-style {
+        translate: 0 var(--lift);
+      }
+    }
+    #end-overlay .end-card {
+      @starting-style {
+        scale: 0.988;
+      }
+    }
+    dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
+      @starting-style {
+        translate: 0 var(--lift);
+        scale: 0.985;
+      }
+      &:not([open]) {
+        translate: 0 var(--lift);
+        scale: 0.985;
+      }
+      & > div {
+        @starting-style {
+          translate: 0 var(--lift);
+        }
+      }
+      &:not([open]) > div {
+        translate: 0 var(--lift);
+      }
+    }
+    .app-shell[data-engine-mode="play"] .play-hud {
+      @starting-style {
+        translate: 0 var(--lift);
+      }
+    }
+    .app-shell[data-engine-mode="play"]:is(
+        .options-open,
+        [data-crossing],
+        [data-mode="dead"],
+        [data-mode="won"],
+        [data-run-intro-input-gate="true"]
+      )
+      .play-hud {
+      translate: 0 var(--lift);
+    }
+    .play-hud > :is(.inventory, .play-progress, .run-timer, .map-panel, #gate-compass, #heart) {
+      transition:
+        opacity var(--arrive),
+        transform var(--arrive) var(--settle);
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   body {
     --lift: 0px;
@@ -226,16 +305,16 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
     #end-results,
     #control-tuning,
     #hazard-status,
+    .item-break,
     .play-progress .status-chip,
     #shotgun-status,
     #biome-event-status,
     .play-hud,
     #interaction-prompt,
     #play-objective,
-    dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game)
+    dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game),
+    dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) > div
   ) {
-    scale: 1 !important;
-    translate: none !important;
     transition:
       opacity var(--arrive) linear,
       display var(--arrive) allow-discrete,
@@ -263,16 +342,16 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
       #end-results,
       #control-tuning,
       #hazard-status,
+      .item-break,
       .play-progress .status-chip,
       #shotgun-status,
       #biome-event-status,
       .play-hud,
       #interaction-prompt,
       #play-objective,
-      dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game)
+      dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game),
+      dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) > div
     ) {
-    scale: 1 !important;
-    translate: none !important;
     transition:
       opacity var(--arrive) linear,
       display var(--arrive) allow-discrete,

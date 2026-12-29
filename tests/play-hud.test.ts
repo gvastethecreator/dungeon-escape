@@ -381,4 +381,17 @@ describe("Play HUD structure (Relicario)", () => {
     expect(host).toContain('id="end-home"');
     expect(host).toContain('id="end-overlay"');
   });
+
+  test("reduced motion preserves structural transforms and fixed menu anchors", async () => {
+    const [motionCss, menuCss] = await Promise.all([
+      Bun.file(new URL("../src/styles/motion.css", import.meta.url)).text(),
+      Bun.file(new URL("../src/styles/menu.css", import.meta.url)).text(),
+    ]);
+    expect(motionCss).not.toMatch(/scale\s*:\s*1\s*!important/);
+    expect(motionCss).not.toMatch(/translate\s*:\s*none\s*!important/);
+    expect(motionCss).toMatch(/#welcome-home\s*\{\s*transition:\s*var\(--fade-transition\)/);
+    expect(menuCss).toContain("#welcome-screen #welcome-home");
+    expect(menuCss).toContain(":not(#welcome-music-toggle, #menu-language)");
+    expect(menuCss).not.toMatch(/:is\([^)]*#welcome-home[^)]*\)\s*\{[^}]*translate\s*:\s*0\s+8px/s);
+  });
 });
