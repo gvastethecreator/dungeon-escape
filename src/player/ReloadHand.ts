@@ -1,54 +1,68 @@
 import * as THREE from "three";
-import { softenCloseLight } from "../world/CloseLight";
-import { preserveItemExposure } from "../world/PickupMaterial";
 import type { PumpShotgunAssembly } from "../world/ShotgunFactory";
 
-// Millimetres relative to the aligned cartridge. Each ring describes a section
-// of the glove, with the last three coordinates giving its seated pose.
-type Ring = [number, number, number, number, number, number, number?, number?, number?];
-const hide = 0x512c25,
-  seam = 0x25191a,
-  steel = 0x615757,
-  edge = 0x998575;
+// Rectangles in the original gauntlet's 384 px atlas. Sharing the support
+// material keeps the grain, normal map and torch response through the grip change.
+type Patch = readonly [number, number, number, number];
+const hide: Patch = [72, 148, 132, 220],
+  seam: Patch = [87, 240, 114, 264],
+  steel: Patch = [42, 234, 67, 256],
+  edge: Patch = [44, 231, 67, 234];
 
-function articulatedGlove() {
+// Millimetres relative to the aligned cartridge. The patch covers the strip
+// from the previous ring. The last three coordinates describe the seated pose.
+type Ring = [number, number, number, number, number, Patch, number?, number?, number?];
+
+function articulatedGlove(material: THREE.MeshStandardMaterial) {
   const indices: number[] = [],
-    colors: number[] = [];
+    uv: number[] = [];
   const grip: number[] = [],
     press: number[] = [];
   const sides = 12;
-  const color = new THREE.Color();
   function loft(rings: Ring[], axis: "palm" | "finger" | "thumb") {
-    const start = grip.length / 3;
     for (const vertices of [grip, press]) {
+      let previous: THREE.Vector3[] = [];
       const centers = rings.map(([x, y, z, , , , px = x, py = y, pz = z]) =>
         vertices === grip ? new THREE.Vector3(x, y, z) : new THREE.Vector3(px, py, pz),
       );
       const ref = axis === "thumb" ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
-      rings.forEach(([, , , width, depth, tint], i) => {
+      rings.forEach(([, , , width, depth, patch], i) => {
         const tangent = centers[Math.min(i + 1, centers.length - 1)]!.clone()
           .sub(centers[Math.max(i - 1, 0)]!)
           .normalize();
         const u = new THREE.Vector3().crossVectors(ref, tangent).normalize();
         const v = new THREE.Vector3().crossVectors(tangent, u);
+        const plated = patch === steel || patch === edge;
+        const ring = [];
         for (let j = 0; j < sides; j++) {
           const angle = (j * Math.PI * 2) / sides;
-          const p = centers[i]!.clone()
-            .addScaledVector(u, width * Math.cos(angle))
-            .addScaledVector(v, depth * Math.sin(angle));
-          vertices.push(p.x / 1000, p.y / 1000, p.z / 1000);
-          if (vertices === press) continue;
-          // Dark leather at the folds, burnished plates on the backs of the knuckles.
-          const plated = tint === steel || tint === edge;
-          const back = axis === "thumb" ? p.x < centers[i]!.x : p.x <= centers[i]!.x + 2;
-          color.setHex(plated && !back && axis !== "palm" ? hide : tint);
-          color.multiplyScalar(0.58 + 0.62 * Math.sin(17 * j + 9 * i) ** 2);
-          colors.push(color.r, color.g, color.b);
-          if (i === 0) continue;
-          const a = start + (i - 1) * sides + j,
-            b = start + (i - 1) * sides + ((j + 1) % sides);
-          indices.push(a, b, a + sides, b, b + sides, a + sides);
+          // Raise the outer half of each plate. Keep the contact pads flush
+          // against the cartridge and leave a dark joint between plates.
+          const back = axis === "thumb" ? j >= 8 || j <= 1 : j >= 10 || j <= 2;
+          const rim = plated && back ? (patch === edge ? 2.5 : 1.5) : 0;
+          ring.push(
+            centers[i]!.clone()
+              .addScaledVector(u, (width + rim) * Math.cos(angle))
+              .addScaledVector(v, depth * Math.sin(angle)),
+          );
         }
+        if (i > 0) {
+          for (let j = 0; j < sides; j++) {
+            const next = (j + 1) % sides;
+            const a = vertices.length / 3;
+            // Split faces at panel edges for hard highlights and independent UVs.
+            for (const p of [previous[j]!, previous[next]!, ring[j]!, ring[next]!])
+              vertices.push(p.x / 1000, p.y / 1000, p.z / 1000);
+            if (vertices === press) continue;
+            indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+            const inside = axis === "thumb" ? j >= 2 && j < 7 : j >= 3 && j < 9;
+            const [x, y, right, bottom] = plated && inside ? hide : patch;
+            const step = (right - x) / 6;
+            const left = x + ((j + 3) % 6) * step;
+            uv.push(left, y, left + step, y, left, bottom, left + step, bottom);
+          }
+        }
+        previous = ring;
       });
     }
   }
@@ -88,11 +102,11 @@ function articulatedGlove() {
         [-68, -58 + y, z - 5, 16, r, edge],
         [-67, -49 + y, z - 3, 15, r, steel],
         [-64, -43 + y, z - 2, 13, r, seam],
-        [-56, -28 + y, z, 15, r, hide, -58, -32 + y, z],
+        [-56, -28 + y, z, 15, r, steel, -58, -32 + y, z],
         [-50, -23 + y, z, 14, r, steel, -51, -30 + y, z],
         [-46, -22 + y, z, 13, r, edge, -46, -31 + y, z],
         [-42, -22 + y, z, 12, r, seam, -42, -33 + y, z],
-        [-32, -24 + y, z, 13, r, hide, -35, -39 + y, z],
+        [-32, -24 + y, z, 13, r, steel, -35, -39 + y, z],
         [-23, -27 + y, z, 12, r - 1, seam, -30, -47 + y, z],
         [-14, -29 + y, z, 12, r - 1, hide, -30, -54 + y, z],
         [-6, -30 + y, z, 10, r - 2, hide, -32, -60 + y, z],
@@ -104,17 +118,17 @@ function articulatedGlove() {
   }
   loft(
     [
-      [-67, -94, 47, 24, 23, hide],
-      [-54, -76, 72, 25, 24, hide, -54, -76, 57],
-      [-44, -55, 86, 20, 20, seam, -45, -55, 53],
-      [-40, -48, 90, 20, 20, steel, -40, -48, 51],
-      [-34, -36, 91, 19, 19, edge, -31, -37, 47],
-      [-31, -31, 90, 17, 17, seam, -27, -32, 44],
-      [-22, -8, 74, 18, 18, hide, -16, -9, 33],
-      [-15, -3, 72, 17, 17, steel, -10, -4, 25],
-      [-10, 0, 69, 17, 17, edge, -5, -1, 19],
+      [-52, -93, 61, 23, 22, hide],
+      [-38, -77, 97, 22, 21, hide, -23, -83, 106],
+      [-32, -60, 108, 19, 18, steel, -11, -64, 110],
+      [-28, -51, 111, 19, 18, steel, -5, -53, 98],
+      [-24, -38, 110, 18, 18, edge, 0, -42, 81],
+      [-21, -32, 108, 16, 16, seam, 1, -37, 71],
+      [-16, -12, 85, 17, 17, steel, 1, -13, 38],
+      [-15, -3, 72, 17, 17, steel, -3, -5, 27],
+      [-10, 0, 69, 17, 17, edge, -2, -1, 19],
       [-7, 1, 67, 16, 16, seam, -3, 0, 15],
-      [-3, 1, 60, 15, 15, hide, -1, 0, 7],
+      [-3, 1, 60, 15, 15, steel, -1, 0, 7],
       [-1, 0, 54, 12, 11, hide, 0, 0, 1],
       [0, 0, 51, 6, 6, hide, 0, 0, -2],
       [0, 0, 49.3, 0, 0, hide, 0, 0, -3.7],
@@ -124,7 +138,13 @@ function articulatedGlove() {
 
   const geometry = new THREE.BufferGeometry();
   geometry.setIndex(indices);
-  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute(
+    "uv",
+    new THREE.Float32BufferAttribute(
+      uv.map((v) => v / 384),
+      2,
+    ),
+  );
   const seated = new THREE.Float32BufferAttribute(press, 3);
   geometry.setAttribute("position", seated);
   geometry.computeVertexNormals();
@@ -132,21 +152,14 @@ function articulatedGlove() {
   geometry.morphAttributes.normal = [geometry.getAttribute("normal").clone()];
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(grip, 3));
   geometry.computeVertexNormals();
-  const finish = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.65,
-    metalness: 0.29,
-  });
-  preserveItemExposure(finish);
-  softenCloseLight(finish);
-  const glove = new THREE.Mesh(geometry, finish);
+  const glove = new THREE.Mesh(geometry, material);
   glove.name = "Loading glove";
   return glove;
 }
 
 // Cut a copy at the wrist, leaving the shared pump, trigger and free hands intact.
 export function createReloadHand(support: NonNullable<PumpShotgunAssembly["support"]>) {
-  const glove = articulatedGlove();
+  const glove = articulatedGlove(support.material);
   const sleeve = support.clone();
   sleeve.name = "Loading sleeve";
   const geo = (sleeve.geometry = support.geometry.clone());
