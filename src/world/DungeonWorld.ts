@@ -2205,14 +2205,14 @@ export class DungeonWorld {
     return hits;
   }
 
-  updateSight(camera: THREE.PerspectiveCamera | null): void {
+  updateSight(camera: THREE.PerspectiveCamera | null, body?: THREE.Vector3): void {
     const d = this.dungeon;
     if (!camera || !d || camera.position.y <= 0 || camera.position.y >= this.wallHeight) {
       this.staticScene.sight.restore();
       return;
     }
     this.sunBlessing?.place(camera, this.powers.luminousWardSeconds, this.reducedMotion);
-    this.gateRoot?.userData.tunnel.project(camera.position, this.gateRoot);
+    this.gateRoot?.userData.tunnel.project(camera.position, this.gateRoot, body);
     this.staticScene.sight.update(d, camera, this.tileSize, this.activeEnemyRuntime);
   }
 

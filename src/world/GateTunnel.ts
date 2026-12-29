@@ -85,6 +85,7 @@ export function createFloorPassage() {
   const aperture = new THREE.Vector4();
   const light = new THREE.Color();
   const eye = new THREE.Vector3();
+  const localBody = new THREE.Vector3();
   const make = () => passageMaterial({ vertexColors: true, fog: false }, aperture, projection);
   const stone = make(),
     paving = make();
@@ -104,11 +105,14 @@ export function createFloorPassage() {
       stone.map = wall;
       paving.map = floor;
     },
-    project(position: THREE.Vector3, gate: THREE.Group) {
+    project(position: THREE.Vector3, gate: THREE.Group, body?: THREE.Vector3) {
       gate.worldToLocal(eye.copy(position));
       const gap = gate.userData.opening;
-      aperture.set(eye.x, eye.y, eye.z, gate.userData.keyCharge > 0 ? 3.19 : gap);
-      root.visible = aperture.w > 0 && eye.z > 0;
+      // The lens can lead the body through the arch. Keep the flight in view
+      // until the step crosses. Clip at the sill but project from the real eye.
+      aperture.set(eye.x, eye.y, Math.max(0, eye.z), gate.userData.keyCharge > 0 ? 3.19 : gap);
+      root.visible =
+        aperture.w > 0 && (eye.z > 0 || (!!body && gate.worldToLocal(localBody.copy(body)).z > 0));
       if (!root.visible) return;
       stone.color.setScalar(0.03 + 0.97 * THREE.MathUtils.smoothstep(gap, 0, 2.7));
       paving.color.copy(stone.color);

@@ -4767,7 +4767,7 @@ function frame(now: number): void {
   if (userSettings.keyCamera && inWorld && !mapExpanded && !crossing)
     keyCamera.capture(renderer, scene, world, camera, now);
   else keyCamera.hide();
-  world.updateSight(simulationActive || crossing || flightView ? camera : null);
+  world.updateSight(simulationActive || crossing || flightView ? camera : null, viewer);
 
   if (inWorld) itemModels.draw(renderer, itemBreaks, frameDelta);
   if (tools?.used) tools.scope.before();

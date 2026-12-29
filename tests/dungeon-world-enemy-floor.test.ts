@@ -250,6 +250,17 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
       expect(world.residentFloorCount).toBe(2);
       expect(world.floorAtThreshold(after, before)).toBeUndefined();
       expect(world.floorAtThreshold(before, before)).toBeUndefined();
+      const lens = new THREE.PerspectiveCamera();
+      lens.position.copy(gate).addScaledVector(axis, -0.044).setY(1.54);
+      lens.rotation.y = world.gateYaw;
+      const step = gate.clone().addScaledVector(axis, 0.000008);
+      const stair = active.root.getObjectByName("Floor stair")!;
+      world.updateSight(lens);
+      expect(stair.visible).toBe(false);
+      world.updateSight(lens, step);
+      expect(stair.visible).toBe(true);
+      expect(world.floorAtThreshold(before, step)).toBeUndefined();
+      expect(world.floorAtThreshold(step, before)).toBeUndefined();
       expect(world.floorAtThreshold(before, after)).toBe(next);
       Object.assign(world.powers.shotgun, {
         armed: true,
