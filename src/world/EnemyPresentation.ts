@@ -361,12 +361,7 @@ export class EnemyPresentation {
       const batch = frame.animationBatches.get(actor.kind);
       if (!batch) continue;
       const fx = response(actor);
-      if (
-        (frame.frozen && this.actorState.has(actor)) ||
-        fx.event === "blast" ||
-        fx.event === "brand"
-      )
-        continue;
+      if (fx.event === "blast" || fx.event === "brand") continue;
       const attack = Math.max(fx.bite, actor.attackPulse);
       const attacking = attack > 0 && batch.attackAnimation;
       const animation = attacking ? batch.attackAnimation! : batch.animation;
@@ -379,118 +374,137 @@ export class EnemyPresentation {
               batch.phaseOffset + actor.phase,
             )
           : 0;
-      const previous = this.actorState.get(actor);
-      const x = previous ? actor.position.x - previous.x : 0;
-      const z = previous ? actor.position.z - previous.z : 0;
-      const travel = Math.hypot(x, z);
       const turns = batch.animation.turns;
-      // The billboard faces the lens. Only the illustrated body turns in world space.
-      const hunt = actor.hunt;
-      const distance = Math.sqrt(dx * dx + dz * dz);
-      const spin = fx.turn.advance(fx, frame.delta, distance);
-      const aim = actor.attackPulse >= 0.5 || !!hunt?.gather;
-      const tracking = hunt?.visible && hunt.memory && !hunt.notice;
-      const moving = actor.moving && travel > 1e-5;
-      const initial = hunt || !actor.moving ? actor.phase : actor.yaw;
-      const current = actor.bearing ?? initial;
-      // Hunters lead a runner with their feet. Looking at the interception
-      // point as well would cancel the lag when the player circles them.
-      const leading =
-        tracking &&
-        !hunt.routing &&
-        !hunt.locked &&
-        (actor.kind === "ratling" || actor.kind === "carrion-stalker") &&
-        x * dx + z * dz > 0;
-      const sidestep = moving && Math.abs(x * dz - z * dx) > Math.abs(x * dx + z * dz);
-      if (fx.turn.recover || aim || (tracking && !attacking && (!moving || (leading && !sidestep))))
-        actor.targetBearing = actor.yaw;
-      else if (moving && !hunt?.notice) actor.targetBearing = Math.atan2(x, z);
-      else if (!hunt?.memory && !actor.moving && !attacking) {
-        // Scan around a fixed heading. Losing sight must not reveal the player through walls.
-        actor.targetBearing =
-          actor.phase +
-          1.42 * Math.sin(frame.animationElapsed * 0.91 + actor.phase) +
-          0.31 * Math.sin(frame.animationElapsed * 2.35 + actor.phase);
-      }
-      // A near miss turns the shoulders away from the source. Keep the
-      // attack tell free to reacquire the player before the strike.
-      let target = actor.targetBearing ?? current;
-      if (!aim && fx.event === "flinch" && fx.age >= 0 && !fx.reduced) {
-        const cross = fx.dx * Math.cos(actor.yaw) - fx.dz * Math.sin(actor.yaw);
-        target +=
-          (Math.abs(cross) > 0.1 ? Math.sign(cross) : fx.sign) *
-          Math.sin(Math.PI * Math.min(1, fx.age / 0.42)) *
-          1.46 *
-          fx.weight;
-      }
-      const gap = target - current;
-      const angle = Math.atan2(Math.sin(gap), Math.cos(gap));
-      const quick = actor.kind === "ratling" || actor.kind === "imp";
-      const heavy = actor.kind === "zombie-orc" || actor.kind === "ghost" || actor.kind === "husk";
-      const tempo = 0.86 + fx.variation * 0.28;
-      // Ease small corrections and cap big reversals. The tell has its own faster
-      // turn so even a rear approach reads before the existing strike tick.
-      const rate = aim
-        ? 26
-        : fx.turn.recover
-          ? heavy
-            ? 7
-            : 12
-          : (quick ? 12 : heavy ? 2.45 : 10) * tempo;
-      const lag = quick ? 0.205 : heavy ? 0.4 : 0.285;
-      const follow =
-        aim || fx.turn.recover || fx.event === "flinch" || sidestep || (actor.moving && !tracking)
-          ? 1
-          : 1 - Math.exp((-frame.delta * tempo) / lag);
-      const limit = Math.min(Math.PI / 4, frame.delta * rate);
-      actor.bearing =
-        current + (fx.turn.age ? spin : THREE.MathUtils.clamp(angle * follow, -limit, limit));
-      const relative = actor.yaw - actor.bearing;
-      if (turns) {
-        actor.stepPhase ??=
-          (frame.animationElapsed + fx.gait + batch.phaseOffset + actor.phase) * 12;
-        if (moving) {
-          // Lengthen the step during a charge instead of aliasing multiple
-          // feet across one frame. At normal speed keep the authored stride.
-          const cadence = heavy ? 14 : 21;
-          const steps = Math.min(1, frame.delta * cadence, (travel * 6) / turns.stride);
-          actor.stepPhase = (actor.stepPhase + steps) % 6;
-        }
-        if (!frame.frozen && hunt)
-          fx.motion.advance(fx, frame.animationElapsed, frame.delta, distance);
-        const view = viewFromBearing(relative, actor.turnFrame?.view);
-        const hitAge = fx.turn.age
-          ? Math.min(0.24, fx.turn.age)
-          : fx.event === "flinch"
-            ? fx.age
-            : undefined;
-        const hit = hitAge !== undefined && hitAge >= 0 && hitAge < 0.25;
-        const strip = attacking
-          ? turns.attack
-          : hit
-            ? turns.hit
-            : actor.moving
-              ? turns.move
-              : turns.idle;
-        // Centre 16 Hz samples on contact. The outer poses absorb the 25 ms remainder.
-        const pose = attacking
-          ? THREE.MathUtils.clamp(3 + Math.floor((0.5 - attack) * 0.4 * animation.fps), 0, 5)
-          : hit
-            ? Math.floor(hitAge * 12)
-            : actor.moving
-              ? Math.floor(actor.stepPhase) % 6
-              : Math.floor((frame.animationElapsed + actor.phase) * 12) % 12;
-        actor.castStrip = strip;
-        actor.castPose = pose;
-        actor.castBearing = actor.bearing;
-        actor.turnFrame = strip[pose * 8 + view];
-        actor.projectedWidth = viewWidth(strip[pose * 8]);
+      const previous = this.actorState.get(actor);
+      let relative: number;
+      if (frame.frozen && previous) {
+        // Time stops the pose and world heading. The player can still walk around it.
+        if (!actor.castStrip || actor.castPose === undefined || actor.bearing === undefined)
+          continue;
+        relative = actor.yaw - actor.bearing;
+        const view = viewFromBearing(relative);
+        if (view === actor.turnFrame?.view) continue;
+        actor.turnFrame = actor.castStrip[actor.castPose * 8 + view];
       } else {
-        // Single-angle sheets keep their own skin. Bank the plane into the
-        // stride and move the gaze with it, without ever reversing the UVs.
-        const bank = 0.85 * Math.sin(relative);
-        actor.yaw -= bank;
-        actor.projectedWidth = Math.cos(bank);
+        const x = previous ? actor.position.x - previous.x : 0;
+        const z = previous ? actor.position.z - previous.z : 0;
+        const travel = Math.hypot(x, z);
+        // The billboard faces the lens. Only the illustrated body turns in world space.
+        const hunt = actor.hunt;
+        const distance = Math.sqrt(dx * dx + dz * dz);
+        const spin = fx.turn.advance(fx, frame.delta, distance);
+        const windingUp = actor.attackPulse >= 0.5;
+        const aim = windingUp || !!hunt?.gather;
+        const tracking = hunt?.visible && hunt.memory && !hunt.notice;
+        const moving = actor.moving && travel > 1e-5;
+        const initial = hunt || !actor.moving ? actor.phase : actor.yaw;
+        const current = actor.bearing ?? initial;
+        // Hunters lead a runner with their feet. Looking at the interception
+        // point as well would cancel the lag when the player circles them.
+        const leading =
+          tracking &&
+          !hunt.routing &&
+          !hunt.locked &&
+          (actor.kind === "ratling" || actor.kind === "carrion-stalker") &&
+          x * dx + z * dz > 0;
+        const sidestep = moving && Math.abs(x * dz - z * dx) > Math.abs(x * dx + z * dz);
+        if (
+          fx.turn.recover ||
+          aim ||
+          (tracking && !attacking && (!moving || (leading && !sidestep)))
+        )
+          actor.targetBearing = actor.yaw;
+        else if (moving && !hunt?.notice) actor.targetBearing = Math.atan2(x, z);
+        else if (!hunt?.memory && !actor.moving && !attacking) {
+          // Scan around a fixed heading. Losing sight must not reveal the player through walls.
+          actor.targetBearing =
+            actor.phase +
+            1.42 * Math.sin(frame.animationElapsed * 0.91 + actor.phase) +
+            0.31 * Math.sin(frame.animationElapsed * 2.35 + actor.phase);
+        }
+        // A near miss turns the shoulders away from the source. Keep the
+        // attack tell free to reacquire the player before the strike.
+        let target = actor.targetBearing ?? current;
+        if (!aim && fx.event === "flinch" && fx.age >= 0 && !fx.reduced) {
+          const cross = fx.dx * Math.cos(actor.yaw) - fx.dz * Math.sin(actor.yaw);
+          target +=
+            (Math.abs(cross) > 0.1 ? Math.sign(cross) : fx.sign) *
+            Math.sin(Math.PI * Math.min(1, fx.age / 0.42)) *
+            1.46 *
+            fx.weight;
+        }
+        const gap = target - current;
+        const angle = Math.atan2(Math.sin(gap), Math.cos(gap));
+        const quick = actor.kind === "ratling" || actor.kind === "imp";
+        const heavy =
+          actor.kind === "zombie-orc" || actor.kind === "ghost" || actor.kind === "husk";
+        const tempo = 0.86 + fx.variation * 0.28;
+        // Keep the first gather step under half a sector at 60 Hz. A strike
+        // still turns faster so it can face the player before contact.
+        const rate = aim
+          ? windingUp
+            ? 26
+            : 22
+          : fx.turn.recover
+            ? heavy
+              ? 7
+              : 12
+            : (quick ? 12 : heavy ? 2.45 : 10) * tempo;
+        const lag = quick ? 0.205 : heavy ? 0.4 : 0.285;
+        const follow =
+          aim || fx.turn.recover || fx.event === "flinch" || sidestep || (actor.moving && !tracking)
+            ? 1
+            : 1 - Math.exp((-frame.delta * tempo) / lag);
+        const limit = Math.min(Math.PI / 4, frame.delta * rate);
+        actor.bearing =
+          current + (fx.turn.age ? spin : THREE.MathUtils.clamp(angle * follow, -limit, limit));
+        relative = actor.yaw - actor.bearing;
+        if (turns) {
+          actor.stepPhase ??=
+            (frame.animationElapsed + fx.gait + batch.phaseOffset + actor.phase) * 12;
+          if (moving) {
+            // Lengthen the step during a charge instead of aliasing multiple
+            // feet across one frame. At normal speed keep the authored stride.
+            const cadence = heavy ? 14 : 21;
+            const steps = Math.min(1, frame.delta * cadence, (travel * 6) / turns.stride);
+            actor.stepPhase = (actor.stepPhase + steps) % 6;
+          }
+          if (!frame.frozen && hunt)
+            fx.motion.advance(fx, frame.animationElapsed, frame.delta, distance);
+          const view = viewFromBearing(relative);
+          const hitAge = fx.turn.age
+            ? Math.min(0.24, fx.turn.age)
+            : fx.event === "flinch"
+              ? fx.age
+              : undefined;
+          const hit = hitAge !== undefined && hitAge >= 0 && hitAge < 0.25;
+          const strip = attacking
+            ? turns.attack
+            : hit
+              ? turns.hit
+              : actor.moving
+                ? turns.move
+                : turns.idle;
+          // Centre 16 Hz samples on contact. The outer poses absorb the 25 ms remainder.
+          const pose = attacking
+            ? THREE.MathUtils.clamp(3 + Math.floor((0.5 - attack) * 0.4 * animation.fps), 0, 5)
+            : hit
+              ? Math.floor(hitAge * 12)
+              : actor.moving
+                ? Math.floor(actor.stepPhase) % 6
+                : Math.floor((frame.animationElapsed + actor.phase) * 12) % 12;
+          actor.castStrip = strip;
+          actor.castPose = pose;
+          actor.castBearing = actor.bearing;
+          actor.turnFrame = strip[pose * 8 + view];
+          actor.projectedWidth = viewWidth(strip[pose * 8]);
+        } else {
+          // Single-angle sheets keep their own skin. Bank the plane into the
+          // stride and move the gaze with it, without ever reversing the UVs.
+          const bank = 0.85 * Math.sin(relative);
+          actor.yaw -= bank;
+          actor.projectedWidth = Math.cos(bank);
+        }
       }
       const pose = actor.turnFrame?.metric ?? frameIndex + (attacking ? 4 : 0);
       const shape = ENEMY_VISUAL_METRICS[frame.moodId as DungeonMoodId]?.[actor.kind];
