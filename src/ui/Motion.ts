@@ -36,14 +36,32 @@ motionPreference.addEventListener("change", () => {
 
 const seen = (el: Element) => el.checkVisibility({ checkVisibilityCSS: true });
 
-/** Moves add up, so a new one starts where the last one is and never jumps. */
+interface Slip {
+  way: Animation;
+  x: number;
+  y: number;
+}
+const slips = new WeakMap<Element, Slip>();
+const claspSlips = new WeakMap<Element, Slip>();
+
+/** A new move starts where the last one is and takes over from it. While it waits, nothing
+    drifts under a text that is still leaving. */
 function slip(el: Element, x: number, y: number, timing: KeyframeAnimationOptions = {}): void {
   if (Math.abs(x) + Math.abs(y) < 0.5) return;
-  el.animate([{ translate: `${x}px ${y}px` }, { translate: "0px" }], {
+  const known = timing.pseudoElement ? claspSlips : slips;
+  const last = known.get(el);
+  const left = 1 - (last?.way.effect?.getComputedTiming().progress ?? 1);
+  if (last) {
+    x += last.x * left;
+    y += last.y * left;
+    last.way.cancel();
+  }
+  const way = el.animate([{ translate: `${x}px ${y}px` }, { translate: "0px" }], {
     ...JOURNEY,
     composite: "add",
     ...timing,
   });
+  known.set(el, { way, x, y });
 }
 
 function stop(el: Element) {
@@ -151,10 +169,12 @@ export function settle(
     const zoom = el.currentCSSZoom;
     const size = ink / inkOf(el);
     const grows = Math.abs(size - 1) > 0.02;
-    // Centred words keep the middle of their box when only its width changes.
-    const middle = grows || getComputedStyle(el).textAlign === "center" ? 0.5 : 0;
-    const x = was.left + was.width * middle - now.left - now.width * middle;
-    const y = was.top + was.height * middle - now.top - now.height * middle;
+    // Centred words keep the middle of their box when only its width changes. Lines are
+    // still read from the top, so one that goes from below moves nothing.
+    const across = grows || getComputedStyle(el).textAlign === "center" ? 0.5 : 0;
+    const down = grows ? 0.5 : 0;
+    const x = was.left + was.width * across - now.left - now.width * across;
+    const y = was.top + was.height * down - now.top - now.height * down;
     slip(el, x / zoom, y / zoom, { delay });
     if (Math.abs(x) + Math.abs(y) > 4) travels = true;
     if (grows) el.animate([{ scale: size }, {}], { ...JOURNEY, delay });
@@ -176,7 +196,8 @@ function pin(el: HTMLElement, host: HTMLElement): Pin["hold"] {
   const was = box(el);
   const zoom = el.currentCSSZoom;
   const style = getComputedStyle(el);
-  const { display } = style;
+  // Its own size, not the one it has halfway through a zoom. Its lines break the same.
+  const { display, width, height } = style;
   const sizes = [...SIZES.map((name) => "--type-" + name), "--display-step"].map(
     (name) => [name, style.getPropertyValue(name)] as const,
   );
@@ -189,11 +210,10 @@ function pin(el: HTMLElement, host: HTMLElement): Pin["hold"] {
     Object.assign(el.style, {
       position: "absolute",
       margin: "0",
-      boxSizing: "border-box",
       left: "0",
       top: "0",
-      width: was.width / zoom + "px",
-      height: was.height / zoom + "px",
+      width,
+      height,
       maxWidth: "none",
       pointerEvents: "none",
     });
@@ -252,6 +272,7 @@ export function turnPane(
   }
   const old = panes.filter(seen);
   const drawn = old.filter(inked).map((el) => ({ el, hold: pin(el, host), rest: LEAVE }));
+  const blank = old.filter((el) => !inked(el)).flatMap(pieces);
   const foot = box(host).bottom;
   // First what is over leaves, then the ones that stay travel, then what is new enters.
   let over: typeof leaving = [];
@@ -265,6 +286,8 @@ export function turnPane(
     },
     () => wait,
   );
+  // Over before it was drawn. Its entrance must not go on out of sight.
+  for (const piece of blank) if (!seen(piece)) stop(piece);
   // The clasp that closes a panel hangs from its lower edge.
   slip(host, 0, (foot - box(host).bottom) / host.currentCSSZoom, {
     delay: wait,
