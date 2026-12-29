@@ -14,7 +14,8 @@ export async function loadModel(asset: string) {
   if (headless) {
     // Bun builds the same meshes for geometry checks without a browser image decoder.
     loader.register(() => ({
-      name: "geometry-only",
+      // Override the built-in WebP handler, which runs before generic texture plugins.
+      name: "EXT_texture_webp",
       loadTexture: async () => new THREE.Texture(),
     }));
   }

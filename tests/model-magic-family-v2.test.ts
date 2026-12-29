@@ -94,14 +94,19 @@ function expectUsefulUv(part: THREE.Mesh): void {
   expect(maxV).toBeLessThanOrEqual(1);
   expect(maxU - minU).toBeGreaterThan(0.4);
   expect(maxV - minV).toBeGreaterThan(0.8);
-  expect(uv.count % 3).toBe(0);
-  for (let triangle = 0; triangle < uv.count; triangle += 3) {
-    const u0 = uv.getX(triangle);
-    const v0 = uv.getY(triangle);
-    const u1 = uv.getX(triangle + 1);
-    const v1 = uv.getY(triangle + 1);
-    const u2 = uv.getX(triangle + 2);
-    const v2 = uv.getY(triangle + 2);
+  const index = part.geometry.index;
+  const count = index?.count ?? uv.count;
+  expect(count % 3).toBe(0);
+  for (let triangle = 0; triangle < count; triangle += 3) {
+    const a = index?.getX(triangle) ?? triangle;
+    const b = index?.getX(triangle + 1) ?? triangle + 1;
+    const c = index?.getX(triangle + 2) ?? triangle + 2;
+    const u0 = uv.getX(a);
+    const v0 = uv.getY(a);
+    const u1 = uv.getX(b);
+    const v1 = uv.getY(b);
+    const u2 = uv.getX(c);
+    const v2 = uv.getY(c);
     const doubledArea = Math.abs((u1 - u0) * (v2 - v0) - (v1 - v0) * (u2 - u0));
     expect(doubledArea).toBeGreaterThan(1e-8);
   }
@@ -292,8 +297,9 @@ describe("image-sculpted magic family v2", () => {
   test("four key silhouettes keep distinct geometry and bounded render cost", () => {
     const materials = createDungeonMaterials({ compact: true });
     const signatures = new Set<string>();
+    const plinths = new Set<number>();
     for (const id of KEY_ORDER) {
-      const { root, keyAssembly, glow, light, crown } = createKey(id, materials);
+      const { root, keyAssembly, glow, light, plinth, gaze } = createKey(id, materials);
       const body = meshesOf(keyAssembly)[0]!;
       const size = boundsSize(body);
       signatures.add(
@@ -301,25 +307,34 @@ describe("image-sculpted magic family v2", () => {
           ":",
         ),
       );
-      expect(meshesOf(keyAssembly)).toHaveLength(id === "eye" ? 2 : 1);
-      expect(meshesOf(root)).toHaveLength(id === "eye" ? 7 : 6);
+      expect(meshesOf(keyAssembly)).toHaveLength(1);
+      expect(meshesOf(root)).toHaveLength(5);
+      expect(Boolean(gaze)).toBe(id === "eye");
+      const base = boundsSize(plinth);
+      expect(base.x).toBeCloseTo(0.76);
+      expect(base.z).toBeCloseTo(0.76);
+      plinths.add(plinth.geometry.getAttribute("position").count);
       expect(triangleCount(keyAssembly)).toBeLessThanOrEqual(8000);
       expect(triangleCount(root)).toBeLessThanOrEqual(10000);
       expect(materialCount(root)).toBeLessThanOrEqual(3);
       const finish = body.material as THREE.MeshStandardMaterial;
       for (const map of [finish.map, finish.normalMap, finish.emissiveMap, finish.roughnessMap]) {
-        expect(map).toBeInstanceOf(THREE.DataTexture);
-        expect(map!.magFilter).toBe(THREE.NearestFilter);
+        expect(map).toBeInstanceOf(THREE.Texture);
+        expect(map!.magFilter).toBe(THREE.LinearFilter);
       }
+      expect(finish.map).toBe(plinth.material.map);
+      expect(finish.roughnessMap).toBe(finish.metalnessMap);
       expect(light.intensity).toBeLessThanOrEqual(10);
       expect(light.distance).toBeLessThanOrEqual(7);
       expect(glow.geometry).toBeInstanceOf(THREE.LatheGeometry);
       expect(boundsSize(glow).y).toBeGreaterThan(0.2);
       expect(glow.material.depthWrite).toBe(false);
-      expect(crown.material.blending).toBe(THREE.NormalBlending);
-      expect(crown.material.toneMapped).toBe(true);
+      expect(plinth.material.blending).toBe(THREE.NormalBlending);
+      expect(plinth.material.toneMapped).toBe(true);
       expectUsefulUv(body);
+      expectUsefulUv(plinth);
     }
+    expect(plinths.size).toBe(4);
     expect(signatures.size).toBe(4);
   });
 

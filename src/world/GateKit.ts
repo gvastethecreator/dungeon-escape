@@ -6,7 +6,7 @@ import { KEY_ORDER, type KeyId } from "../ui/copy";
 
 import type { BiomeId } from "../systems/BiomeIdentity";
 import type { DungeonMaterials } from "./MaterialLibrary";
-import { inlay } from "./KeyKit";
+import { inlay, lockKey } from "./KeyKit";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // In metres. The clear aperture is 67.7% of the outer lid width.
@@ -247,57 +247,15 @@ export function createGate(
     eye.update(dt, local, torch, calm, t, rhythm.breath);
   };
   leaf.add(grid, seal, locks, bolts, eye.root);
-  // Keep the four turning key silhouettes in one dynamic draw.
-  const parts: THREE.BufferGeometry[] = [];
-  const stones: number[] = [];
-  const enamel = new THREE.Color(lightColor);
-  for (let i = 0; i < 4; i++) {
-    const bow = new THREE.TorusGeometry(0.136, 0.036, 4, [6, 4, 10, 8][i]!);
-    const rim = bow.getAttribute("position");
-    for (let j = 0; j < rim.count; j++) {
-      const x = rim.getX(j),
-        y = rim.getY(j);
-      if (i === 0) rim.setX(j, x * (y < 0 ? 0.68 : 1));
-      if (i === 2) rim.setY(j, y * (0.62 - 0.9 * Math.abs(x)));
-      if (i === 3) rim.setY(j, y * 0.56);
-    }
-    bow.rotateY(0.39).computeVertexNormals();
-    const key: THREE.BufferGeometry[] = [
-      bow.toNonIndexed(),
-      box(0.056, 0.056, 0.43, 0, 0, -0.208).toNonIndexed(),
-      box(0.06, 0.126, 0.077, 0, -0.06, -0.398).toNonIndexed(),
-    ];
-    bow.dispose();
-    // The crown's outer points flank its taller, lozenge-cut centre.
-    if (i === 3)
-      for (const s of [-1, 1]) {
-        key.push(
-          new THREE.ConeGeometry(0.043, 0.123, 3)
-            .rotateZ(-s * 0.32)
-            .translate(s * 0.112, 0.107, -s * 0.044)
-            .toNonIndexed(),
-        );
-      }
-    stones.push(key.reduce((n, g) => n + g.getAttribute("position").count, 0));
-    function gem(x: number, y: number, w: number, h: number) {
-      key.push(new THREE.OctahedronGeometry(1).scale(w, h, 0.055).translate(x, y, 0.026));
-    }
-    if (i === 0) for (const s of [-1, 1]) gem(s * 0.055, 0.025, 0.054, 0.061);
-    if (i === 1) gem(0, 0, 0.062, 0.137);
-    if (i === 2) gem(0, 0, 0.04, 0.098);
-    if (i === 3) {
-      gem(0, 0, 0.103, 0.069);
-      gem(0, 0.143, 0.045, 0.083);
-    }
-    parts.push(mergeGeometries(key));
-    for (const g of key) g.dispose();
-  }
-
-  const metal = m.iron.clone();
-  metal.userData.sharedDungeonMaterial = false;
+  // The four reduced casts use the same pivots as their flying keys.
+  // Merge once and keep the shared atlas on the source meshes.
+  const keys = KEY_ORDER.map(lockKey);
+  const parts = keys.map((key) => key.geometry);
+  const metal = keys[0]!.material.clone();
   metal.vertexColors = true;
-  metal.emissive.set(0x43210a);
-  const mechanism = batch(parts, metal);
+  metal.emissiveMap = metal.map;
+  metal.emissive.setScalar(0.47);
+  const mechanism = new THREE.Mesh(mergeGeometries(parts), metal);
   mechanism.name = "Turning keys";
   const geo = mechanism.geometry;
   const positions = geo.getAttribute("position"),
@@ -310,7 +268,7 @@ export function createGate(
   for (const g of parts) offsets.push(offsets.at(-1)! + g.getAttribute("position").count);
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.56, 0.4), 2);
   leaf.add(mechanism);
-  const v = new THREE.Vector3();
+
   const seated = new Float32Array(KEY_ORDER.length);
   root.userData.seated = seated;
   root.userData.keyCharge = 0;
@@ -332,16 +290,20 @@ export function createGate(
       const age = t - i * 0.31;
       const seat = seated[i]!;
       const twist = calm ? 0 : (1 - ease(seat, 0.14, 0.75)) * 0.83;
-      const turn = (ease(age, 0.21, 0.38) - 0.22) * Math.PI * 0.5 - twist;
+      const turn = ((ease(age, 0.21, 0.38) - 0.22) * Math.PI * 0.5 - twist) * ease(seat, 0, 0.28);
       const c = Math.cos(turn),
         s = Math.sin(turn);
       // Each bow stays in its own lock, regardless of pickup order. The
       // staggered turns still follow the bolt sounds when the set is complete.
-      const scale = seat ? 0.62 + 0.38 * ease(seat, 0, 0.32) : 0;
+      const scale = seat ? 0.4 + 0.28 * ease(seat, 0, 0.58) : 0;
+      // The bow folds up at the collar once the shaft enters the keyway.
+      const lift = 1.53 * ease(seat, 0.06, 0.66);
+      const sin = Math.sin(lift),
+        cos = Math.cos(lift);
       const x = side * 0.54,
         y = i < 2 ? 2.02 : 1.1;
       const z =
-        0.54 + 0.34 * (1 - ease(seat, 0, 0.7)) + 0.036 * Math.sin(Math.PI * ease(seat, 0.7, 1));
+        0.26 + 0.62 * (1 - ease(seat, 0, 0.7)) + 0.036 * Math.sin(Math.PI * ease(seat, 0.7, 1));
       const pulse = calm
         ? 0
         : Math.max(0, 1 - Math.abs(age - 0.31) * 6, 1 - Math.abs(seat - 0.72) * 4);
@@ -349,24 +311,25 @@ export function createGate(
       mount.setPosition(x - side * 0.14 * ease(age, 0.28, 0.5), y, 0.165);
       bolts.setMatrixAt(i, mount);
       for (let j = offsets[i]!; j < offsets[i + 1]!; j++) {
-        const glint = 1 + 0.45 * facing.getY(j) - 0.25 * facing.getX(j) + pulse * 1.8;
-        if (j >= offsets[i]! + stones[i]!)
-          colors.setXYZ(
-            j,
-            (18 * enamel.r + 2) * glint,
-            (18 * enamel.g + 2) * glint,
-            (18 * enamel.b + 2) * glint,
-          );
-        else colors.setXYZ(j, 12 * glint, 6.7 * glint, 2.1 * glint);
-        v.fromBufferAttribute(original, j);
+        const hinge = 0.078;
+        const h = original.getY(j) - hinge;
+        const a = h > 0 ? sin : 0,
+          b = h > 0 ? cos : 1;
+        const dx = original.getX(j);
+        const dy = a * (h - 0.082) - b * original.getZ(j);
+        const dz = hinge + b * h + a * original.getZ(j);
         positions.setXYZ(
           j,
-          x + scale * (v.x * c - v.y * s),
-          y + scale * (v.y * c + v.x * s),
-          z + scale * v.z,
+          x + scale * (dx * c - dy * s),
+          y + scale * (dy * c + dx * s),
+          z + scale * dz,
         );
-        v.fromBufferAttribute(facing, j);
-        normals.setXYZ(j, v.x * c - v.y * s, v.y * c + v.x * s, v.z);
+        const nx = facing.getX(j);
+        const ny = a * facing.getY(j) - b * facing.getZ(j);
+        const nz = b * facing.getY(j) + a * facing.getZ(j);
+        normals.setXYZ(j, nx * c - ny * s, ny * c + nx * s, nz);
+        const glint = 1 + 0.45 * ny - 0.25 * nx + 2 * pulse;
+        colors.setXYZ(j, glint, glint, glint);
       }
     }
     bolts.instanceMatrix.needsUpdate = true;

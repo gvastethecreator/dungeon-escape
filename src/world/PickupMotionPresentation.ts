@@ -62,7 +62,7 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
     );
     key.finish.emissiveIntensity = 1.85 + 6 * far;
     key.restYaw = body.rotation.y;
-    if (key.lens) key.lens.position.x = 9 * Math.sin(yaw - body.rotation.y);
+    key.gaze?.(Math.sin(yaw - body.rotation.y));
   }
   if (pickup.timeFreezeSignal) {
     const pulse =

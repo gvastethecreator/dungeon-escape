@@ -135,7 +135,7 @@ export function holdKey(
     T.MathUtils.lerp(behind ? 0.01 : Math.min(1, startDepth * 1.22), scale, draw) *
       (1 - 0.34 * cast),
   );
-  if (key.lens) key.lens.position.x = -1.4 * (1 - draw);
+  key.gaze?.(-0.16 * (1 - draw));
   glow.material.opacity = key.baseGlowOpacity;
   glow.scale.y = 0.01 * (1 - 0.99 * smooth(t, 0.09, 0.35));
   glow.visible = t < 0.33;

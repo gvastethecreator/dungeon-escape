@@ -50,8 +50,7 @@ function part(name: string, height: number, width?: number, depth?: number) {
   const size = geometry.boundingBox!.getSize(new THREE.Vector3());
   const scale = height / size.y;
   geometry.scale(width ? width / size.x : scale, scale, depth ? depth / size.z : scale);
-  if (name === "bones" || name === "shelf" || name === "pedestal")
-    material.userData.excavated = true;
+  if (name === "bones" || name === "shelf") material.userData.excavated = true;
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "Ancient " + name;
   mesh.castShadow = mesh.receiveShadow = true;
@@ -93,10 +92,6 @@ export function ancientFurniture(kind: "bookshelf" | "ossuary-cabinet") {
   const root = new THREE.Group();
   root.add(kind === "bookshelf" ? part("shelf", 2.03) : part("bones", 2.05));
   return root;
-}
-
-export function ancientPlinth() {
-  return part("pedestal", 0.52, 0.76, 0.76);
 }
 
 // The gameplay anchor, reward trajectory and hinge use chest-local units.

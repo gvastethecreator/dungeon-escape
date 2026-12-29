@@ -194,8 +194,7 @@ import {
   collectCorridorPickupSeats,
   selectShotgunFloorSeats,
 } from "./CorridorLootPlacement";
-import { createKey, inlay } from "./KeyKit";
-import { prepareKeyAtlas } from "./KeyForge";
+import { createKey } from "./KeyKit";
 import { placeWatchers } from "./WatchingStone";
 import { createEntryHatch, createGate } from "./GateKit";
 import { gateMasonry, gateApproach } from "./GatePassage";
@@ -896,7 +895,6 @@ export class StaticDungeonScene {
       yield;
       this.addMarkers(dungeon, mood, floorBuild.plan);
       yield;
-      yield* prepareKeyAtlas(inlay[mood.id]);
       const placeSupplies = yield* this.addStaticObjectives(
         dungeon,
         keyPlacements,
