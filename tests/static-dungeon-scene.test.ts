@@ -237,7 +237,12 @@ describe("StaticDungeonScene", () => {
       });
       const handles = staticScene.build(dungeon, getDungeonMood(moodId), 0.6);
       const boxes = handles.pickups.filter((p) => p.kind === "shell-box");
-      expect(boxes.length).toBeGreaterThanOrEqual(2);
+      if (moodId === "inferno") {
+        expect(boxes).toHaveLength(0);
+        expect(handles.pickups.some((p) => p.kind === "shell" || p.kind === "shotgun")).toBe(false);
+      } else {
+        expect(boxes.length).toBeGreaterThanOrEqual(2);
+      }
       expect(
         boxes.every((box) => !box.available && handles.chests.some((c) => c.ammunition === box)),
       ).toBe(true);
