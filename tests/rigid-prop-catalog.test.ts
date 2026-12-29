@@ -44,6 +44,7 @@ function createAssets(): AssetLibrary {
   const layer = { albedo, normal: data, rough: data, depth: data };
   const pbr = { albedo, normal: data, rough: data, depth: data };
   return {
+    getPassageMaps: () => ({ floor: albedo, wall: albedo }),
     getBiomeSurfaces: () => ({ floor: layer, wall: layer, ceiling: layer }),
     biomeDoor: () => albedo,
     biomeSpriteDecorAtlas: () => albedo,
@@ -585,14 +586,14 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
     "Static prop contact shadows|1|39",
   ],
   doors: 22,
-  // Torch positions along the key route affect subsequent prop reservations.
-  objectOccupied: 196,
+  // Early Ash loot moves chest seats and changes which decoration cells overlap.
+  objectOccupied: 199,
   solid: 33,
   wallSprite: 67,
   colliders: 38,
-  // The four stone plinths now stand 0.974 m high and cast wider contact shadows.
-  reservationsFingerprint: "fnv1a-ac157171",
-  fingerprint: "fnv1a-12aa0323",
+  // The scene also includes the dimmer wall artwork. Door geometry stays independent.
+  reservationsFingerprint: "fnv1a-2a63c08e",
+  fingerprint: "fnv1a-49678cf9",
 });
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
@@ -886,8 +887,8 @@ describe("RDL-05 rigid prop catalog", () => {
         // Relief atlases, batched props and the lit door surround
         // participate in the same exact-once disposal checks below.
         assetTextures: 28,
-        // The two artwork subjects now have distinct relief profiles.
-        catalogGeometries: 57,
+        // This layout also selects both parts of a hanging oil lantern.
+        catalogGeometries: 59,
         doorGeometries: 4,
         materials: 42,
       });

@@ -50,6 +50,7 @@ function createAssets(): AssetLibrary {
   const layer = { albedo, normal: data, rough: data, depth: data };
   const pbr = { albedo, normal: data, rough: data, depth: data };
   return {
+    getPassageMaps: () => ({ floor: albedo, wall: albedo }),
     getBiomeSurfaces: () => ({ floor: layer, wall: layer, ceiling: layer }),
     biomeDoor: () => albedo,
     biomeSpriteDecorAtlas: () => albedo,
@@ -626,11 +627,15 @@ describe("StaticDungeonScene", () => {
         wallTiles: 575,
         ceilingTiles: 721,
         hazardTiles: 4,
-        pickups: 31,
+        pickups: 26,
         beams: 8,
         lights: 12,
-        props: 167,
+        props: 161,
       });
+      // Ash is second in campaign order. Its smaller loot budget precedes fire supplies.
+      expect(classic.pickups.filter((p) => p.kind === "resolve")).toHaveLength(5);
+      expect(classic.pickups.filter((p) => p.kind === "luminous-ward")).toHaveLength(2);
+      expect(classic.pickups.filter((p) => p.kind === "fire-shell")).toHaveLength(2);
       expect(
         classic.fireEffects.filter((fire) => fire.root.name === "brazier fire prop"),
       ).toHaveLength(1);
@@ -677,11 +682,12 @@ describe("StaticDungeonScene", () => {
         wallTiles: 520,
         ceilingTiles: 672,
         hazardTiles: 4,
-        pickups: 43,
+        pickups: 46,
         beams: 5,
         lights: 12,
-        props: 179,
+        props: 182,
       });
+      expect(backrooms.pickups.filter((p) => p.kind === "fire-shell")).toHaveLength(3);
       expect(backrooms.fireEffects.filter((fire) => fire.takeable)).toHaveLength(7);
       expect(backrooms.solidCells.size).toBe(29);
       expect(backrooms.solidColliders).toHaveLength(32);
@@ -748,23 +754,21 @@ describe("StaticDungeonScene", () => {
     const scene = new THREE.Scene();
     const world = new DungeonWorld(scene);
     try {
-      world.setDungeon(
-        generateDungeon("a5-static-classic", { roomTarget: 8 }),
-        getDungeonMood("ash"),
-      );
+      const map = generateDungeon("a5-static-classic", { roomTarget: 8 });
+      world.setDungeon(map, getDungeonMood("ash"));
 
       expect(world.stats).toMatchObject({
         floorTiles: 721,
         wallTiles: 575,
         ceilingTiles: 721,
-        enemies: 9,
+        enemies: 10,
         difficultyLevel: 1,
         hazardTiles: 4,
-        pickups: 31,
+        pickups: 26,
         beams: 8,
         lights: 12,
-        props: 167,
-        reserveEnemies: 30,
+        props: 161,
+        reserveEnemies: 41,
       });
       const floor = world.getActiveFloorRuntime()!;
       expect(
@@ -773,7 +777,15 @@ describe("StaticDungeonScene", () => {
           .map((p) => p.kind),
       ).toEqual(["shell-box", "shell-box", "shell-box", "shell", "shell"]);
       expect(floor.chests.filter((c) => c.ammunition)).toHaveLength(3);
-      const [safe, trap] = floor.chests.filter((c) => c.eye);
+      expect(floor.chests.filter((c) => c.eye)).toHaveLength(1);
+      expect(world.getSolidCells()).toHaveLength(26);
+      expect(world.getSolidColliders()).toHaveLength(30);
+
+      // Frost follows both Ash floors. It can seat a second eye after the safe first chest.
+      world.setDungeon(map, getDungeonMood("frost"));
+      const eyes = world.getActiveFloorRuntime()!.chests.filter((c) => c.eye);
+      expect(eyes).toHaveLength(2);
+      const [safe, trap] = eyes;
       const at = (chest: typeof safe) => chest!.root.position.clone().setY(1.54);
       world.update(0.016, at(safe), false, true);
       expect(safe!.opened).toBe(true);

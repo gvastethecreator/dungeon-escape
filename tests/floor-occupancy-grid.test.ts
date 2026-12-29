@@ -48,6 +48,7 @@ function createAssets(): AssetLibrary {
   const layer = { albedo, normal: data, rough: data, depth: data };
   const pbr = { albedo, normal: data, rough: data, depth: data };
   return {
+    getPassageMaps: () => ({ floor: albedo, wall: albedo }),
     getBiomeSurfaces: () => ({ floor: layer, wall: layer, ceiling: layer }),
     biomeDoor: () => albedo,
     biomeSpriteDecorAtlas: () => albedo,
