@@ -116,24 +116,31 @@ export class LocalLightGrid {
     this.map.needsUpdate = true;
   }
 
-  bind(
-    runtime: ResidentFloorRuntime,
-    mood: DungeonMoodId,
-    dungeon: DungeonData,
-    tile: number,
-  ): void {
-    this.clear();
-    this.enabled = true;
-    this.mood = mood;
+  prepare(runtime: ResidentFloorRuntime, dungeon: DungeonData, tile: number) {
+    const sources: THREE.PointLight[] = [];
     // The rig owns six lights. Reuse six more for nearby props, even when
     // a chest opens, a torch is taken or several enemies enter together.
     runtime.root.traverse((o) => {
       if (!(o instanceof THREE.PointLight)) return;
       o.layers.disable(0);
-      this.sources.push(o);
+      sources.push(o);
     });
+    return { sources, escape: new EscapeLight(dungeon, tile, SIZE, STEP, runtime.root) };
+  }
+
+  bind(
+    runtime: ResidentFloorRuntime,
+    mood: DungeonMoodId,
+    dungeon: DungeonData,
+    tile: number,
+    prepared = this.prepare(runtime, dungeon, tile),
+  ): void {
+    this.clear();
+    this.enabled = true;
+    this.mood = mood;
+    this.sources.push(...prepared.sources);
     runtime.root.add(...this.pool);
-    this.escape = new EscapeLight(dungeon, tile, SIZE, STEP, runtime.root);
+    this.escape = prepared.escape;
   }
 
   /** Reuse the occluded spill map for mist. The grid is in linear RGB. */

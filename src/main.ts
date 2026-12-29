@@ -3617,6 +3617,9 @@ async function prepareFloor(source: DungeonData) {
     if (source !== dungeon || appDisposed) return;
     world.prepareDestination(destinationMood(next));
     await world.prepareFloor(next, yieldMapLoadFrame, async (floor, current) => {
+      atmosphere.prepareFloor(next, resolveActiveMood(next), floor.root);
+      await yieldMapLoadFrame();
+      if (!current()) return;
       await uploadEnemyAtlas(renderer, floor.enemyRuntime, current, yieldMapLoadFrame);
       if (current()) await uploadVisibleMaps(current, floor.root);
       if (
@@ -3665,14 +3668,14 @@ function enterFloor(next: DungeonData) {
   launchHistory.replace({ seed: next.seed });
   rendererInspector.invalidate();
   const mood = resolveActiveMood(next);
-  atmosphere.setDungeon(next, mood);
+  atmosphere.setDungeon(next, mood, world.getActiveFloorRuntime()!.root);
   atmosphere.setFogClearPulse(world.isFogClearActive ? 1 : 0);
   clearThreat();
   lastAudioFrameSync = Number.NEGATIVE_INFINITY;
   announcedGate = false;
   configureGate();
   // Both the HUD models and the key camera borrow the current floor's meshes.
-  itemModels.reset();
+  itemModels.enterFloor();
   keyCamera.warm(renderer, scene, world, camera);
   runHud.resetQuest(false);
   hideObjectiveBanner();
@@ -4414,6 +4417,7 @@ function frame(now: number): void {
       playView.feedback.impact(0.95, 0.055, 0, true);
     }
   }
+  world.releaseRetired();
   if (arrival.active) arrival.step(frameDelta, controller.getState().cameraMotion);
   movementOrigin.copy(controller.position);
   const motion = simulationActive ? inputFrame : null;

@@ -60,6 +60,17 @@ export class SunBlessing {
     for (const part of this.parts) part.visible = on || part === this.relic;
   }
 
+  // The medallion follows its owner. A strike and its target belong to
+  // the floor being left, even while the blessing itself remains active.
+  leaveFloor() {
+    this.victim = undefined;
+    this.age = interval;
+    this.interruptedAt = -1;
+    this.sampledX = Number.NaN;
+    this.radiance = 0;
+    this.fire.rays.visible = this.fire.ash.visible = this.remains.mesh.visible = false;
+  }
+
   get sunPhase(): "idle" | "charge" | "fall" {
     return !this.victim || this.interruptedAt >= 0 ? "idle" : this.charging ? "fall" : "charge";
   }

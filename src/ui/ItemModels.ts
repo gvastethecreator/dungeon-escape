@@ -95,6 +95,12 @@ export class ItemModels {
       copy = m.clone();
       copy.blendSrcAlpha = T.OneFactor;
       this.finishes.set(m, copy);
+      const release = () => {
+        m.removeEventListener("dispose", release);
+        this.finishes.get(m)?.dispose();
+        this.finishes.delete(m);
+      };
+      m.addEventListener("dispose", release);
     }
     return copy;
   }
@@ -134,6 +140,23 @@ export class ItemModels {
     const reward = this.world.rewardTemplate(kind);
     return kind === "shotgun" ? reward.getObjectByName("Shotgun handoff")! : reward;
   }
+  // A stair changes the mesh owners but not the model, finish or pose.
+  // Keep the framing and settled canvases. Repainting this whole atlas at
+  // the sill would synchronously read the GPU back into every HUD slot.
+  enterFloor() {
+    for (const [kind, { pivot }] of this.models) {
+      if (this.owned.has(kind) || kind === "hand-torch") continue;
+      const previous = pivot.children[0]!;
+      const body = this.solid(kind);
+      body.position.copy(previous.position);
+      previous.traverse((o) => {
+        if (o instanceof T.Mesh) o.dispose();
+      });
+      pivot.remove(previous);
+      pivot.add(body);
+    }
+  }
+
   reset() {
     for (const { pivot } of this.models.values()) pivot.removeFromParent();
     this.models.clear();

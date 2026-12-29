@@ -80,6 +80,46 @@ describe("POV CRT post effect", () => {
       await expect(post.compileAsync(renderer, scene, camera)).rejects.toThrow("compile failed");
       expect(target).toBe(callerTarget);
       expect(renderer.toneMapping).toBe(THREE.ACESFilmicToneMapping);
+
+      // An aborted stair warmup must leave both the live draw and the
+      // caller's target untouched, even inside the nested history pass.
+      const live = new THREE.Mesh(),
+        incoming = new THREE.Group(),
+        detached = new THREE.Group();
+      scene.add(live);
+      live.layers.enable(30);
+      const mask = live.layers.mask;
+      detached.add(incoming);
+      incoming.add(new THREE.Mesh());
+      const gpu = new PovPostFx({ programMode: "tsl" });
+      const targets = new Set([callerTarget]);
+      renderer.render = (object) => {
+        const current = renderer.getRenderTarget()!;
+        expect(current).not.toBeNull();
+        expect(targets.has(current)).toBe(false);
+        targets.add(current);
+        if (object !== scene) {
+          Reflect.apply(object.onBeforeRender, object, [renderer, object, camera]);
+          return;
+        }
+        expect(incoming.parent).toBe(scene);
+        expect(live.layers.test(camera.layers)).toBe(false);
+        throw new Error("stair draw failed");
+      };
+      try {
+        await expect(
+          gpu.compileFloor(renderer, scene, camera, incoming, {
+            current: () => true,
+            nextFrame: async () => {},
+          }),
+        ).rejects.toThrow("stair draw failed");
+        expect(targets.size).toBeGreaterThan(2);
+        expect(target).toBe(callerTarget);
+        expect(incoming.parent).toBe(detached);
+        expect(live.layers.mask).toBe(mask);
+      } finally {
+        gpu.dispose();
+      }
     } finally {
       post.dispose();
       callerTarget.dispose();

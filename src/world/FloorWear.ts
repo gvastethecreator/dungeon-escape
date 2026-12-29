@@ -201,9 +201,13 @@ const grainFor: Partial<Record<DungeonMoodId, typeof kilnPaving>> = {
   frost: blackIce,
 };
 
+export interface FloorWearField {
+  pixels: Uint8Array;
+  geode: THREE.Vector4;
+}
+
 export class FloorWear {
-  private readonly pixels = new Uint8Array(SIZE * SIZE * 4);
-  readonly mask = filtered(this.pixels, SIZE);
+  readonly mask = filtered(new Uint8Array(SIZE * SIZE * 4), SIZE);
   // Keep the uncut height field available at a different scale on walls
   // and floors. The paving recipes can replace grain without changing it.
   readonly detail = gritTexture();
@@ -217,9 +221,7 @@ export class FloorWear {
   readonly deposit = new THREE.Vector3();
   readonly finish = new THREE.Vector4();
 
-  /** Bake once after furniture and traps settle. R holds occlusion, G traffic,
-   * B water margins, A the transition to the shared corridor palette. */
-  bake(d: DungeonData, runtime: ResidentFloorRuntime, tile: number, mood: DungeonMoodId) {
+  apply(d: DungeonData, tile: number, mood: DungeonMoodId, field: FloorWearField) {
     const f = finishes[mood];
     this.profile.fromArray(profiles[mood]);
     const makeGrain = grainFor[mood];
@@ -233,11 +235,19 @@ export class FloorWear {
     }
     this.finish.set(f.relief, f.moisture, f.polish, f.stretch);
     this.deposit.fromArray(f.stain);
-    const pixels = this.pixels;
-    pixels.fill(0);
+    this.scale.set(1 / (d.width * tile), 1 / (d.height * tile));
+    this.geode.copy(field.geode);
+    this.mask.image.data = field.pixels;
+    this.mask.needsUpdate = true;
+  }
+
+  /** Bake into detached storage. R holds occlusion, G traffic, B water
+   * margins, A the transition to the shared corridor palette. */
+  *prepare(d: DungeonData, runtime: ResidentFloorRuntime, tile: number, mood: DungeonMoodId) {
+    const pixels = new Uint8Array(SIZE * SIZE * 4);
+    const geode = new THREE.Vector4(0, 0, 0, 0);
     const sx = SIZE / (d.width * tile),
       sz = SIZE / (d.height * tile);
-    this.scale.set(sx / SIZE, sz / SIZE);
     const stamp = (channel: number, x: number, z: number, w: number, h: number, fade: number) => {
       const cx = SIZE / 2 + x * sx,
         cy = SIZE / 2 + z * sz;
@@ -261,6 +271,7 @@ export class FloorWear {
     const Z = (c: GridCell) => (c.y + 0.5 - d.height / 2) * tile;
     const half = tile * 0.5;
     for (let y = 0; y < d.height; y++) {
+      if (y && y % 16 === 0) yield;
       for (let x = 0; x < d.width; x++) {
         if (d.grid[y]![x] !== FLOOR) continue;
         const px = X({ x, y }),
@@ -289,6 +300,7 @@ export class FloorWear {
         stamp(1, x + 0.22 * Math.sin(z * 0.86), z + 0.21 * Math.sin(x * 0.69), 0, 0, 1.32);
       }
     }
+    yield;
     for (const route of d.topology?.routes ?? []) {
       for (let i = 1; i < route.length; i++) track(route[i - 1]!, route[i]!);
     }
@@ -296,6 +308,7 @@ export class FloorWear {
       const room = d.rooms.find((r) => r.id === doorway.roomId);
       if (room) track(room.center, doorway.outside);
     }
+    yield;
     runtime.life?.groundContact?.bake(stamp);
     for (const box of runtime.colliders) {
       if ((box.minY ?? 0) > 0.24) continue;
@@ -323,12 +336,11 @@ export class FloorWear {
     }
     // In the lava rooms blue carries no water. Mark the bright spines
     // inside each solid bay for the reflected ray on the black paving.
-    this.geode.setScalar(0);
     if (mood === "obsidian") {
       const tint = new THREE.Color(roomLight.obsidian.shaft);
       for (const { wall, overhead, site, position } of runtime.life?.corners ?? []) {
         if (!wall || overhead) continue;
-        this.geode.set(tint.r, tint.g, tint.b, position.y);
+        geode.set(tint.r, tint.g, tint.b, position.y);
         const dx = Math.sin(site.yaw);
         const dz = Math.cos(site.yaw);
         for (const side of [-0.39, 0, 0.39]) {
@@ -344,7 +356,7 @@ export class FloorWear {
       }
     }
     if (mood === "sunken") floodPaving(pixels, runtime.ambientBeams, stamp);
-    this.mask.needsUpdate = true;
+    return { pixels, geode };
   }
 
   dispose() {

@@ -128,21 +128,22 @@ export class AtmosphereSystem {
     this.updateFog();
   }
 
-  setDungeon(dungeon: DungeonData, mood: DungeonMood = getDungeonMood("ash")): void {
-    this.clear();
-    this.elapsed = 0;
-    this.eventPulse = 0;
-    this.fogClearPulse = 0;
-    const random = createSeededRandom(`${dungeon.seed}:atmosphere`);
-    this.wake = 0;
-    this.density = SOFT_FOG_DENSITY * mood.volumeFogMul;
-    const volume = this.grid.volume;
-    if (volume) {
-      const tint = fogVolumeColor(mood);
-      volume.fog.set(tint.r, tint.g, tint.b, this.density);
-      volume.fogFlow.set(0, 0);
-    }
+  // During preparation the detached floor owns these renderables, including
+  // cleanup on cancellation. Adoption transfers them to the live fog rig.
+  private readonly staged = new WeakMap<
+    THREE.Group,
+    NonNullable<ReturnType<AtmosphereSystem["clouds"]>>
+  >();
 
+  prepareFloor(dungeon: DungeonData, mood: DungeonMood, root: THREE.Group) {
+    const clouds = this.clouds(dungeon, mood);
+    if (!clouds) return;
+    root.add(clouds.support.object, clouds.signature.object, clouds.ceiling.object);
+    this.staged.set(root, clouds);
+  }
+
+  private clouds(dungeon: DungeonData, mood: DungeonMood) {
+    const random = createSeededRandom(`${dungeon.seed}:atmosphere`);
     const floorCells: GridCell[] = [];
     for (let y = 0; y < dungeon.height; y += 1) {
       for (let x = 0; x < dungeon.width; x += 1)
@@ -156,6 +157,31 @@ export class AtmosphereSystem {
     const signature = this.createMoteCloud(dungeon, floorCells, random, profile.signature);
     const ceiling = this.createMoteCloud(dungeon, floorCells, random, profile.ceiling);
     biomeParticleHandles(support.material)!.uOpacity.value *= mood.dustOpacityScale;
+    return { support, signature, ceiling, profile };
+  }
+
+  setDungeon(
+    dungeon: DungeonData,
+    mood: DungeonMood = getDungeonMood("ash"),
+    root?: THREE.Group,
+  ): void {
+    this.clear();
+    this.elapsed = 0;
+    this.eventPulse = 0;
+    this.fogClearPulse = 0;
+    this.wake = 0;
+    this.density = SOFT_FOG_DENSITY * mood.volumeFogMul;
+    const volume = this.grid.volume;
+    if (volume) {
+      const tint = fogVolumeColor(mood);
+      volume.fog.set(tint.r, tint.g, tint.b, this.density);
+      volume.fogFlow.set(0, 0);
+    }
+
+    const clouds = root ? this.staged.get(root) : this.clouds(dungeon, mood);
+    if (!clouds) return;
+    if (root) this.staged.delete(root);
+    const { support, signature, ceiling, profile } = clouds;
     this.particles.push(support.material, signature.material, ceiling.material);
     this.ceilingParticleMaterial = ceiling.material;
     this.ceilingBaseOpacity = profile.ceiling.opacity;

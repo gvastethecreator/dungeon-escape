@@ -928,16 +928,55 @@ export class PovPostFx {
     load: { current(): boolean; nextFrame(): Promise<void> },
   ) {
     const target = createPostTarget(true);
-    const submit = <T>(draw: () => T): T => {
+    // WebGPU caches bindings by render depth as well as attachment format.
+    // The scene runs inside the output quad, and inside the history quad
+    // when CRT is enabled. Mirror that stack without sampling either pass.
+    const depth = this.tslPipeline && this.enabled ? (this.crtEnabled ? 2 : 1) : 0;
+    const passes = Array.from({ length: depth }, () => ({
+      scene: new THREE.Scene(),
+      target: createPostTarget(false),
+    }));
+    const draw = (level: number) => {
+      const pass = passes[level];
+      const previous = renderer.getRenderTarget();
+      try {
+        renderer.setRenderTarget(pass?.target ?? target);
+        renderer.render(pass?.scene ?? scene, camera);
+      } finally {
+        renderer.setRenderTarget(previous);
+      }
+    };
+    passes.forEach((pass, level) => {
+      pass.scene.onBeforeRender = () => draw(level + 1);
+    });
+    // Leave the live light pool in the render list, but don't draw the
+    // running game a second time for each small batch of incoming meshes.
+    const hidden: THREE.Object3D[] = [];
+    const masks: number[] = [];
+    const submit = <T>(render: () => T): T => {
       const previous = renderer.getRenderTarget();
       const parent = root.parent;
       try {
+        scene.traverseVisible((o) => {
+          if (!(
+            o instanceof THREE.Mesh ||
+            o instanceof THREE.Points ||
+            o instanceof THREE.Line ||
+            o instanceof THREE.Sprite
+          ))
+            return;
+          hidden.push(o);
+          masks.push(o.layers.mask);
+          o.layers.disableAll();
+        });
         scene.add(root);
         renderer.setRenderTarget(target);
-        return draw();
+        return render();
       } finally {
         root.removeFromParent();
         parent?.add(root);
+        for (let i = 0; i < hidden.length; i++) hidden[i]!.layers.mask = masks[i]!;
+        hidden.length = masks.length = 0;
         renderer.setRenderTarget(previous);
       }
     };
@@ -958,12 +997,14 @@ export class PovPostFx {
         await warmGeometry(
           root,
           camera,
-          () => submit(() => renderer.render(scene, camera)),
+          () => submit(() => draw(0)),
           load.current,
           load.nextFrame,
-          false,
+          !!this.tslPipeline,
+          this.tslPipeline ? 4 : 12,
         );
     } finally {
+      for (const pass of passes) pass.target.dispose();
       target.dispose();
     }
   }

@@ -5,13 +5,14 @@ import type { ControllerState, ControllerUpdate } from "../player/FirstPersonCon
 import { ancientBreakSample } from "./AncientItems";
 import { lightForPickup } from "./PickupLight";
 import { ItemMotion } from "./ItemMotion";
+import { KeyFlights } from "./KeyFlight";
 import { campaignMapIndex } from "../systems/BiomeCampaign";
 import { extinguishTakenWallTorch, takeNearbyTorch, torchId } from "./WallTorchTake";
 import { FLASK_HEAL, heartSteps } from "../game/Hearts";
 import { eyeSeats, type ItemProgress } from "../game/ItemRules";
 import { attachEye } from "./AncientScenery";
 import { response } from "./PowerReactions";
-import { FloorWear } from "./FloorWear";
+import { FloorWear, type FloorWearField } from "./FloorWear";
 import { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
 import type { EnemySimBody } from "./EnemySim";
@@ -307,6 +308,50 @@ function nearestEnemyDistance(enemies: readonly EnemyActor[], player: THREE.Vect
   return nearest;
 }
 
+// Only effects with spatial history or a floor-specific seat capacity need a
+// new allocation. Player effects and the active shotgun stay with the run.
+class FloorEffects {
+  readonly root = new THREE.Group();
+  readonly enemyMotionTrailVfx = new EnemyMotionTrailVfx();
+  timeFreezeVfx?: TimeFreezeVfx;
+  matter?: PowerMatter;
+  annihilationPulseVfx?: AnnihilationPulseVfx;
+  shotgunBlastVfx?: ShotgunBlastVfx;
+  pickupBurstPool?: PickupBurstPool;
+
+  warm(visible: boolean, position: THREE.Vector3Like) {
+    this.pickupBurstPool?.setWarmupVisible(visible, position);
+    this.matter?.warmup(visible);
+    this.timeFreezeVfx?.setWarmupVisible(visible);
+    this.annihilationPulseVfx?.setWarmupVisible(visible);
+    this.shotgunBlastVfx?.setWarmupVisible(visible, position);
+  }
+
+  dispose(retirement?: { dispose(): void }[]) {
+    this.root.removeFromParent();
+    for (const effect of [
+      this.enemyMotionTrailVfx,
+      this.timeFreezeVfx,
+      this.matter,
+      this.annihilationPulseVfx,
+      this.shotgunBlastVfx,
+      this.pickupBurstPool,
+    ]) {
+      if (!effect) continue;
+      if (retirement) retirement.push(effect);
+      else effect.dispose();
+    }
+  }
+}
+
+interface PreparedFloor {
+  enemies: ResidentEnemyRuntimeOwner;
+  effects: FloorEffects;
+  wear: FloorWearField;
+  keys: ReturnType<typeof KeyFlights.plan>;
+  light: ReturnType<LocalLightGrid["prepare"]>;
+}
+
 export class DungeonWorld {
   get stats(): StaticDungeonSceneStats {
     return this.staticScene.stats;
@@ -330,7 +375,7 @@ export class DungeonWorld {
   private nextFloor?: {
     scene: StaticDungeonScene;
     map: DungeonData;
-    enemies?: ResidentEnemyRuntimeOwner;
+    ready?: PreparedFloor;
     phoenix: boolean;
   };
   private disposed = false;
@@ -339,15 +384,10 @@ export class DungeonWorld {
   private activeEnemyRuntime: ResidentEnemyRuntimeOwner | null = null;
   private readonly enemyShadowMaterial: THREE.MeshBasicMaterial;
   private breakSample?: ReturnType<typeof ancientBreakSample>;
-  private pickupBurstPool: PickupBurstPool | null = null;
-  private timeFreezeVfx: TimeFreezeVfx | null = null;
-  private enemyMotionTrailVfx: EnemyMotionTrailVfx | null = null;
-  private matter: PowerMatter | null = null;
+  private effects?: FloorEffects;
   private sunBlessing: SunBlessing | null = null;
   private mobilityBoostVfx: MobilityBoostVfx | null = null;
-  private annihilationPulseVfx: AnnihilationPulseVfx | null = null;
   private readonly wick = new THREE.Vector3();
-  private shotgunBlastVfx: ShotgunBlastVfx | null = null;
   private readonly fireFlames = new FirePatchPool();
   private fireFlamesVfx: FireShellFlamesVfx | null = null;
   private readonly firePatchLightsScratch: FirePatchLightSample[] = [];
@@ -365,7 +405,7 @@ export class DungeonWorld {
   private readonly onBodyImpact = (body: EnemySimBody, nx: number, nz: number) => {
     this.enemySound(body as EnemyActor, "impact");
     if (this.shotRoom)
-      this.shotgunBlastVfx?.strike(
+      this.effects?.shotgunBlastVfx?.strike(
         body.kind,
         body.position,
         nx ? -nx : (body.flingX ?? 0),
@@ -375,7 +415,13 @@ export class DungeonWorld {
         true,
       );
     if (this.shotRoom && !this.shotRoom.metal)
-      this.shotgunBlastVfx?.bodyImpact(body.position, nx, nz, this.shotRoom, this.reducedMotion);
+      this.effects?.shotgunBlastVfx?.bodyImpact(
+        body.position,
+        nx,
+        nz,
+        this.shotRoom,
+        this.reducedMotion,
+      );
   };
 
   private enemySound(enemy: EnemyActor, kind: EnemySound["kind"]): void {
@@ -613,7 +659,10 @@ export class DungeonWorld {
     });
   }
 
-  private borrowStaticHandles(handles: StaticDungeonSceneHandles): void {
+  private borrowStaticHandles(
+    handles: StaticDungeonSceneHandles,
+    light?: PreparedFloor["light"],
+  ): void {
     this.staticHandles = handles;
     this.activeFloorRuntime = handles.residentFloors[0] ?? null;
     if (this.activeFloorRuntime && this.dungeon)
@@ -622,6 +671,7 @@ export class DungeonWorld {
         this.activeMood.id,
         this.dungeon,
         this.tileSize,
+        light,
       );
     this.bindActiveMinimapProjection(this.activeFloorRuntime);
   }
@@ -745,11 +795,29 @@ export class DungeonWorld {
     return this.nextFloor !== undefined;
   }
 
+  private readonly retired: { dispose(): void }[] = [];
+  private released = 0;
+
+  // The floor and its simulation are already gone. Only renderer resources
+  // remain. Drain before building another slab and on restart or shutdown.
+  releaseRetired() {
+    if (!this.retired.length) return;
+    const start = performance.now();
+    while (this.released < this.retired.length) {
+      this.retired[this.released++]!.dispose();
+      if (performance.now() - start >= 1) return;
+    }
+    this.released = this.retired.length = 0;
+  }
+
   private cancelFloor() {
     const stage = this.nextFloor;
     this.nextFloor = undefined;
     // A suspended builder owns its partial scene until it unwinds.
-    if (stage?.enemies) stage.scene.dispose();
+    if (stage?.ready) {
+      stage.ready.effects.dispose();
+      stage.scene.dispose();
+    }
   }
 
   /** One detached slab shares the active biome's textures, never its actors. */
@@ -775,32 +843,59 @@ export class DungeonWorld {
       phoenix: this.isPhoenixArmed,
     };
     this.nextFloor = stage;
+    const effects = new FloorEffects();
     const slice = async () => {
       await yieldFrame();
       if (this.nextFloor !== stage) throw new Error("Superseded floor build");
     };
     try {
+      while (this.retired.length) {
+        this.releaseRetired();
+        await slice();
+      }
       scene.setPhoenixArmedForNextBuild(stage.phoenix);
       const handles = await scene.buildWithYield(map, this.activeMood, this.decorDensity, slice);
       await slice();
       if (!handles.stair) throw new Error("Missing stair landing");
       const floor = handles.residentFloors[0]! as ResidentFloorRuntimeOwner;
       const enemies = this.buildResidentEnemyRuntime(map, floor);
+      await slice();
+      const wear = this.floorWear.prepare(map, floor, this.tileSize, this.activeMood.id);
+      let step = wear.next();
+      while (!step.done) {
+        await slice();
+        step = wear.next();
+      }
+      const build = this.buildFloorEffects(effects, enemies);
+      while (!build.next().done) await slice();
+      this.prepareEyes(map, floor);
+      const keys = KeyFlights.plan(
+        { dungeon: map, tile: this.tileSize, props: floor },
+        handles.exitPosition,
+        handles.gateRoot?.rotation.y ?? 0,
+      );
+      await slice();
+      const light = this.localLight.prepare(floor, map, this.tileSize);
       if (warm) {
-        // LocalLightGrid.bind replaces the authored lights with the same
-        // pool on each slab. Warm against that pool, not every torch.
-        floor.setPointLightsActive(false);
         const { anchor, yaw } = handles.stair.landing;
         const view = new THREE.PerspectiveCamera(90, 2);
         view.position.set(anchor.x, PLAYER_COMBAT_EYE_HEIGHT + stairDrop, anchor.z);
         view.rotation.y = yaw;
         scene.sight.update(map, view, this.tileSize, enemies);
-        await warm(floor, () => this.nextFloor === stage);
-        scene.sight.restore();
+        floor.root.add(effects.root);
+        try {
+          effects.warm(true, view.position);
+          await warm(floor, () => this.nextFloor === stage);
+        } finally {
+          effects.root.removeFromParent();
+          effects.warm(false, view.position);
+          scene.sight.restore();
+        }
         await slice();
       }
-      stage.enemies = enemies;
+      stage.ready = { enemies, effects, keys, light, wear: step.value };
     } catch (error) {
+      effects.dispose();
       scene.dispose();
       if (this.nextFloor !== stage) return;
       this.nextFloor = undefined;
@@ -812,7 +907,7 @@ export class DungeonWorld {
    * it leaves simulation, controls, saves and the four keys on this side. */
   floorAtThreshold(from: THREE.Vector3Like, to: THREE.Vector3Like) {
     const stage = this.nextFloor;
-    if (!stage?.enemies || !this.gateOpen || this.getLockedGateCollider()) return;
+    if (!stage?.ready || !this.gateOpen || this.getLockedGateCollider()) return;
     const gate = this.exitPosition;
     const s = Math.round(Math.sin(this.gateYaw)),
       c = Math.round(Math.cos(this.gateYaw));
@@ -829,28 +924,27 @@ export class DungeonWorld {
 
   enterFloor() {
     const stage = this.nextFloor;
-    if (!stage?.enemies) throw new Error("The next floor is not ready");
+    if (!stage?.ready) throw new Error("The next floor is not ready");
     const gate = this.exitPosition.clone(),
       yaw = this.gateYaw;
     const difficulty = this.getDifficultyState().elapsedSeconds;
     const seen = this.itemMotion.snapshot().seen;
     this.nextFloor = undefined;
     this.clear(true);
-    this.staticScene.dispose();
     this.staticScene = stage.scene;
     this.staticScene.mount(this.group);
     this.dungeon = stage.map;
-    this.borrowStaticHandles(stage.scene.currentHandles);
+    this.borrowStaticHandles(stage.scene.currentHandles, stage.ready.light);
     this.previousEye = undefined;
     this.lockedExitCooldown = 0;
     this.powers.mapRevealed = false;
     this.powers.swarmCurseActive = false;
-    const steps = this.finishDungeonPopulation(stage.map, undefined, stage.enemies);
+    const steps = this.finishDungeonPopulation(stage.map, undefined, stage.ready);
     while (!steps.next().done) {
       /* only active bindings remain */
     }
     this.itemMotion.restoreSeen(seen);
-    stage.enemies.restoreDifficultyElapsed(difficulty);
+    stage.ready.enemies.restoreDifficultyElapsed(difficulty);
     this.refreshDifficultyState();
     const landing = this.staticHandles.stair!.landing;
     this.activateEnemiesToTarget(landing.anchor, "resume");
@@ -965,7 +1059,7 @@ export class DungeonWorld {
     this.dashStartedInput = false;
     this.dashGuard = 0;
     this.fireFlames.clear();
-    this.matter?.reset();
+    this.effects?.matter?.reset();
     this.playerAirborne = false;
     loadTrace?.begin("plan");
     try {
@@ -987,31 +1081,39 @@ export class DungeonWorld {
   private *finishDungeonPopulation(
     dungeon: DungeonData,
     loadTrace?: DungeonLoadPhaseObserver,
-    prepared?: ResidentEnemyRuntimeOwner,
+    prepared?: PreparedFloor,
   ): Generator<void> {
     loadTrace?.begin("actors");
     try {
-      if (this.activeFloorRuntime) {
-        this.floorWear.threshold.copy(this.surfaceMaterials.corridor.floor.color);
-        this.floorWear.bake(dungeon, this.activeFloorRuntime, this.tileSize, this.activeMood.id);
+      const floor = this.activeFloorRuntime!;
+      const wear =
+        prepared?.wear ??
+        (yield* this.floorWear.prepare(dungeon, floor, this.tileSize, this.activeMood.id));
+      this.floorWear.threshold.copy(this.surfaceMaterials.corridor.floor.color);
+      this.floorWear.apply(dungeon, this.tileSize, this.activeMood.id, wear);
+      this.activeEnemyRuntime = prepared?.enemies ?? this.buildResidentEnemyRuntime(dungeon, floor);
+      this.effects = prepared?.effects ?? new FloorEffects();
+      if (!prepared) {
+        yield;
+        yield* this.buildFloorEffects(this.effects, this.activeEnemyRuntime);
+        this.createPlayerPresentation();
+        this.prepareEyes(dungeon, floor);
       }
-      yield;
-      this.activeEnemyRuntime =
-        prepared ?? this.buildResidentEnemyRuntime(dungeon, this.activeFloorRuntime);
-      yield;
-      this.createEnemyPresentation(this.activeEnemyRuntime);
-      yield;
+      this.group.add(this.effects.root);
+      this.shotRoom = {
+        dungeon,
+        tile: this.tileSize,
+        height: this.wallHeight,
+        floor: this.activeEnemyRuntime.floorSlabY,
+        props: floor,
+        metal: this.activeMood.id === "iron",
+        mood: this.activeMood.id,
+      };
       this.itemMotion.clear();
-      this.itemMotion.keys.prepare(this.shotRoom!, this.exitPosition, this.gateYaw);
-      this.firstChest = undefined;
-      const chests = this.activeFloorRuntime?.chests ?? [];
-      const eyes = eyeSeats(
-        dungeon.seed,
-        chests,
-        campaignMapIndex(this.activeMood.id, dungeon.floor?.index ?? 0),
+      this.itemMotion.keys.prepare(
+        prepared?.keys ?? KeyFlights.plan(this.shotRoom, this.exitPosition, this.gateYaw),
       );
-      for (const chest of chests)
-        if (eyes.includes(chest.id)) chest.eye = attachEye(chest, eyes.indexOf(chest.id));
+      this.firstChest = undefined;
     } catch (error) {
       // Enemy owners are registered before their batches. Roll back the whole
       // static transaction and preserve the construction error for the caller.
@@ -1027,8 +1129,6 @@ export class DungeonWorld {
     this.refreshMinimapFeatures();
     const pickupBurstAnchor = gridToWorld(dungeon, dungeon.spawn, this.tileSize);
     this.pickupBurstWarmupPosition.set(pickupBurstAnchor.x, 0.4, pickupBurstAnchor.z);
-    this.pickupBurstPool = new PickupBurstPool(1);
-    this.group.add(this.pickupBurstPool.root);
     if (this.activeMood.id === "ancient") {
       this.breakSample = ancientBreakSample();
       this.breakSample.position.copy(this.pickupBurstWarmupPosition);
@@ -1071,29 +1171,54 @@ export class DungeonWorld {
     for (const light of lights) light.removeFromParent();
   }
 
-  private createEnemyPresentation(runtime: ResidentEnemyRuntimeOwner): void {
+  private prepareEyes(dungeon: DungeonData, floor: ResidentFloorRuntime) {
+    const chests = floor.chests;
+    const eyes = eyeSeats(
+      dungeon.seed,
+      chests,
+      campaignMapIndex(this.activeMood.id, dungeon.floor?.index ?? 0),
+    );
+    for (const chest of chests)
+      if (eyes.includes(chest.id)) chest.eye = attachEye(chest, eyes.indexOf(chest.id));
+  }
+
+  private *buildFloorEffects(effects: FloorEffects, runtime: ResidentEnemyRuntimeOwner) {
     const maxSeats = Math.max(1, runtime.seatCount);
-    this.enemyMotionTrailVfx = new EnemyMotionTrailVfx();
-    this.group.add(this.enemyMotionTrailVfx.root);
+    effects.root.add(effects.enemyMotionTrailVfx.root);
     for (const kind of ENEMY_ROSTER) {
       const batch = runtime.animationBatches.get(kind);
       if (!batch) continue;
       const capacity = batch.atlasFrameAttribute.count;
       if (!capacity) continue;
-      this.enemyMotionTrailVfx.registerKind(
+      effects.enemyMotionTrailVfx.registerKind(
         kind,
         this.assets.enemyAnimation(batch.animation),
         batch.animation,
         capacity,
       );
     }
-    this.timeFreezeVfx = new TimeFreezeVfx(maxSeats, this.textureLifecycle.textureSink);
-    this.group.add(this.timeFreezeVfx.root);
+    effects.timeFreezeVfx = new TimeFreezeVfx(maxSeats, this.textureLifecycle.textureSink);
+    effects.root.add(effects.timeFreezeVfx.root);
+    yield;
     const atlas = this.assets.enemyAnimation(
       enemyAnimationSetsForMood(this.activeMood.id).carrion.movement,
     );
-    this.matter = new PowerMatter(atlas);
-    this.group.add(this.matter.mesh);
+    effects.matter = new PowerMatter(atlas);
+    effects.annihilationPulseVfx = new AnnihilationPulseVfx();
+    this.detachVfxPointLights(effects.annihilationPulseVfx.root);
+    effects.root.add(effects.matter.mesh, effects.annihilationPulseVfx.root);
+    yield;
+    effects.shotgunBlastVfx = new ShotgunBlastVfx(atlas, this.localLight);
+    effects.root.add(effects.shotgunBlastVfx.root);
+    yield;
+    effects.pickupBurstPool = new PickupBurstPool(1);
+    effects.root.add(effects.pickupBurstPool.root);
+  }
+
+  private createPlayerPresentation() {
+    const atlas = this.assets.enemyAnimation(
+      enemyAnimationSetsForMood(this.activeMood.id).carrion.movement,
+    );
     this.sunBlessing = new SunBlessing(atlas);
     this.group.add(this.sunBlessing.root);
     this.cullBrandVfx = new CullBrandVfx(this.textureLifecycle.textureSink);
@@ -1102,24 +1227,6 @@ export class DungeonWorld {
     this.group.add(this.controlCurseVfx.root);
     this.mobilityBoostVfx = new MobilityBoostVfx(undefined, this.textureLifecycle.textureSink);
     this.group.add(this.mobilityBoostVfx.root);
-    this.annihilationPulseVfx = new AnnihilationPulseVfx();
-    this.detachVfxPointLights(this.annihilationPulseVfx.root);
-    this.group.add(this.annihilationPulseVfx.root);
-    if (this.dungeon)
-      this.shotRoom = {
-        dungeon: this.dungeon,
-        tile: this.tileSize,
-        height: this.wallHeight,
-        floor: runtime.floorSlabY,
-        props: this.activeFloorRuntime ?? undefined,
-        metal: this.activeMood.id === "iron",
-        mood: this.activeMood.id,
-      };
-    this.shotgunBlastVfx = new ShotgunBlastVfx(
-      this.assets.enemyAnimation(enemyAnimationSetsForMood(this.activeMood.id).carrion.movement),
-      this.localLight,
-    );
-    this.group.add(this.shotgunBlastVfx.root);
     this.fireFlames.clear();
     this.fireFlamesVfx = new FireShellFlamesVfx();
     this.group.add(this.fireFlamesVfx.root);
@@ -1242,7 +1349,7 @@ export class DungeonWorld {
     const lit = this.handTorchRemaining > 0;
     const { pulseCount } = tickRunPowerRuntime(this.powers, delta);
     if (lit && !this.handTorchRemaining && !this.isShotgunEquipped && !gateDescent)
-      this.shotgunBlastVfx?.extinguish(this.wick, this.reducedMotion);
+      this.effects?.shotgunBlastVfx?.extinguish(this.wick, this.reducedMotion);
     const enemiesFrozen = isTimeFreezeOn(this.powers) || !!this.practice?.freeze;
     const annihilationPulseActive = isAnnihilationPulseOn(this.powers);
     const handTorchActive = isHandTorchOn(this.powers);
@@ -1370,7 +1477,7 @@ export class DungeonWorld {
       this.annihilationPulseScratch.position.y = player.y;
       this.annihilationPulseScratch.position.z = player.z;
       this.annihilationPulseScratch.hits = hits;
-      this.matter?.strike(player, false);
+      this.effects?.matter?.strike(player, false);
       annihilationPulse = this.annihilationPulseScratch;
     }
     // Contact brand: first hostile strike spends the charge and kills the attacker.
@@ -1481,7 +1588,7 @@ export class DungeonWorld {
         if (!this.reducedMotion && (fx.death.ice || fx.death.cause === "fire")) {
           const wound = this.residentWorldPosition.copy(fx.death.center);
           wound.y += activeEnemyRuntime!.floorSlabY;
-          this.annihilationPulseVfx?.triggerEnemyBurst(
+          this.effects?.annihilationPulseVfx?.triggerEnemyBurst(
             wound,
             fx.death.ice ? "frost" : "molten",
             actor.phase,
@@ -1515,7 +1622,7 @@ export class DungeonWorld {
       frozen: enemiesFrozen,
       delta,
       moodId: this.activeMood.id,
-      trail: this.enemyMotionTrailVfx,
+      trail: this.effects?.enemyMotionTrailVfx ?? null,
     });
 
     const activeFloorRuntime = this.activeFloorRuntime;
@@ -1653,7 +1760,7 @@ export class DungeonWorld {
         this.blast.room = this.shotRoom;
         this.blast.fireShell = fireShell;
         this.blast.seed = this.elapsed * 17.13 + player.x * 3.1 + player.z;
-        this.shotgunBlastVfx?.triggerBlast(this.blast);
+        this.effects?.shotgunBlastVfx?.triggerBlast(this.blast);
         // Input follows the effects tick. Light the stone on the first flash
         // frame unless the caller runs syncLocalLight once after stepRun.
         if (!this.localLightDeferred) this.updateLocalLight(player);
@@ -1743,7 +1850,7 @@ export class DungeonWorld {
           !this.reducedMotion &&
           (this.activeMood.id === "ancient" || pickup.kind === "shotgun")
         )
-          this.pickupBurstPool?.attract(player, aim, lightForPickup(pickup.kind)[0]);
+          this.effects?.pickupBurstPool?.attract(player, aim, lightForPickup(pickup.kind)[0]);
         collectedPickup = {
           kind: pickup.kind,
           position: {
@@ -1783,7 +1890,7 @@ export class DungeonWorld {
       } while (settle && this.itemMotion.waiting);
     }
 
-    this.pickupBurstPool?.update(delta, player);
+    this.effects?.pickupBurstPool?.update(delta, player);
 
     this.staticHandles.entryHatch?.close(this.elapsed);
     let gateCharged = false;
@@ -1798,7 +1905,7 @@ export class DungeonWorld {
         this.itemMotion.keys.arrived,
       );
       gateCharged = !charged && !!this.gateRoot.userData.charged;
-      if (gateCharged) this.matter?.lift(this.gatePosition, this.gateYaw);
+      if (gateCharged) this.effects?.matter?.lift(this.gatePosition, this.gateYaw);
       this.updateGateBeam(this.gateRoot.userData.opening);
       this.staticScene.updateEyes(
         delta,
@@ -1858,12 +1965,13 @@ export class DungeonWorld {
       const torch = takeNearbyTorch(this.powers, this.fireEffects, this.dungeon, enemyPlayer);
       if (torch) {
         this.removeTorchMarker(torch);
-        if (aim && !this.reducedMotion) this.pickupBurstPool?.attract(player, aim, 0xffac43);
+        if (aim && !this.reducedMotion)
+          this.effects?.pickupBurstPool?.attract(player, aim, 0xffac43);
         const { x, y, z } = this.worldPositionOf(torch.root);
         collectedPickup = { kind: "hand-torch", position: { x, y, z } };
       }
     }
-    if (collectedPickup) this.matter?.aura.wake.take(collectedPickup.kind);
+    if (collectedPickup) this.effects?.matter?.aura.wake.take(collectedPickup.kind);
     out.collectedPickup = collectedPickup;
     out.timeFreezeRemaining = this.powers.timeFreezeSeconds;
     out.luminousWardRemaining = this.powers.luminousWardSeconds;
@@ -1948,7 +2056,7 @@ export class DungeonWorld {
     amount = 1,
   ) {
     if (this.shotRoom)
-      this.shotgunBlastVfx?.fluidImpact(
+      this.effects?.shotgunBlastVfx?.fluidImpact(
         kind,
         point,
         direction,
@@ -1964,7 +2072,7 @@ export class DungeonWorld {
     const fx = response(actor);
     const point = this.residentWorldPosition.copy(actor.position).add(fx.offset);
     const fling = actor.flingX || actor.flingZ;
-    this.shotgunBlastVfx?.strike(
+    this.effects?.shotgunBlastVfx?.strike(
       actor.kind,
       point,
       fling ? (actor.flingX ?? 0) : point.x - origin.x,
@@ -2084,7 +2192,7 @@ export class DungeonWorld {
         impacts[hits] = impact;
       }
       if (fireShell && !this.reducedMotion) {
-        this.annihilationPulseVfx?.triggerEnemyBurst(worldPosition, "molten", enemy.phase);
+        this.effects?.annihilationPulseVfx?.triggerEnemyBurst(worldPosition, "molten", enemy.phase);
       }
       this.defeatEnemySeat(enemy);
       hits += 1;
@@ -2117,7 +2225,7 @@ export class DungeonWorld {
   }
 
   updatePowerMatter(delta: number, viewer: THREE.Vector3Like, player: ControllerState): void {
-    this.matter?.update(
+    this.effects?.matter?.update(
       delta,
       viewer,
       this.isSwarmCurseActive,
@@ -2144,7 +2252,7 @@ export class DungeonWorld {
     const ambientDelta = this.powers.timeFreezeSeconds > 0 ? 0 : delta;
     this.ambientTime += ambientDelta;
     const viewer = viewerPosition ?? this.idleViewer;
-    this.timeFreezeVfx?.update(
+    this.effects?.timeFreezeVfx?.update(
       this.powers.timeFreezeSeconds,
       this.reducedMotion ? 0 : this.elapsed,
       this.activeEnemyRuntime?.actors ?? [],
@@ -2160,7 +2268,7 @@ export class DungeonWorld {
       player?.jumpHeight,
     );
     // Keep the enemy death debris. The field itself is depth shaded.
-    this.annihilationPulseVfx?.update(delta, this.activeMood.id);
+    this.effects?.annihilationPulseVfx?.update(delta, this.activeMood.id);
     this.cullBrandVfx?.update(
       this.powers.cullBrand.remaining,
       dustTime,
@@ -2169,11 +2277,11 @@ export class DungeonWorld {
     );
     this.controlCurseVfx?.update(this.powers.spinCurseSeconds, dustTime, viewer, this.enemies);
     if (handLight && this.handTorchRemaining > 0) this.wick.copy(handLight);
-    this.shotgunBlastVfx?.update(
+    this.effects?.shotgunBlastVfx?.update(
       delta,
       viewer,
       frameDelta,
-      this.shotgunBlastVfx.moving ? this.shotgunWarmth(this.warmthEye.copy(viewer)) : 0,
+      this.effects?.shotgunBlastVfx?.moving ? this.shotgunWarmth(this.warmthEye.copy(viewer)) : 0,
       shellPort,
       camera,
     );
@@ -2235,7 +2343,7 @@ export class DungeonWorld {
       this.gateRoot,
       camera,
       this.sunBlessing,
-      this.matter?.aura,
+      this.effects?.matter?.aura,
       this.fireFlames.sampleLights(this.firePatchLightsScratch),
     );
   }
@@ -2262,12 +2370,8 @@ export class DungeonWorld {
 
   setPickupEffectsWarmupVisible(visible: boolean): void {
     if (this.breakSample) this.breakSample.visible = visible;
-    this.pickupBurstPool?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
-    this.matter?.warmup(visible);
-    this.timeFreezeVfx?.setWarmupVisible(visible);
+    this.effects?.warm(visible, this.pickupBurstWarmupPosition);
     this.sunBlessing?.setWarmupVisible(visible);
-    this.annihilationPulseVfx?.setWarmupVisible(visible);
-    this.shotgunBlastVfx?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
     this.fireFlamesVfx?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
     this.controlCurseVfx?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
     this.cullBrandVfx?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
@@ -2367,7 +2471,7 @@ export class DungeonWorld {
 
   confirmKill(streak: number) {
     if (!this.reducedMotion)
-      this.shotgunBlastVfx?.confirm(this.shotgunImpactsScratch, streak, this.shotRoom);
+      this.effects?.shotgunBlastVfx?.confirm(this.shotgunImpactsScratch, streak, this.shotRoom);
   }
 
   set completionLight(amount: number) {
@@ -2375,11 +2479,12 @@ export class DungeonWorld {
   }
 
   finishGateSparks(dt: number, viewer: THREE.Vector3) {
-    this.shotgunBlastVfx?.update(0, viewer, dt);
+    this.effects?.shotgunBlastVfx?.update(0, viewer, dt);
   }
 
   gateBeat(exit: boolean) {
-    if (!this.reducedMotion) this.shotgunBlastVfx?.gateBeat(this.gatePosition, this.gateYaw, exit);
+    if (!this.reducedMotion)
+      this.effects?.shotgunBlastVfx?.gateBeat(this.gatePosition, this.gateYaw, exit);
   }
 
   footfall(
@@ -2391,7 +2496,7 @@ export class DungeonWorld {
     from: THREE.Vector3,
   ) {
     if (!this.reducedMotion)
-      this.shotgunBlastVfx?.footfall(
+      this.effects?.shotgunBlastVfx?.footfall(
         eye,
         yaw,
         floor,
@@ -2404,7 +2509,7 @@ export class DungeonWorld {
   }
 
   contactEffects(player: ControllerState, result: ControllerUpdate, floor: string) {
-    const fx = this.shotgunBlastVfx;
+    const fx = this.effects?.shotgunBlastVfx;
     if (
       fx &&
       this.shotRoom &&
@@ -2421,7 +2526,7 @@ export class DungeonWorld {
   }
 
   slideTrail(eye: THREE.Vector3, yaw: number, surface: string, dt: number) {
-    this.shotgunBlastVfx?.slideTrail(
+    this.effects?.shotgunBlastVfx?.slideTrail(
       eye,
       yaw,
       surface,
@@ -2430,17 +2535,17 @@ export class DungeonWorld {
     );
   }
   get shotSpray() {
-    return this.shotgunBlastVfx?.backsplash;
+    return this.effects?.shotgunBlastVfx?.backsplash;
   }
   takeFluidContact() {
-    return this.shotgunBlastVfx?.takeContact();
+    return this.effects?.shotgunBlastVfx?.takeContact();
   }
   get shotBounce() {
-    const bounce = this.shotgunBlastVfx?.bounce;
+    const bounce = this.effects?.shotgunBlastVfx?.bounce;
     return bounce?.gain && !this.reducedMotion && !this.handTorchBurn ? bounce : undefined;
   }
   get shotgunFlash() {
-    return this.shotgunBlastVfx?.illumination ?? 0;
+    return this.effects?.shotgunBlastVfx?.illumination ?? 0;
   }
   shotgunWarmth(player: THREE.Vector3) {
     let warmth = 0.82 * this.handTorchBurn;
@@ -2573,7 +2678,7 @@ export class DungeonWorld {
     this.fireCount = 0;
     this.phoenixAge = 0;
     this.phoenixOrigin.copy(viewer);
-    this.matter?.strike(viewer, true);
+    this.effects?.matter?.strike(viewer, true);
     activateAnnihilationPulse(this.powers.annihilationPulse);
   }
 
@@ -2587,7 +2692,7 @@ export class DungeonWorld {
   }
 
   get heroAura() {
-    return this.matter?.aura;
+    return this.effects?.matter?.aura;
   }
 
   get mobilityBoostRemaining(): number {
@@ -2637,7 +2742,7 @@ export class DungeonWorld {
   private mirrorLight = 0;
   setMirrorReflection(active: boolean) {
     this.mirrorLight = active ? this.mirrorCurseRemaining : 0;
-    this.enemyMotionTrailVfx?.setMirror(active && !this.reducedMotion);
+    this.effects?.enemyMotionTrailVfx?.setMirror(active && !this.reducedMotion);
   }
 
   get mirrorCurseRemaining(): number {
@@ -2784,7 +2889,7 @@ export class DungeonWorld {
     if (
       !gate ||
       (gate.userData.access >= PACE.gateOpen &&
-        (!this.dungeon || !hasLowerFloor(this.dungeon) || this.nextFloor?.enemies))
+        (!this.dungeon || !hasLowerFloor(this.dungeon) || this.nextFloor?.ready))
     )
       return null;
     // Once the grille has risen, wait inside the jambs. A slightly oblique
@@ -2986,73 +3091,54 @@ export class DungeonWorld {
       this.breakSample.material.dispose();
       this.breakSample = undefined;
     }
-    if (this.pickupBurstPool) {
-      this.group.remove(this.pickupBurstPool.root);
-      this.pickupBurstPool.dispose();
-      this.pickupBurstPool = null;
-    }
-    if (this.timeFreezeVfx) {
-      this.group.remove(this.timeFreezeVfx.root);
-      this.timeFreezeVfx.dispose();
-      this.timeFreezeVfx = null;
-    }
-    if (this.enemyMotionTrailVfx) {
-      this.group.remove(this.enemyMotionTrailVfx.root);
-      this.enemyMotionTrailVfx.dispose();
-      this.enemyMotionTrailVfx = null;
-    }
-    if (this.matter) {
-      this.group.remove(this.matter.mesh);
-      this.matter.dispose();
-      this.matter = null;
-    }
-    if (this.sunBlessing) {
-      this.group.remove(this.sunBlessing.root);
-      this.sunBlessing.dispose();
-      this.sunBlessing = null;
-    }
-    if (this.mobilityBoostVfx) {
-      this.group.remove(this.mobilityBoostVfx.root);
-      this.mobilityBoostVfx.dispose();
-      this.mobilityBoostVfx = null;
-    }
-    if (this.cullBrandVfx) {
-      this.group.remove(this.cullBrandVfx.root);
-      this.cullBrandVfx.dispose();
-      this.cullBrandVfx = null;
-    }
-    if (this.controlCurseVfx) {
-      this.group.remove(this.controlCurseVfx.root);
-      this.controlCurseVfx.dispose();
-      this.controlCurseVfx = null;
-    }
-    if (this.annihilationPulseVfx) {
-      this.group.remove(this.annihilationPulseVfx.root);
-      this.annihilationPulseVfx.dispose();
-      this.annihilationPulseVfx = null;
-    }
-    if (this.shotgunBlastVfx) {
-      this.group.remove(this.shotgunBlastVfx.root);
-      this.shotgunBlastVfx.dispose();
-      this.shotgunBlastVfx = null;
-      this.shotRoom = this.blast.room = undefined;
-      for (const impact of this.impactPool) impact.actor = undefined;
-    }
+    const retirement = continuing ? this.retired : undefined;
+    if (!continuing) while (this.retired.length) this.releaseRetired();
+    this.effects?.dispose(retirement);
+    this.effects = undefined;
+    this.shotRoom = this.blast.room = undefined;
+    for (const impact of this.impactPool) impact.actor = undefined;
     this.fireFlames.clear();
-    if (this.fireFlamesVfx) {
-      this.group.remove(this.fireFlamesVfx.root);
-      this.fireFlamesVfx.dispose();
-      this.fireFlamesVfx = null;
+    if (continuing) {
+      this.sunBlessing?.leaveFloor();
+      this.fireFlamesVfx?.sync(this.fireFlames, this.elapsed, this.reducedMotion);
+    } else {
+      if (this.sunBlessing) {
+        this.group.remove(this.sunBlessing.root);
+        this.sunBlessing.dispose();
+        this.sunBlessing = null;
+      }
+      if (this.mobilityBoostVfx) {
+        this.group.remove(this.mobilityBoostVfx.root);
+        this.mobilityBoostVfx.dispose();
+        this.mobilityBoostVfx = null;
+      }
+      if (this.cullBrandVfx) {
+        this.group.remove(this.cullBrandVfx.root);
+        this.cullBrandVfx.dispose();
+        this.cullBrandVfx = null;
+      }
+      if (this.controlCurseVfx) {
+        this.group.remove(this.controlCurseVfx.root);
+        this.controlCurseVfx.dispose();
+        this.controlCurseVfx = null;
+      }
+      if (this.fireFlamesVfx) {
+        this.group.remove(this.fireFlamesVfx.root);
+        this.fireFlamesVfx.dispose();
+        this.fireFlamesVfx = null;
+      }
     }
     // The facade must release its borrowed build handles before the static
     // owner removes or disposes their scene nodes.
     this.itemMotion.clear();
     this.releaseStaticHandles();
-    this.staticScene.clear();
+    if (continuing) this.staticScene.dispose(retirement);
+    else this.staticScene.clear();
     this.collectedKeys.clear();
     this.gateOpen = false;
     this.approachFrom = null;
     this.gateDraft = 0;
+    if (continuing) return;
     const resourceDisposer = new ThreeResourceDisposer((geometry) =>
       this.staticScene.isBorrowedGeometry(geometry),
     );

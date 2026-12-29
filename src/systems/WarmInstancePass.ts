@@ -72,6 +72,7 @@ export async function warmGeometry(
   current: () => boolean,
   nextFrame: () => Promise<void>,
   nestedPass: boolean,
+  maxObjects = 48,
 ) {
   const objects: THREE.Object3D[] = [];
   const ends: number[] = [];
@@ -101,7 +102,7 @@ export async function warmGeometry(
     }
     objects.push(object);
     vertices += object.geometry.getAttribute("position")?.count ?? 0;
-    if (++count >= 48 || vertices >= 65000 || separate) {
+    if (++count >= maxObjects || vertices >= 65000 || separate) {
       ends.push(objects.length);
       count = vertices = 0;
     }

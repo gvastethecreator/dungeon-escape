@@ -56,7 +56,15 @@ export class ThreeResourceDisposer {
   constructor(
     private readonly geometryIsExternallyOwned: (geometry: THREE.BufferGeometry) => boolean = () =>
       false,
+    private readonly retirement?: { dispose(): void }[],
   ) {}
+
+  // Sever ownership synchronously. A live stair can then release renderer
+  // bindings in small groups instead of deleting hundreds in one frame.
+  private release(resource: { dispose(): void }) {
+    if (this.retirement) this.retirement.push(resource);
+    else resource.dispose();
+  }
 
   dispose(root: THREE.Object3D): void {
     root.traverse((child) => {
@@ -66,13 +74,13 @@ export class ThreeResourceDisposer {
       const geometry = mesh.geometry;
       if (geometry && !this.geometries.has(geometry)) {
         this.geometries.add(geometry);
-        if (!this.geometryIsExternallyOwned(geometry)) geometry.dispose();
+        if (!this.geometryIsExternallyOwned(geometry)) this.release(geometry);
       }
 
       // WebGPU retains render objects until the object or its material is
       // disposed. Geometry disposal alone leaves a shared-material mesh live.
       // WebGL also needs this for per-instance buffers and vertex bindings.
-      if (mesh.material) mesh.dispose();
+      if (mesh.material) this.release(mesh);
 
       const materials = Array.isArray(mesh.material)
         ? mesh.material
@@ -106,10 +114,10 @@ export class ThreeResourceDisposer {
         this.textures.add(texture);
         tagged.textureSink?.unregister(texture);
         if (tagged.unlinkClones) unlinkTextureClone(texture);
-        texture.dispose();
+        this.release(texture);
       }
     }
     this.materials.add(material);
-    material.dispose();
+    this.release(material);
   }
 }

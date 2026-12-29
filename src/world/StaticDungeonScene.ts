@@ -1108,12 +1108,13 @@ export class StaticDungeonScene {
     }
   }
 
-  clear(): void {
+  clear(retirement?: { dispose(): void }[]): void {
     this.watchers = undefined;
     this.sight.bind(null);
     const expired = this.handles;
-    const resourceDisposer = new ThreeResourceDisposer((geometry) =>
-      this.isBorrowedStaticGeometry(geometry),
+    const resourceDisposer = new ThreeResourceDisposer(
+      (geometry) => this.isBorrowedStaticGeometry(geometry),
+      retirement,
     );
     let cleanupError: unknown;
     let hasCleanupError = false;
@@ -1185,11 +1186,12 @@ export class StaticDungeonScene {
     if (hasCleanupError) throw cleanupError;
   }
 
-  dispose(): void {
+  dispose(retirement?: { dispose(): void }[]): void {
     if (this.disposed) return;
-    this.clear();
-    const resourceDisposer = new ThreeResourceDisposer((geometry) =>
-      this.isBorrowedStaticGeometry(geometry),
+    this.clear(retirement);
+    const resourceDisposer = new ThreeResourceDisposer(
+      (geometry) => this.isBorrowedStaticGeometry(geometry),
+      retirement,
     );
     for (const template of this.runtimeRewardTemplates.values()) {
       resourceDisposer.dispose(template);

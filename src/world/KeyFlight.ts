@@ -299,16 +299,26 @@ export class KeyFlights {
     this.arrived.clear();
   }
 
-  prepare(room: ShotgunRoom, gate: T.Vector3Like, yaw: number) {
-    this.yaw = yaw;
-    this.front.set(gate.x + Math.sin(yaw) * 1.6, 1.28, gate.z + Math.cos(yaw) * 1.6);
-    this.field = keyField(
+  static plan(
+    room: Pick<ShotgunRoom, "dungeon" | "tile" | "props">,
+    gate: T.Vector3Like,
+    yaw: number,
+  ) {
+    const front = new T.Vector3(gate.x + Math.sin(yaw) * 1.6, 1.28, gate.z + Math.cos(yaw) * 1.6);
+    const field = keyField(
       room.dungeon,
       room.tile,
       room.props!.colliders,
       room.props!.doors,
-      this.front,
+      front,
     );
+    return { front, yaw, field };
+  }
+
+  prepare(plan: ReturnType<typeof KeyFlights.plan>) {
+    this.yaw = plan.yaw;
+    this.front.copy(plan.front);
+    this.field = plan.field;
   }
 
   launch(
