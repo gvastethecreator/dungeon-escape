@@ -257,6 +257,23 @@ body:has(.map-panel.is-expanded, .folding-plan) .item-break {
 .end-overlay .end-card button {
   font-size: max(var(--type-step), round(20px, var(--type-step)));
 }
+/* Captions and Details keep two display steps, the size they have at 1080p. One step
+   is 12 pixels, too thin over the sunset. The quiet ink still ranks them below. */
+@media (min-width: 761px) and (min-height: 700px) {
+  .end-overlay[data-end="won"] .end-card:not(:has(.name-pad)) {
+    --type-small: max(var(--display-step), round(16px, var(--type-step)));
+    --type-body: max(var(--display-step), round(19px, var(--type-step)));
+  }
+}
+/* The open details already count the keys in words. */
+@media (max-height: 960px) {
+  .end-overlay[data-end="won"] .end-card:has(#end-details[aria-expanded="true"]) .end-treasure {
+    display: none;
+  }
+  .end-overlay[data-end="won"] #end-leaderboard-delta {
+    max-width: 270px;
+  }
+}
 .end-overlay[data-end="won"] .end-card {
   margin-right: max(5%, (100% - 1240px) / 2);
   padding: 60px 40px 36px;
