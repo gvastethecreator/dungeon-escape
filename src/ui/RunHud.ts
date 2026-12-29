@@ -145,6 +145,7 @@ export class RunHud {
       cullBrand: from.cullBrandRemaining,
       shotgunShells: from.shotgunShells,
       spareShells: world.spareShells,
+      unlimitedShells: world.unlimitedShells,
       shotgunEquipped: world.isShotgunEquipped,
       shotgunPumpRemaining: update?.shotgunPumpRemaining ?? this.shotgunPumpRemaining,
       fogClear: from.fogClearRemaining,

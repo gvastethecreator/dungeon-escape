@@ -12,6 +12,7 @@ const bpm: Record<string, number> = {
   sunken: 80,
   fungal: 120,
   backrooms: 90,
+  inferno: 150,
 };
 // These arrangements leave room for the incoming part by pulling back the melody.
 const bedLevels: Partial<Record<AudioAssetId, Record<Exclude<State, "calm">, number>>> = {
@@ -26,6 +27,7 @@ const bedLevels: Partial<Record<AudioAssetId, Record<Exclude<State, "calm">, num
   "music-biome-frost": { near: 0.73, chase: 0.56, gate: 0.64 },
   "music-biome-molten": { near: 0.8, chase: 0.61, gate: 0.68 },
   "music-biome-backrooms": { near: 0.78, chase: 0.56, gate: 0.63 },
+  "music-biome-inferno": { near: 0.96, chase: 0.91, gate: 0.91 },
 };
 type State = "calm" | "near" | "chase" | "gate";
 
@@ -35,6 +37,9 @@ export class BiomeScore {
   private state: State = "calm";
   private readonly parts = new Map<AudioAssetId, GainNode>();
   readonly exploration: GainNode;
+  private readonly cueGain?: GainNode;
+  private loadGate?: () => void;
+  private ducked = false;
   private stopped = false;
 
   constructor(
@@ -44,10 +49,16 @@ export class BiomeScore {
     private readonly start: number,
     load: (id: AudioAssetId) => Promise<AudioBuffer | undefined>,
   ) {
+    // Keep the combat mix below warnings and the gate without changing its beat or scene fade.
+    if (bed === "music-biome-inferno") {
+      this.cueGain = context.createGain();
+      this.cueGain.connect(destination);
+      destination = this.cueGain;
+    }
     this.exploration = context.createGain();
     this.exploration.connect(destination);
     this.beat = 60 / bpm[bed.slice("music-biome-".length)]!;
-    for (const id of [bed + "-near", bed + "-chase", bed + "-gate"]) {
+    const startPart = (id: AudioAssetId) => {
       void load(id).then((buffer) => {
         if (!buffer || this.stopped) return;
         const source = context.createBufferSource();
@@ -67,16 +78,34 @@ export class BiomeScore {
         };
         this.sources.push(source);
       });
-    }
+    };
+    startPart(bed + "-near");
+    startPart(bed + "-chase");
+    if (bed === "music-biome-inferno") this.loadGate = () => startPart(bed + "-gate");
+    else startPart(bed + "-gate");
   }
 
   private readonly sources: AudioBufferSourceNode[] = [];
+
+  duckForCue(active: boolean): void {
+    if (!this.cueGain || active === this.ducked) return;
+    this.ducked = active;
+    this.cueGain.gain.setTargetAtTime(
+      active ? 0.54 : 1,
+      this.context.currentTime,
+      active ? 0.023 : 0.22,
+    );
+  }
 
   update(gate: boolean, chasing: boolean, intensity: number): void {
     const near = intensity >= (this.state === "near" || this.state === "chase" ? 0.14 : 0.28);
     const next = gate ? "gate" : chasing ? "chase" : near ? "near" : "calm";
     if (next === this.state) return;
     this.state = next;
+    if (gate && this.loadGate) {
+      this.loadGate();
+      this.loadGate = undefined;
+    }
     const when = this.nextBeat();
     for (const [id, level] of this.parts) this.schedule(id, level, when);
     this.balance(when);
@@ -112,6 +141,7 @@ export class BiomeScore {
 
   stop(): void {
     this.stopped = true;
+    this.cueGain?.disconnect();
     this.exploration.disconnect();
     for (const source of this.sources) source.stop();
   }

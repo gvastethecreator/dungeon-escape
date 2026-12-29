@@ -367,6 +367,11 @@ export class GameAudio {
 
   private readonly gateVoice = new GateVoice();
 
+  private hasWarning(): boolean {
+    for (const voice of this.voices) if (voice.warning) return true;
+    return false;
+  }
+
   syncGate(rhythm?: GateRhythm) {
     const ctx = this.context;
     const gate = this.frame.gate;
@@ -380,18 +385,20 @@ export class GameAudio {
       this.away
     ) {
       this.gateVoice.stop();
+      this.score?.duckForCue(false);
       return;
     }
-    if (!rhythm.close && !rhythm.beat) return this.gateVoice.stop();
+    const inferno = this.score?.bed === "music-biome-inferno";
+    const audible = rhythm.close || rhythm.beat;
+    const warning = (inferno || !!audible) && this.hasWarning();
+    if (inferno) {
+      const voice = this.mix.voiceVolume > 0 && (!!this.speaking || rhythm.breath > 0.04);
+      this.score?.duckForCue(warning || voice);
+    }
+    if (!audible) return this.gateVoice.stop();
     // Distance alone includes creatures behind masonry. Save the deep
     // attenuation for a warning, shot or spoken player line.
-    let duck = !!(this.speaking || this.blastUntil);
-    if (!duck)
-      for (const source of this.voices)
-        if (source.warning) {
-          duck = true;
-          break;
-        }
+    const duck = !!(this.speaking || this.blastUntil || warning);
     this.gateVoice.update(
       rhythm,
       gate,
@@ -489,12 +496,7 @@ export class GameAudio {
     }
     const hit = heavyHit && !this.playerLines.waitingForBite;
     if (hit && !this.playerLines.pendingPickup) return this.stopLine();
-    let warning = false;
-    for (const voice of this.voices)
-      if (voice.warning) {
-        warning = true;
-        break;
-      }
+    const warning = this.hasWarning();
     // Nearby idle creatures can be behind a wall. Hold new pickup lines for
     // close fights, but only a real warning or hit cuts a reaction in progress.
     if (this.speaking && (hit || warning)) this.interruptLine();

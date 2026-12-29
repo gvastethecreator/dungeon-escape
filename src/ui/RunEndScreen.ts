@@ -5,12 +5,7 @@
 import { recordMapBest } from "../game/MapBest";
 import type { GameAudio, MusicTrack } from "../audio/GameAudio";
 import type { DungeonData } from "../dungeon/types";
-import {
-  completeCampaignBiome,
-  isBiomeUnlocked,
-  writePlayerProfile,
-  type PlayerProfile,
-} from "../game/PlayerProfile";
+import { isBiomeUnlocked, type PlayerProfile } from "../game/PlayerProfile";
 import type { PlayRuntimeSnapshot, PlayRuntimeState } from "../game/PlayRuntime";
 import { isLeaderboardEligible, type RunSource } from "../game/RunSource";
 import { loadLeaderboard } from "../leaderboard/client";
@@ -19,7 +14,7 @@ import { DeathScreen } from "./DeathScreen";
 import { createEscapeScore } from "./EscapeScore";
 import type { FirstPersonController } from "../player/FirstPersonController";
 import { nextBiomeId } from "../systems/BiomeCampaign";
-import { getBiomeIdentity, mapLanguage, type BiomeId } from "../systems/BiomeIdentity";
+import { getBiomeIdentity, mapLanguage } from "../systems/BiomeIdentity";
 import { biomeScreenArtSrc } from "../systems/BiomeScreenArt";
 import { getDungeonMood, type DungeonMood, type DungeonMoodId } from "../systems/DungeonMood";
 import { elements } from "./AppElements";
@@ -62,7 +57,6 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     seedSalt: 43,
   });
   const roundResults = new RoundResultsController((limit) => loadLeaderboard(limit));
-  let campaignClearRecordedForRun = false;
   const scoreForm = createEscapeScore(profile, () => {
     ports.syncPlayerProfileUi();
     ports.renderBiomePicker();
@@ -126,7 +120,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     true,
   );
 
-  /** Next run stays in the layout: enabled only when a campaign biome remains. */
+  /** Keep the next run disabled until its biome unlocks. */
   function setEndNextBiomeDisabled(label = COPY.end.nextRun): void {
     elements.endNextBiome.hidden = false;
     elements.endNextBiome.disabled = true;
@@ -144,7 +138,6 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
   }
 
   function hideEndNextBiome(): void {
-    // Overlay closed: drop out of the action row entirely.
     elements.endNextBiome.hidden = true;
     elements.endNextBiome.disabled = true;
     elements.endNextBiome.dataset.biomeId = "";
@@ -160,9 +153,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     }
     const nextId = nextBiomeId(moodId);
     if (!nextId) {
-      setEndNextBiomeDisabled();
-      elements.endLeaderboardNote.hidden = false;
-      elements.endLeaderboardNote.textContent = COPY.end.finalBiomeSaved;
+      hideEndNextBiome();
       return;
     }
     if (!isBiomeUnlocked(profile.current, nextId)) {
@@ -171,23 +162,6 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     }
     const label = getDungeonMood(nextId).label;
     setEndNextBiomeEnabled(nextId, label);
-  }
-
-  function recordCampaignClear(biomeId: BiomeId): void {
-    if (ports.practice || campaignClearRecordedForRun || run.source !== "campaign") {
-      return;
-    }
-    const nextProfile = completeCampaignBiome(profile.current, biomeId);
-    if (nextProfile === profile.current) return;
-    profile.current = nextProfile;
-    campaignClearRecordedForRun = true;
-    if (!nextProfile.name) writePlayerProfile(nextProfile);
-    ports.syncPlayerProfileUi();
-    ports.renderBiomePicker();
-  }
-
-  function resetCampaignClear(): void {
-    campaignClearRecordedForRun = false;
   }
 
   function revealDetails(open: boolean) {
@@ -246,19 +220,25 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     if (!ports.visualQa) ports.recordPlayerRunCompleted();
     const activeMood = run.mood;
     const endingBiomeId = activeMood?.id ?? "ancient";
+    const escaped = mode === "won" && run.source === "campaign" && endingBiomeId === "inferno";
+    elements.endOverlay.toggleAttribute("data-escaped", escaped);
     if (mode === "won" && elements.endArt.dataset.biomeId !== endingBiomeId) prepareVictory();
     elements.endOverlay.dataset.end = mode;
     elements.endDetails.hidden = mode !== "won";
     revealDetails(false);
     elements.endOverlay.hidden = false;
     endScreenParticles.setBiome(endingBiomeId);
-    endScreenParticles.setActive(mode === "won");
+    endScreenParticles.setActive(mode === "won" && !escaped);
     if (mode === "won") {
       audio.play("win");
       ports.setMusicBed("win");
       elements.endKicker.textContent = COPY.end.winKicker;
       elements.endTitle.textContent = COPY.end.winTitle;
-      elements.endCopy.textContent = COPY.end.winLead;
+      elements.endCopy.textContent = escaped
+        ? mapLanguage === "es"
+          ? "Partida ganada · Campaña completa"
+          : "Run won · Campaign complete"
+        : COPY.end.winLead;
       const result = playRuntime.snapshot();
       const quest = playRuntime.state().quest;
       const player = controller.getState();
@@ -275,7 +255,6 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
         elements.retry.textContent = COPY.end.replay;
         elements.newDungeon.textContent = COPY.end.editor;
       } else {
-        recordCampaignClear(endingBiomeId as BiomeId);
         revealEndNextBiomeAfterSave();
         elements.retry.hidden = true;
         elements.newDungeon.textContent = COPY.end.next;
@@ -322,7 +301,6 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
     closeEndOverlay,
     showEndOverlay,
     focusEndAction,
-    resetCampaignClear,
     showMapScore,
   };
 }

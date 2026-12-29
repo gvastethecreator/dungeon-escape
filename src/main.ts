@@ -1209,7 +1209,6 @@ const runIntroDirector = new RunIntroDirector({
   prepare(request) {
     const trace = runIntroLoadTraces.get(request);
     activeRunIntroTrace = trace && dungeonLoadTraces.isActive(trace) ? trace : undefined;
-    resetCampaignClear();
     elements.shell.dataset.runIntroInputGate = "true";
     if (request.skip) {
       closeThreshold();
@@ -1461,8 +1460,7 @@ const endings = createRunEndScreen({
   playCue,
 });
 
-const { closeEndOverlay, showEndOverlay, focusEndAction, resetCampaignClear, showMapScore } =
-  endings;
+const { closeEndOverlay, showEndOverlay, focusEndAction, showMapScore } = endings;
 
 function renderLeaderboard(entries: readonly LeaderboardEntry[]): void {
   renderWelcomeLeaderboard({
@@ -1931,7 +1929,6 @@ function restartCurrentMap(): void {
   audio.startPlayerRun();
   void audio.unlock();
   pause.endTouch();
-  resetCampaignClear();
   void rebuildDungeonCovered(async () => {
     closeEndOverlay();
     pause.setOpen(false);
@@ -2793,7 +2790,6 @@ function setEditorSurface(
 /** Starts a custom run on exactly the map the Undercroft shows. */
 function playUndercroftMap(map: MapDocument): void {
   void audio.unlock();
-  resetCampaignClear();
   void rebuildDungeonCovered(async () => {
     try {
       const sides = map.rooms.flatMap((room) => [room.width, room.height]);
@@ -3580,6 +3576,7 @@ function currentMapProgress() {
   let defeated = mapProgress.defeated;
   const runtime = world.getActiveEnemyRuntime();
   if (runtime) {
+    defeated += runtime.retiredDefeats;
     for (const actor of runtime.actors) if (actor.defeated) defeated++;
   }
   return { ...mapProgress, defeated };
@@ -3609,12 +3606,6 @@ function crossed(final: boolean) {
     const fade = elements.sceneFade;
     void setSceneFadeOpaque(true, { instant: true, showLoader: false });
     fade.style.opacity = "";
-    if (runSource === "campaign" && !visualQaEnabled && !tools?.used && dungeon) {
-      recordMapBest(
-        resolveActiveMood(dungeon).id,
-        playRuntime.snapshot().runSeconds - mapProgress.startSeconds,
-      );
-    }
     showEndOverlay("won");
     void setSceneFadeOpaque(false, { durationMs: 410 }).finally(() => {
       fade.style.background = "";
@@ -3994,6 +3985,19 @@ function stepRun(
     runHud.shotgunPumpRemaining = worldUpdate.shotgunPumpRemaining;
     if (effects.sessionChanged) {
       domainBridge.syncSession(playRuntime.snapshot());
+      // Persist the escape on the winning step, before retiring the checkpoint.
+      // The walk and the results screen can both be interrupted by a reload.
+      if (
+        effects.endOverlay === "won" &&
+        runSource === "campaign" &&
+        !visualQaEnabled &&
+        !tools?.used &&
+        dungeon
+      ) {
+        const id = resolveActiveMood(dungeon).id;
+        recordCampaignBiomeClear(id);
+        recordMapBest(id, playRuntime.snapshot().runSeconds - mapProgress.startSeconds);
+      }
       if (effects.endOverlay) localRunSave.flush();
       else localRunSave.schedule();
     }
@@ -4178,6 +4182,8 @@ function frame(now: number): void {
   // This frame belongs to the results, even after the next intro has started.
   const showingResults = mapResults.open;
   const inputFrame = tools?.open ? null : playInput.update(delta);
+  // Keep polling the results controls without restarting the dungeon soundscape.
+  if (!elements.endOverlay.hidden && elements.endOverlay.hasAttribute("data-escaped")) return;
   if (showingResults || walk.active || !renderWarmupReady) keyCamera.hide();
   if (showingResults) {
     if (passage) {
@@ -4195,16 +4201,28 @@ function frame(now: number): void {
     const dt = running ? Math.min(Math.max(0, seconds), 0.22) : 0;
     heart.mount.mesh.visible = false;
     if (walk.t === 0 && dt > 0) itemBreaks.cross(world);
-    walk.step(dt, reducedMotion, running && skip);
+    const outside = walk.final && dungeon !== null && resolveActiveMood(dungeon).id === "inferno";
+    walk.step(dt, reducedMotion, running && skip, outside);
     const { t, cover, stepSound, shut } = walk;
     if (t - dt < 0.45) world.finishGateSparks(dt, walk.camera.position);
     const held = world.isShotgunEquipped ? "empty" : world.heldItem;
     if (stepSound && !shut)
       audio.playFootstep(walk.final || !passage ? slideFloor : biomeFloor(destinationMood()), 0.81);
     if (shut) audio.playDoor("close", walk.gate);
-    if (!passage && (walk.final ? t >= 0.2 : walk.depth >= -0.08)) {
+    if (!passage && (walk.final && !outside ? t >= 0.2 : walk.depth >= -0.08)) {
       passage = world.enterPassage();
-      if (!walk.final) {
+      if (outside) {
+        // The indoor fog can shorten the view to 24 m. Restore the full
+        // viewing distance for the valley once the room is behind us.
+        walk.camera.far = 120;
+        walk.camera.updateProjectionMatrix();
+        setMusicBed(null);
+        audio.stopWorldAmbience();
+        audio.setPoisoned(false);
+        // No dungeon surface response beyond the arch. Room air has a
+        // black horizon at 16.5 m even with fog density set to zero.
+        povPost.setMood("outside");
+      } else if (!walk.final) {
         // The old room no longer contributes shafts or fog past the sill.
         const mood = getDungeonMood(destinationMood());
         const tint = fogVolumeColor(mood);
@@ -4215,7 +4233,7 @@ function frame(now: number): void {
       }
     }
     if (passage) {
-      if (walk.final) playView.runner.exit(passage.scene, t, reducedMotion, held);
+      if (walk.final && !outside) playView.runner.exit(passage.scene, t, reducedMotion, held);
       if (walk.final) passage.closeBehind(t);
       passage.advance(t, reducedMotion);
     } else {

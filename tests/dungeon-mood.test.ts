@@ -148,10 +148,12 @@ describe("dungeon mood tints", () => {
     }
   });
 
-  test("every biome ships an ImageGen door", () => {
+  test("every biome ships a complete door material", () => {
     const textureRoot = join(import.meta.dir, "../public/assets/textures/biomes");
     for (const id of listDungeonMoodIds()) {
-      expect(existsSync(join(textureRoot, id, "door.webp"))).toBe(true);
+      for (const name of ["door", "door-normal", "door-roughness", "door-metalness"]) {
+        expect(existsSync(join(textureRoot, id, name + ".webp"))).toBe(true);
+      }
       expect(biomeDoorTextureUrl(id)).toBe(`/assets/textures/biomes/${id}/door.webp`);
     }
   });

@@ -77,13 +77,13 @@ Kinds: `carrion`, `goblin`, `ghost`, `ratling`, `husk`, `imp`, `zombie-orc`, `sp
 
 ### Map ambience and creature banks
 
-Each map uses two independent mono loops, `ambience-{biome}` and `ambience-{biome}-accent` (48 and 56.97 seconds). The second layer is quieter. Their combined gain follows the existing map level. The nine `{biome}-spot0..8` clips follow fires, hanging chains and cages, gate hardware, masonry and liquid masks. The last one needs 38 seconds of calm. Room size changes the interval. Hunting lowers the ambience bus and delays the next event.
+Each map uses two loops, `ambience-{biome}` and `ambience-{biome}-accent`. Flesh Inferno uses two 32-second stereo loops of synthesized furnace air and pulsing membranes. Earlier maps use independent mono loops (48 and 56.97 seconds). The second layer is quieter. Their combined gain follows the existing map level. The nine `{biome}-spot0..8` clips follow fires, hanging chains and cages, gate hardware, masonry and liquid masks. The last one needs 38 seconds of calm. Room size changes the interval. Hunting lowers the ambience bus and delays the next event.
 
 Ancient uses one `ancient-{kind}.opus` per species. Each contains three 1.4 s slots per action in this order — idle, alert, hunt, attack, hurt, death, movement. The mixer skips the last selection on each action. It follows the actor's awareness, impacts and stride. Pursuers layer a second breath under calls and keep the chain on alternate steps. The bank and long beds decode at 22.05 kHz on devices with a higher context rate. Map changes release obsolete banks.
 
 These assets were generated with [ElevenLabs Sound Effects v3](https://elevenlabs.io/docs/api-reference/text-to-sound-effects/convert) under a [paid commercial licence](https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform). Keep the prompts, receipts and 48 kHz masters outside the deploy package. The library renderer leaves these files intact.
 
-The other ten maps each have eleven compact banks. After changing approved Ancient banks or Foley, rebuild the map casts with FFmpeg on the path and format the generated offsets.
+Ten more maps each have eleven compact banks. Flesh Inferno draws each species from its original bank according to `INFERNO_ROSTER`. After changing approved Ancient banks or Foley, rebuild the map casts with FFmpeg on the path and format the generated offsets.
 
 ```powershell
 python -B scripts/creature-banks.py

@@ -264,7 +264,7 @@ export class ItemBreaks {
     else this.audio.playFootstep(sound, 1.35);
   }
   cross(world: DungeonWorld) {
-    if (world.isShotgunEquipped) {
+    if (world.isShotgunEquipped && !world.unlimitedShells) {
       this.breakSoundDelay = 0.055;
       this.queue("shotgun");
     }

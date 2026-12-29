@@ -396,8 +396,10 @@ function planRewards(
   addSlot("clarity", 0.36, 71, "power");
   addSlot("luminous-ward", 0.42, 61, "power");
   addSlot("luminous-ward", 0.88, 61, "power");
+  const inferno = moodId === "inferno";
+  const offense = planOffensePowerKind(dungeon.seed);
   addSlot(
-    planOffensePowerKind(dungeon.seed),
+    inferno && offense === "shotgun" ? "annihilation-pulse" : offense,
     OFFENSE_POWER_DEPTH_FRACTION,
     OFFENSE_POWER_SALT,
     "offense",
@@ -440,12 +442,13 @@ function planRewards(
     addFreePickup(kind, "free-power", index);
   }
   const first = floorIndex === 0 && (!moodId || moodId === "ancient");
-  planSupplies(dungeon.seed, first).forEach((kind, i) => addFreePickup(kind, "supply", i));
+  if (!inferno)
+    planSupplies(dungeon.seed, first).forEach((kind, i) => addFreePickup(kind, "supply", i));
   // Append to preserve the stable IDs of the standard route.
   if (dungeon.hiddenRoom) {
     addSlot(dungeon.seedHash & 2 ? "time-freeze" : "mobility", 0.5, 211, "cache");
     addSlot(dungeon.seedHash & 4 ? "luminous-ward" : "clarity", 0.5, 223, "cache");
-    dungeon.hiddenRoom.shells.forEach((_, i) => addFreePickup("shell", "cache", i));
+    if (!inferno) dungeon.hiddenRoom.shells.forEach((_, i) => addFreePickup("shell", "cache", i));
   }
   const healthDepths = spreadDepthFractions(loot.healthChests, 0.15, 0.75);
   return {

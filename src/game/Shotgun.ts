@@ -27,6 +27,8 @@ export const SHOTGUN_ENEMY_REACH_SCALE = 0.2;
 export interface ShotgunState {
   armed: boolean;
   spare: number;
+  /** Floor rule only. Saves still contain a finite, full reserve. */
+  unlimited?: boolean;
   load: number;
   shells: number;
   pumpSeconds: number;
@@ -77,7 +79,7 @@ export function tickShotgun(state: ShotgunState, delta: number): void {
   state.load -= elapsed;
   while (state.load <= 0) {
     state.shells++;
-    state.spare--;
+    if (!state.unlimited) state.spare--;
     if (state.shells === SHOTGUN_SHELLS || state.spare === 0) {
       state.load = 0;
       break;
@@ -119,7 +121,13 @@ export function restoreShotgun(
   state.shells = Math.min(SHOTGUN_SHELLS, safeShells);
   state.pumpSeconds = Math.min(SHOTGUN_PUMP_SECONDS, safePump);
   state.armed = armed || state.shells > 0 || state.pumpSeconds > 0.0001 || load > 0;
-  state.spare = Math.min(reserveCapacity(state), Math.max(0, Math.floor(spare)));
+  if (state.unlimited) {
+    // Travel resets the carried gun. A resumed empty tube must still be reloaded.
+    if (!state.armed) activateShotgun(state);
+    state.spare = reserveCapacity(state);
+  } else {
+    state.spare = Math.min(reserveCapacity(state), Math.max(0, Math.floor(spare)));
+  }
   state.load = state.spare ? load : 0;
 }
 

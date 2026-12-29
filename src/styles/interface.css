@@ -479,6 +479,42 @@ body:has(.map-panel.is-expanded, .folding-plan) .item-break {
   }
 }
 
+#end-overlay[data-escaped] {
+  --hairline: none;
+  & .end-art {
+    filter: none;
+    image-rendering: auto;
+  }
+  & .end-stage:after {
+    background: linear-gradient(90deg, transparent 38%, #120c0bc9 68%, #100c0bed);
+  }
+  & .end-card {
+    text-shadow: var(--engraved);
+  }
+  & #end-copy {
+    clip-path: none;
+    position: static;
+    color: var(--accent);
+    margin-block: var(--gutter);
+  }
+  & .end-card :is(button, input) {
+    border: 0;
+    &:focus {
+      outline: var(--frame) solid var(--accent);
+      outline-offset: 2px;
+    }
+  }
+  & .end-card button:before {
+    display: none;
+  }
+  & .end-card :is(input, #new-dungeon, #leaderboard-submit) {
+    background: var(--choice);
+  }
+  & .escape-ranks li {
+    border: 0;
+  }
+}
+
 :is(.end-overlay, .map-results) .end-leaderboard-form {
   & #leaderboard-submit-status,
   & .name-pad small {

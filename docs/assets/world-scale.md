@@ -25,7 +25,7 @@ The baseline is the playable package at 12e025a. Wall and ceiling art dimensions
 
 ## Visible creatures
 
-The reference is the first movement frame at the material cutoff of 0.14 alpha. Multiply its visible pixel bounds by the billboard edge divided by 160. A billboard has zero geometric depth. Its collision footprint excludes limbs and wings. Choose one visible height per kind across all eleven maps. Keep the aspect of each local drawing. The eye column uses the first visible iris marker above the floor.
+The reference is the first movement frame at the material cutoff of 0.14 alpha. Multiply its visible pixel bounds by the billboard edge divided by 160. A billboard has zero geometric depth. Its collision footprint excludes limbs and wings. Choose one visible height per kind across all twelve biomes. Keep the aspect of each local drawing. The eye column uses the first visible iris marker above the floor.
 
 | Creature          | Ancient width × height | Feet | Eyes | Height range across maps | Target height | Reference                        |
 | ----------------- | ---------------------- | ---- | ---- | ------------------------ | ------------- | -------------------------------- |

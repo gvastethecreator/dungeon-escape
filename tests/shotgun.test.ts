@@ -6,6 +6,7 @@ import {
   applyPickupToRunPowers,
   createRunPowerRuntime,
   isShotgunOn,
+  resetRunPowerRuntime,
   restoreRunPowerRuntime,
 } from "../src/game/RunPowerRuntime";
 import {
@@ -129,6 +130,21 @@ describe("shotgun", () => {
     reloadShotgun(bag.shotgun);
     tickShotgun(bag.shotgun, 0.46);
     expect([bag.shotgun.shells, bag.shotgun.spare]).toEqual([1, 3]);
+
+    resetRunPowerRuntime(bag, { unlimitedShotgun: true });
+    expect(bag.shotgun.shells).toBe(SHOTGUN_SHELLS);
+    restoreRunPowerRuntime(bag, {
+      items: { armed: true, spare: 0, load: 0.3, bitten: [], collected: [] },
+      shotgunShells: 0,
+      shotgunPumpRemaining: 0.2,
+    });
+    const full = ITEM_RULES.spareLimit + ITEM_RULES.starterShells;
+    tickShotgun(bag.shotgun, 0.2);
+    expect([bag.shotgun.shells, bag.shotgun.load]).toEqual([0, 0.3]);
+    tickShotgun(bag.shotgun, 0.3);
+    expect([bag.shotgun.shells, bag.shotgun.spare]).toEqual([1, full]);
+    resetRunPowerRuntime(bag);
+    expect(bag.shotgun).toEqual(createShotgunState());
   });
 
   test("cone hitscan kills in front and misses behind or out of range", () => {

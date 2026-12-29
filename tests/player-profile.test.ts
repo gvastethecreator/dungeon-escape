@@ -109,7 +109,7 @@ describe("persistent player profile and ordered campaign", () => {
     expect(isBiomeUnlocked(completeCampaignBiome(saved, "ash"), "frost")).toBe(true);
 
     // Both rank-only saves and explicit grants shipped before the last floor.
-    for (const unlockedBiomes of [undefined, ["ancient", "backrooms"]]) {
+    for (const unlockedBiomes of [undefined, ["ancient", "backrooms"]] as const) {
       const previous = { ...saved, highestUnlockedRank: 10, unlockedBiomes };
       storage.setItem(PLAYER_PROFILE_KEY, JSON.stringify(previous));
       expect(isBiomeUnlocked(loadCampaignPlayer(storage), "inferno")).toBe(false);
@@ -117,6 +117,7 @@ describe("persistent player profile and ordered campaign", () => {
       storage.setItem(PLAYER_PROFILE_KEY, JSON.stringify({ ...previous, clears }));
       const restored = loadCampaignPlayer(storage);
       expect(restored.clears).toEqual(clears);
+      if (unlockedBiomes) expect(restored.unlockedBiomes).toEqual([...unlockedBiomes, "inferno"]);
       expect(isBiomeUnlocked(restored, "inferno")).toBe(true);
       const escaped = completeCampaignBiome(restored, "inferno");
       expect(escaped.clears).toEqual({ ...clears, inferno: 1 });

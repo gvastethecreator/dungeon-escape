@@ -1,5 +1,6 @@
 import type { EnemyRosterKind } from "./EnemySpriteAtlas.ts";
 import type { DungeonMoodId } from "../systems/DungeonMood.ts";
+import { INFERNO_ROSTER } from "./InfernoRoster";
 import {
   ENEMY_VISUAL_METRICS,
   ENEMY_VISUAL_METRIC_FRAME_SIZE,
@@ -320,6 +321,7 @@ export function getEnemySpriteRenderMetrics(
 // Phoenix lethality belongs to each biome's roster. Texture padding and
 // presentation scale must not promote a kill to a stagger or vice versa.
 export function vulnerableToPhoenix(kind: EnemyKind, mood: DungeonMoodId): boolean {
+  if (mood === "inferno") mood = INFERNO_ROSTER[kind];
   switch (kind) {
     case "bone-slime":
     case "carrion-stalker":

@@ -70,8 +70,10 @@ const runtimeImages = hasDoorSources
   : [];
 
 describe.skipIf(!hasDoorSources)("biome door texture v2 contract", () => {
-  test("covers every biome with a centered full double-leaf plate", () => {
-    expect(manifest.doors.map(({ id }) => id)).toEqual([...listBiomeIds()]);
+  test("covers every v2 biome with a centered full double-leaf plate", () => {
+    expect(manifest.doors.map(({ id }) => id)).toEqual(
+      listBiomeIds().filter((id) => id !== "inferno"),
+    );
     expect(manifest.contract.layout).toContain("U=0.5");
     expect(manifest.contract.wrap).toBe("clamp-to-edge");
     for (const door of manifest.doors) {

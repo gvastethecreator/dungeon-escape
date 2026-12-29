@@ -14,6 +14,7 @@ import {
   type EnemyAtlasFrame,
 } from "../src/world/EnemySpriteAtlas";
 import { hasLocalSourceAssets } from "./local-source-assets";
+import { INFERNO_ROSTER } from "../src/world/InfernoRoster";
 
 interface AtlasManifest {
   animation: {
@@ -75,7 +76,8 @@ describe("enemy atlas runtime contract", () => {
       const animations = enemyAnimationsForMood(moodId);
       for (const kind of ENEMY_ROSTER) {
         expect(animations[kind].src).toBe(src);
-        expect(animations[kind].frames).toHaveLength(moodId === "ancient" ? 6 : 4);
+        const origin = moodId === "inferno" ? INFERNO_ROSTER[kind] : moodId;
+        expect(animations[kind].frames).toHaveLength(origin === "ancient" ? 6 : 4);
         expect(animations[kind].size).toEqual([4096, 4096]);
       }
       const file = Bun.file(new URL(`../public${src}`, import.meta.url));
@@ -90,6 +92,7 @@ describe("enemy atlas runtime contract", () => {
       const sets = enemyAnimationSetsForMood(moodId);
       for (const [index, kind] of ENEMY_ROSTER.entries()) {
         const { movement, attack } = sets[kind];
+        const origin = moodId === "inferno" ? INFERNO_ROSTER[kind] : moodId;
         expect(movement.size).toEqual([4096, 4096]);
         expect(attack?.loop).toBe(false);
         expect(attack?.fps).toBe(16);
@@ -108,12 +111,12 @@ describe("enemy atlas runtime contract", () => {
         ]) {
           expect(cell.x + cell.w).toBeLessThanOrEqual(4096);
           expect(cell.y + cell.h).toBeLessThanOrEqual(4096);
-          if (moodId === "ancient" && cell.view === 0 && (!turns.death.includes(cell) || index < 2))
+          if (origin === "ancient" && cell.view === 0 && (!turns.death.includes(cell) || index < 2))
             expect(cell.eyes).toHaveLength(kind === "spider" ? 8 : 4);
           if (cell.eyes) for (const pos of cell.eyes) expect(pos >= 0 && pos < 160).toBe(true);
           if (cell.view >= 3 && cell.view <= 5) expect(cell.eyes).toBeUndefined();
         }
-        if (moodId === "ancient") {
+        if (origin === "ancient") {
           expect(attack?.frames).toHaveLength(6);
           expect(movement.fps).toBe(12);
           for (const [strip, frames] of [

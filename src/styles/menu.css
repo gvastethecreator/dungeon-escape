@@ -403,6 +403,11 @@
     &[aria-disabled="true"] {
       cursor: default;
     }
+    &[data-biome-id="inferno"]:focus-visible .map-enter {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 0.18em;
+    }
   }
   & .map-best,
   & .map-enter {

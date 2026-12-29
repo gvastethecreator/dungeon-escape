@@ -196,6 +196,7 @@ import {
 } from "./CorridorLootPlacement";
 import { createKey } from "./KeyKit";
 import { placeWatchers } from "./WatchingStone";
+import { inferno } from "./Inferno";
 import { createEntryHatch, createGate } from "./GateKit";
 import { gateMasonry, gateApproach } from "./GatePassage";
 import {
@@ -912,18 +913,31 @@ export class StaticDungeonScene {
       if (!this.gateRoot) {
         throw new Error("Dungeon completeness failed: descent gate was not created.");
       }
-      this.watchers = placeWatchers(
-        dungeon,
-        mood.id,
-        keyPlacements[1]!.cell,
-        this.gateRoot.rotation.y,
-        this.materials,
-        floorCells,
-        floorBuild.occupancy,
-        this.surfaceMaterials,
-        this.tileSize,
-        this.wallHeight,
-      );
+      this.watchers =
+        mood.id === "inferno"
+          ? inferno(
+              dungeon,
+              floorCells,
+              floorBuild.occupancy,
+              keyPlacements,
+              this.gateRoot,
+              this.surfaceMaterials.corridor.wall,
+              this.lightGrid,
+              this.tileSize,
+              this.wallHeight,
+            )
+          : placeWatchers(
+              dungeon,
+              mood.id,
+              keyPlacements[1]!.cell,
+              this.gateRoot.rotation.y,
+              this.materials,
+              floorCells,
+              floorBuild.occupancy,
+              this.surfaceMaterials,
+              this.tileSize,
+              this.wallHeight,
+            );
       if (this.watchers) {
         this.add(this.watchers.group);
         floorBuild.runtime.fixedSceneEffects.eyePositions = this.watchers.positions;
@@ -1853,7 +1867,11 @@ export class StaticDungeonScene {
         this.stats.props += 1;
       }
 
-      const hangsArt = room.role !== "entrance" && room.width >= 5 && room.height >= 5;
+      const hangsArt =
+        this.activeMood.id !== "inferno" &&
+        room.role !== "entrance" &&
+        room.width >= 5 &&
+        room.height >= 5;
       if (hangsArt && room.id % 2 === 0) {
         // Paintings share a shallow real frame and one instanced batch per map.
         const plannedWall = plannedWallArtByRoom.get(room.id);

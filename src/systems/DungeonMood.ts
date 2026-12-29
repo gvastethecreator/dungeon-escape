@@ -460,7 +460,7 @@ const MOODS: Record<DungeonMoodId, DungeonMood> = {
     exposureBias: 0.13,
     environmentIntensity: 0.24,
     albedoGain: 1.06,
-    bounceScale: 0.78,
+    bounceScale: 0.75,
     keyScale: 0.69,
     rimScale: 0.68,
     fogMul: 0.91,

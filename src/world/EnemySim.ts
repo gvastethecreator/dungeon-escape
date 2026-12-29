@@ -900,8 +900,12 @@ export function tickEnemySim(
       !repelActive &&
       followThrough(dungeon, enemy, player, tileSize, destination)
     );
+    // Reinforcements hear the runner around corners. They still have to
+    // navigate the floor, face their target and finish the normal windup.
     const hears =
-      crossing || (hunter && speed > 5.6 && perceived < archetype.detectionRange * 1.23);
+      crossing ||
+      (ctx.moodId === "inferno" && !ctx.ignorePlayer && distance <= 32) ||
+      (hunter && speed > 5.6 && perceived < archetype.detectionRange * 1.23);
     const charger = enemy.kind === "goblin" || enemy.kind === "zombie-orc";
     const home =
       enemy.kind === "bone-slime" &&

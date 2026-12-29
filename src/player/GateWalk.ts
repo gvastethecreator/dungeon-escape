@@ -121,7 +121,35 @@ export class GateWalk {
     return true;
   }
 
-  step(dt: number, reduced: boolean, skip: boolean) {
+  // Continue the player's stride across the sill, then settle on the valley.
+  private emerge(dt: number, reduced: boolean, skip: boolean) {
+    const before = this.t;
+    const duration = 2.5;
+    if (skip) this.skipAt = Math.min(this.skipAt, Math.max(0.54, before));
+    const t = (this.t = Math.min(before + dt, duration));
+    this.active = t < Math.min(duration, this.skipAt + 0.16);
+    const smooth = THREE.MathUtils.smoothstep;
+    const stride = 1 - smooth(t, 1.54, 2.38);
+    const travel = (t - before) * 2.84 * stride;
+    const phase = advanceStride(this.phase, travel, t - before);
+    this.stepSound = footPlanted(this.phase, phase);
+    this.phase = phase;
+    this.shut = before < 1.67 && (t >= 1.67 || !this.active);
+    sampleWalk(this.pose, phase, reduced ? 0 : this.motion * stride * smooth(t, 0, 0.32));
+    this.depth += travel;
+    const side = this.offset * (1 - smooth(t, 0, 0.62)) + this.pose.rightOffset;
+    this.camera.position.copy(this.gate).addScaledVector(this.forward, this.depth);
+    this.camera.position.x += Math.cos(this.yaw) * side;
+    this.camera.position.z -= Math.sin(this.yaw) * side;
+    this.camera.position.y =
+      THREE.MathUtils.lerp(this.start.y, this.gate.y + 1.59, smooth(t, 0, 0.48)) +
+      this.pose.verticalOffset;
+    this.target.setFromEuler(this.angle.set(-0.034, this.yaw, this.pose.roll, "YXZ"));
+    this.camera.quaternion.slerpQuaternions(this.initial, this.target, smooth(t, 0, 0.46));
+  }
+
+  step(dt: number, reduced: boolean, skip: boolean, outside = false) {
+    if (outside) return this.emerge(dt, reduced, skip);
     const before = this.t;
     if (this.departure) {
       this.t = Math.min(this.leaveAt + 0.94, before + dt);

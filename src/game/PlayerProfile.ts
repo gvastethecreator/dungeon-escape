@@ -43,9 +43,10 @@ function readUnlocks(raw: unknown, rank: number, clears: PlayerProfile["clears"]
       !raw.every((id) => CAMPAIGN_ORDER.includes(id))
     )
       return null;
+    // Preserve gaps in explicit grants, including on profiles with an old final clear.
+    return access(clears.backrooms ? [...raw, "inferno"] : raw);
   }
-  // Also honor the old final clear in profiles already migrated to explicit ids.
-  const ids = Array.isArray(raw) ? [...raw] : listBiomeIds().slice(0, rank + 1);
+  const ids = listBiomeIds().slice(0, rank + 1);
   CAMPAIGN_ORDER.forEach((id, i) => {
     if (i > 0 && clears[CAMPAIGN_ORDER[i - 1]]) ids.push(id);
   });
@@ -199,7 +200,9 @@ export function writePlayerProfile(profile: PlayerProfile, storage?: StoragePort
   try {
     const parsed = parseProfile(profile);
     if (!parsed) return false;
-    (storage ?? localStorage).setItem(PLAYER_PROFILE_KEY, JSON.stringify(parsed));
+    const target = storage ?? localStorage;
+    const value = JSON.stringify(parsed);
+    if (target.getItem(PLAYER_PROFILE_KEY) !== value) target.setItem(PLAYER_PROFILE_KEY, value);
     return true;
   } catch {
     return false;

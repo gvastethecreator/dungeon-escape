@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-> A first-person generated dungeon with seeded campaigns, eleven biomes, the Undercroft map editor, spatial audio, and local run saves.
+> A first-person generated dungeon with seeded campaigns, twelve biomes, the Undercroft map editor, spatial audio, and local run saves.
 
 <p align="center">
   <a href="https://github.com/gvastethecreator/dungeon-escape/actions/workflows/ci.yml"><img alt="CI status" src="https://shieldcn.dev/github/ci/gvastethecreator/dungeon-escape.svg?workflow=ci&branch=main&variant=secondary&size=xs" /></a>
@@ -52,7 +52,7 @@ Open `http://127.0.0.1:24211/`. Choose **Start game** to pick a campaign map.
 ## What is included
 
 - Seeded dungeon layouts with local replayable saves
-- Eleven biome identities with enemies, props, hazards, and spatial audio
+- Twelve biome identities with enemies, props, hazards, and spatial audio
 - Four control profiles and touch controls
 - The Undercroft map editor and an in-game minimap
 - Local-first player state plus an optional authority-service boundary

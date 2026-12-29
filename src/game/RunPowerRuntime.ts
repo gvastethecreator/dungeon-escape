@@ -128,7 +128,7 @@ export function createRunPowerRuntime(): RunPowerRuntimeState {
 
 export function resetRunPowerRuntime(
   state: RunPowerRuntimeState,
-  options: { carryPhoenix?: boolean } = {},
+  options: { carryPhoenix?: boolean; unlimitedShotgun?: boolean } = {},
 ): void {
   const carryPhoenix = options.carryPhoenix ? state.phoenixCharges : 0;
   state.timeFreezeSeconds = 0;
@@ -143,6 +143,7 @@ export function resetRunPowerRuntime(
   state.mirrorCurseSeconds = 0;
   state.spinCurseSeconds = 0;
   restoreCullBrand(state.cullBrand, 0, 0);
+  state.shotgun.unlimited = options.unlimitedShotgun;
   restoreShotgun(state.shotgun, 0, 0);
   state.annihilationPulse.remaining = 0;
   state.annihilationPulse.timeSincePulse = 0;

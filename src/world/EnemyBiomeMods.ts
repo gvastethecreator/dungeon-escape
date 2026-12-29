@@ -7,6 +7,7 @@ import {
   type EnemyKind,
 } from "./EnemyArchetypes";
 import { ENEMY_ROSTER } from "./EnemySpriteAtlas";
+import { INFERNO_ROSTER } from "./InfernoRoster";
 
 /** Live pursuit is 20% slower than the authored catalog speeds. */
 export const ENEMY_SPEED_SCALE = 0.8;
@@ -311,7 +312,7 @@ export function applyBiomeEnemyMods(
   difficulty: number = DEFAULT_DIFFICULTY,
 ): EnemyArchetype {
   const base = ENEMY_ARCHETYPES[kind];
-  const profile = getEnemyBiomeProfile(moodId);
+  const profile = getEnemyBiomeProfile(moodId === "inferno" ? INFERNO_ROSTER[kind] : moodId);
   const d = clamp01(difficulty);
 
   // Difficulty leans aggressive: faster, harder hits, shorter cooldowns, more awareness.

@@ -71,6 +71,7 @@ import {
 import { resolveEnemyArchetypeTable } from "./EnemyBiomeMods";
 import type { SceneTextureSink } from "../systems/SceneTextureRegistry";
 import { EnemyPathField } from "./EnemyPathField";
+import { InfernoWaves } from "./InfernoWaves";
 import {
   PURSUER_CAP,
   PURSUER_SPAWN_MIN_DISTANCE,
@@ -114,6 +115,7 @@ export interface ResidentEnemyRuntime {
   readonly neighbours: Neighbours;
   readonly seatCount: number;
   readonly activeCount: number;
+  readonly retiredDefeats: number;
   readonly reserveCount: number;
   readonly rawBatchCount: number;
   readonly isDisposed: boolean;
@@ -181,6 +183,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
   private readonly spawnQuery: PursuerSpawnQuery;
   private readonly firstAmbush?: readonly PursuerPoint[];
   private spawnedPursuers = 0;
+  private waves?: InfernoWaves;
   private readonly warnings: ResidentEnemyActor[] = [];
   private nextWarning = 0;
   private readonly announcePursuer = (actor: EnemySimBody) => {
@@ -322,6 +325,10 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
     return this.mutableActors.length;
   }
 
+  get retiredDefeats(): number {
+    return this.waves?.retiredDefeats ?? 0;
+  }
+
   get reserveCount(): number {
     return this.mutableReserveActors.length;
   }
@@ -362,24 +369,29 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       };
       const entrance = gridToWorld(dungeon, dungeon.spawn, tileSize);
       this.path.aimAt(entrance);
+      const inferno = mood.id === "inferno";
       const approaches = [];
+      const waveSpawns = [];
       for (const point of this.path.candidates) {
         const cell = worldToGrid(dungeon, point, tileSize);
-        if (
-          excludedSpawnCells.isOccupied(cell.x, cell.y) ||
-          hasGridLineOfSight(dungeon, entrance, point, tileSize) ||
-          !this.path.reachable(point)
-        )
+        if (excludedSpawnCells.isOccupied(cell.x, cell.y)) continue;
+        if (inferno) {
+          waveSpawns.push(point);
+          continue;
+        }
+        if (hasGridLineOfSight(dungeon, entrance, point, tileSize) || !this.path.reachable(point))
           continue;
         approaches.push(cell);
       }
-      const spawnRecords = buildDistributedEnemySpawns(
-        dungeon.seed,
-        enemyRooms,
-        distributedTarget,
-        excludedSpawnCells,
-        approaches,
-      );
+      const spawnRecords = inferno
+        ? []
+        : buildDistributedEnemySpawns(
+            dungeon.seed,
+            enemyRooms,
+            distributedTarget,
+            excludedSpawnCells,
+            approaches,
+          );
       const entranceRoom = enemyRooms.find(
         (room) =>
           dungeon.spawn.x >= room.x &&
@@ -486,9 +498,7 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
           shadowInstanceIndex: index,
         };
       });
-      // Extra practice instances stay outside the difficulty tiers.
-      if (import.meta.env.DUNGEON_DEBUG && ResidentEnemyRuntimeOwner.practiceSeats) {
-        const { kind, count } = ResidentEnemyRuntimeOwner.practiceSeats;
+      const addSeats = (kind: EnemyKind, count: number, tier: number) => {
         const sprite = getEnemySpriteRenderMetrics(kind, mood.id);
         const y =
           kind === "imp"
@@ -499,12 +509,18 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
             kind,
             width: sprite.planeWidth,
             height: sprite.planeHeight,
-            tier: 99,
+            tier,
             startsActive: false,
             position: new THREE.Vector3(0, y, 0),
-            phase: i * 1.37,
+            phase: (inferno ? actorSpecs.length : i) * 1.37,
             shadowInstanceIndex: actorSpecs.length,
           });
+      };
+      if (inferno) for (const kind of kinds) addSeats(kind, 3, 0);
+      // Extra practice instances stay outside the difficulty tiers.
+      if (import.meta.env.DUNGEON_DEBUG && ResidentEnemyRuntimeOwner.practiceSeats) {
+        const { kind, count } = ResidentEnemyRuntimeOwner.practiceSeats;
+        addSeats(kind, count, 99);
       }
       // Keep three dormant instances outside the ordinary pool so even a
       // fully populated map can honour keys collected late or on resume.
@@ -668,6 +684,15 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         this.mutableShadowBatches.add(sharedShadowBatch);
         this.root.add(sharedShadowBatch);
       }
+      if (inferno) {
+        this.waves = new InfernoWaves(
+          this.path,
+          this.mutableActors,
+          this.mutableReserveActors,
+          waveSpawns,
+          this.spawnQuery.hasLineOfSight,
+        );
+      }
       this.activateEnemiesToTarget(entrance, {
         mode: "opening",
         difficulty,
@@ -729,7 +754,12 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
   ): void {
     this.assertActive();
     const second = Math.floor(this.difficultyElapsedValue);
-    if (second === this.difficultySecond) return;
+    if (
+      this.waves
+        ? !this.waves.due(this.difficultyElapsedValue, input.keysFound)
+        : second === this.difficultySecond
+    )
+      return;
     this.difficultySecond = second;
     this.activateEnemiesToTarget(player, { ...input, mode: "play" });
   }
@@ -755,7 +785,9 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
     while (this.spawnedPursuers < limit) {
       const actor = this.pursuerSeats[this.spawnedPursuers]!;
       query.candidates =
-        this.spawnedPursuers === 0 && this.firstAmbush ? this.firstAmbush : this.path.candidates;
+        this.spawnedPursuers === 0 && this.firstAmbush
+          ? this.firstAmbush
+          : (this.waves?.candidates ?? this.path.candidates);
       if (!choosePursuerSpawn(query, actor.position)) break;
       activatePursuer(actor.pursuer!);
       actor.hitCooldown = this.difficultyStateValue.revealSeconds;
@@ -788,6 +820,19 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
       torchActive: input.torchActive,
       torchRadius: input.torchRadius,
     });
+    if (this.waves) {
+      this.spawnQuery.player = player;
+      this.waves.update(
+        player,
+        input,
+        this.difficultyElapsedValue,
+        safeSpawnDistance,
+        difficultyState.revealSeconds,
+      );
+      this.activatePursuers(player, input.keysFound, safeSpawnDistance);
+      this.refreshDifficulty(input.difficulty, input.keysFound);
+      return;
+    }
     this.activatePursuers(player, input.keysFound, safeSpawnDistance);
     const activatedThisPulse: THREE.Vector3[] = [];
     const unlockedMaxTier = difficultyState.unlockedMaxTier;

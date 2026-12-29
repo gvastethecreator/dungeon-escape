@@ -152,10 +152,15 @@ export class EnemyPathField {
     }
   }
 
-  reachable(point: WorldPoint): boolean {
+  travelDistance(point: WorldPoint): number {
     const cell = this.index(point);
     this.expandTo(cell);
-    return this.distances[cell]! > 0;
+    const steps = this.distances[cell]!;
+    return steps > 0 ? steps * this.stride : Infinity;
+  }
+
+  reachable(point: WorldPoint): boolean {
+    return Number.isFinite(this.travelDistance(point));
   }
 
   // The closest lane may lie inside furniture, even though the feet are

@@ -38,6 +38,7 @@ export interface PlayStatusSnapshot {
   cullBrand?: number;
   shotgunShells?: number;
   spareShells?: number;
+  unlimitedShells?: boolean;
   shotgunEquipped?: boolean;
   shotgunPumpRemaining?: number;
   fogClear?: number;
@@ -70,6 +71,7 @@ export class PlayStatusHud {
   private lastPhoenix: boolean | null = null;
   private lastAmmoLanguage = mapLanguage;
   private lastShotgunShells: number | null = null;
+  private lastUnlimited = false;
   private lastShotgunEquipped: boolean | null = null;
 
   constructor(private readonly ports: PlayStatusHudPorts) {
@@ -179,6 +181,7 @@ export class PlayStatusHud {
         snapshot.shotgunPumpRemaining ?? 0,
         snapshot.spareShells,
         snapshot.shotgunEquipped,
+        snapshot.unlimitedShells,
       );
     }
     if (snapshot.fogClear !== undefined) {
@@ -222,12 +225,19 @@ export class PlayStatusHud {
     this.ports.shell.dataset.phoenix = armed ? "true" : "false";
   }
 
-  private syncShotgun(shells: number, pumpSeconds = 0, spare = 0, held?: boolean): void {
+  private syncShotgun(
+    shells: number,
+    pumpSeconds = 0,
+    spare = 0,
+    held?: boolean,
+    unlimited = false,
+  ): void {
     const remaining = Math.max(0, Math.floor(shells));
     const equipped = held ?? (remaining > 0 || pumpSeconds > 0.0001);
     if (
       this.lastAmmoLanguage === mapLanguage &&
       this.lastSpare === spare &&
+      this.lastUnlimited === unlimited &&
       this.lastShotgunShells === remaining &&
       this.lastShotgunEquipped === equipped
     )
@@ -236,19 +246,18 @@ export class PlayStatusHud {
     this.lastShotgunShells = remaining;
     this.lastShotgunEquipped = equipped;
     this.lastSpare = spare;
+    this.lastUnlimited = unlimited;
     this.ports.shotgun.root.hidden = !equipped && !spare;
-    this.ports.shotgun.value.setAttribute("data-spare", String(spare));
+    this.ports.shotgun.value.setAttribute("data-spare", unlimited ? "∞" : String(spare));
     this.ports.shell.dataset.shotgun = equipped ? "true" : "false";
     this.ports.shotgun.value.setAttribute("data-rounds", String(remaining));
     this.ports.shotgun.value.setAttribute(
       "aria-label",
       mapLanguage === "es"
         ? (equipped ? remaining + " cartuchos cargados" : "Sin escopeta") +
-            ", " +
-            spare +
-            " de reserva"
+            (unlimited ? ", reserva ilimitada" : ", " + spare + " de reserva")
         : (equipped ? remaining + " shotgun shells remaining" : "shotgun unequipped") +
-            (spare ? ", " + spare + " spare" : ""),
+            (unlimited ? ", unlimited reserve" : spare ? ", " + spare + " spare" : ""),
     );
   }
 

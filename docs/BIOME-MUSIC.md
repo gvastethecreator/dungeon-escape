@@ -72,6 +72,12 @@ The menu plays _La boca de la noche_, twenty bars in 3/4 at 60 BPM. A prepared p
 - A plucked string starts a second body ringing with stretched partials and a rising pitch. Groups of seven eighths shed notes and grow back.
 - The intervals contract into a rapid pulse. At the gate the flute holds one note above the ring.
 
+### Flesh Inferno · Grinding Teeth
+
+- Two palm-muted low Bs jump to F, slip down to C and snap back to B. The two guitars have different pick attacks and tuning.
+- The bass doubles the riff an octave down. Mechanical strikes answer the short rests. The chase adds a bent upper voice and fills the gaps between kick hits.
+- The fourth key brings the riff up an octave over double kicks. The band fades at the threshold, leaving room for the victory cue.
+
 ## Screen cues
 
 - **Picker** · Three stops of the dial pick out the call in harp and bronze. The suspended low note moves when the dial returns.
@@ -85,29 +91,32 @@ Use `GameAudio.setMusicTrack` once per screen on entry. Use `setPauseMusic(open)
 
 ## Loop clock and balance
 
-| Room      | BPM | Form            | Loop | Exploration gain during near / chase / gate |
-| --------- | --: | --------------- | ---: | ------------------------------------------- |
-| Ancient   |  96 | 32 × 4/4        | 80 s | 0.77 / 0.55 / 0.63                          |
-| Frost     |  72 | 9 × (5/4 + 3/4) | 60 s | 0.73 / 0.56 / 0.64                          |
-| Molten    | 120 | 20 × 5/4        | 50 s | 0.80 / 0.61 / 0.68                          |
-| Backrooms |  90 | 24 × 4/4        | 64 s | 0.78 / 0.56 / 0.63                          |
-| Grim      |  90 | 24 × 4/4        | 64 s | 0.84 / 0.58 / 0.63                          |
-| Verdant   | 108 | 24 × 3/4        | 40 s | 0.84 / 0.62 / 0.66                          |
-| Ash       |  84 | 14 × 5/4        | 50 s | 0.81 / 0.60 / 0.66                          |
-| Iron      | 120 | 12 × 9/4        | 54 s | 0.83 / 0.59 / 0.64                          |
-| Obsidian  | 108 | 30 × 3/4        | 50 s | 0.81 / 0.57 / 0.64                          |
-| Sunken    |  80 | 18 × 4/4        | 54 s | 0.79 / 0.59 / 0.68                          |
-| Fungal    | 120 | 24 × 7/8        | 42 s | 0.85 / 0.60 / 0.63                          |
+| Room      | BPM | Form            |    Loop | Exploration gain during near / chase / gate |
+| --------- | --: | --------------- | ------: | ------------------------------------------- |
+| Ancient   |  96 | 32 × 4/4        |    80 s | 0.77 / 0.55 / 0.63                          |
+| Frost     |  72 | 9 × (5/4 + 3/4) |    60 s | 0.73 / 0.56 / 0.64                          |
+| Molten    | 120 | 20 × 5/4        |    50 s | 0.80 / 0.61 / 0.68                          |
+| Backrooms |  90 | 24 × 4/4        |    64 s | 0.78 / 0.56 / 0.63                          |
+| Grim      |  90 | 24 × 4/4        |    64 s | 0.84 / 0.58 / 0.63                          |
+| Verdant   | 108 | 24 × 3/4        |    40 s | 0.84 / 0.62 / 0.66                          |
+| Ash       |  84 | 14 × 5/4        |    50 s | 0.81 / 0.60 / 0.66                          |
+| Iron      | 120 | 12 × 9/4        |    54 s | 0.83 / 0.59 / 0.64                          |
+| Obsidian  | 108 | 30 × 3/4        |    50 s | 0.81 / 0.57 / 0.64                          |
+| Sunken    |  80 | 18 × 4/4        |    54 s | 0.79 / 0.59 / 0.68                          |
+| Fungal    | 120 | 24 × 7/8        |    42 s | 0.85 / 0.60 / 0.63                          |
+| Inferno   | 150 | 64 × 4/4        | 102.4 s | 0.96 / 0.91 / 0.91                          |
 
 ## Playback
 
 `BiomeScore` fades layers on the next quarter note. Late decodes enter at the exploration loop's phase. The table gives multipliers for the exploration part only. The part stays at unity until the requested layer is ready. The near layer adds a relative 0.57. Pursuit keeps that layer and adds 1.56. The fourth key opens the gate, replacing both threat layers with a 0.90 response. The combined signal passes through a 0.54 gain into the music bus. Music bypasses the spatial room and retains the player's volume and mute settings. The existing mix ducks music and ambience to 66% for 450 ms on important cues including the pursuer warning, damage and gate.
 
-All four stereo loops decode at 22,050 Hz on higher-rate devices. Ancient remains the longest set at 53.83 MiB of PCM. Changing tracks drops cached music outside the active set. The outgoing source holds its own audio during the 550 ms fade.
+All four stereo loops decode at 22,050 Hz on higher-rate devices. Inferno loads three loops on entry (51.68 MiB of PCM) and requests the fourth when the gate opens (68.91 MiB total). Its music drops to 54% for nearby warnings, spoken lines and gate breaths. Changing tracks drops cached music outside the active set. The outgoing source holds its own audio during the 550 ms fade.
 
 ## Rebuild
 
-Use the installed Game Music Composer folder with its Compact bank, Python and the dependencies in [Audio](AUDIO.md).
+Flesh Inferno uses original offline synthesis for all four music parts, both ambience loops and nine positional sounds. The guitars use a plucked-string model, nonlinear amplifier stages and a synthetic speaker response. The arrangement uses no recorded samples. Keep the four 22,050 Hz Vorbis files at exactly 2,257,920 frames each so that the layers stay in phase.
+
+For the earlier maps and screen cues, use the installed Game Music Composer folder with its Compact bank, Python and the dependencies in [Audio](AUDIO.md).
 
 ```powershell
 python -B scripts/night-score.py $composer .scratch/score-night

@@ -339,6 +339,30 @@ describe("StaticDungeonScene", () => {
           }
         }
       } else if (moodId === "inferno") {
+        const flesh = group.getObjectByName("Flesh Inferno")!;
+        const globes = flesh.getObjectByName("Eyeball") as THREE.InstancedMesh;
+        const folds = flesh.getObjectByName("Orbital folds") as THREE.InstancedMesh;
+        const mounts = instanceMatrices(folds);
+        expect(globes.count).toBe(mounts.length);
+        expect(mounts.some((m) => m[9]! < -0.5)).toBe(true);
+        const i = mounts.findIndex((m) => Math.abs(m[9]!) < 0.01 && m[13]! < 2.5);
+        expect(i).toBeGreaterThanOrEqual(0);
+        const origin = new THREE.Matrix4().fromArray(mounts[i]!);
+        const local = origin.clone().invert();
+        const ball = new THREE.Matrix4();
+        for (const side of [-1, 1]) {
+          const head = new THREE.Vector3(side, 0, 2).applyMatrix4(origin);
+          staticScene.updateEyes(1, head, false, false, 0);
+          globes.getMatrixAt(i, ball);
+          expect(side * ball.premultiply(local).elements[8]).toBeGreaterThan(0.1);
+        }
+        const crown = handles.gateRoot!.getObjectByName("Crown of dawn") as THREE.Mesh;
+        const points = crown.geometry.getAttribute("position");
+        let opening = Infinity;
+        for (let j = 0; j < points.count; j++) {
+          if (points.getY(j) < 3.14) opening = Math.min(opening, Math.abs(points.getX(j)));
+        }
+        expect(opening).toBeGreaterThan(1.14);
         expect(handles.ceilingBiomeSprites).toHaveLength(0);
         expect(biomeSpriteNodes).toHaveLength(0);
       } else {

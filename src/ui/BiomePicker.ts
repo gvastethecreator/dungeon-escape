@@ -99,6 +99,7 @@ export function renderBiomePicker(
     // The original sheet ends at Backrooms. Inferno has its own crest.
     const ids = listBiomeIds();
     crest.style.backgroundImage = map.id === "inferno" ? 'url("' + biomeIconSrc(map.id) + '")' : "";
+    crest.style.backgroundSize = map.id === "inferno" ? "contain" : "";
     crest.style.backgroundPositionY =
       map.id === "inferno" ? "50%" : (100 * ids.indexOf(map.id)) / ids.indexOf("backrooms") + "%";
     stops.forEach((stop, i) => stop.setAttribute("aria-current", String(index === i)));

@@ -2008,6 +2008,12 @@ body {
 [data-biome-id="inferno"] {
   --vista-focus: 50% 50%;
   --vista: url("/assets/ui/biome-screens/inferno-main.webp");
+  /* Leave clearance for both rows of hearts carried into the last floor. */
+  @media (width > 760px) and (not (pointer: coarse)) {
+    & #interaction-prompt[data-locked] {
+      --bottom: 27dvh;
+    }
+  }
 }
 [data-biome-id="backrooms"] {
   --vista-focus: 70% 44%;

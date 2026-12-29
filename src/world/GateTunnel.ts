@@ -1,4 +1,6 @@
 import { gateCurrent } from "./GateCurrent";
+import { cliffPath, valleySky } from "./Daybreak";
+import { biomeScreenArtSrc } from "../systems/BiomeScreenArt";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { BiomeId } from "../systems/BiomeIdentity";
@@ -262,10 +264,11 @@ export function createPassage(materials: DungeonMaterials) {
       const spill = mat === paving ? (1 - THREE.MathUtils.smoothstep(depth, 0, 1.9)) * wear : 0;
       colors.setXYZ(i, value * (1 + 1.83 * spill), value * (1 + 0.59 * spill), value);
     }
+    return mesh;
   }
-  surface(mergeGeometries(walls), stone);
+  const masonry = surface(mergeGeometries(walls), stone);
   for (const part of walls) part.dispose();
-  surface(stair, paving);
+  const treads = surface(stair, paving);
   // The projected passage is a separate space. Carry the same pulse over
   // its real tread edges, including the risers, instead of drawing through it.
   const steps = stair.getAttribute("color");
@@ -299,6 +302,7 @@ export function createPassage(materials: DungeonMaterials) {
     hot: boolean;
   }[] = [];
   let ripples: THREE.DataTexture | undefined;
+  let daylight: THREE.Texture | undefined;
   let detailGain = 1;
   let configured: BiomeId | undefined;
   let escape = false;
@@ -354,6 +358,7 @@ export function createPassage(materials: DungeonMaterials) {
     for (const { mesh, tint } of fittings) mesh.material.color.copy(tint).multiplyScalar(value);
   }
   function advance(clock: number, reduced: boolean) {
+    if (daylight) return;
     if (root.visible) {
       const rhythm = root.parent?.userData.rhythm;
       const flow = rhythm ? rhythm.flow : entryFlow + clock * 1.14;
@@ -411,6 +416,7 @@ export function createPassage(materials: DungeonMaterials) {
           (mesh.material as THREE.Material).dispose();
         }
         ripples?.dispose();
+        daylight?.dispose();
         root.removeFromParent();
       },
     };
@@ -444,6 +450,25 @@ export function createPassage(materials: DungeonMaterials) {
       fittings.length = 0;
       ripples?.dispose();
       ripples = undefined;
+      daylight?.dispose();
+      daylight = undefined;
+      // Backrooms also points at Inferno, but still leads down the stairs.
+      const outside = final && id === "inferno";
+      masonry.visible = treads.visible = dust.visible = !outside;
+      if (outside) {
+        daylight = new THREE.TextureLoader().load(biomeScreenArtSrc(id, "ending"));
+        daylight.colorSpace = THREE.SRGBColorSpace;
+        const material = passageMaterial(
+          { ...surfaceParams, vertexColors: false, map: daylight },
+          aperture,
+          projection,
+        );
+        tagOwnedMaterialTextures(material, [daylight]);
+        const mesh = new THREE.Mesh(valleySky(), material);
+        mesh.frustumCulled = false;
+        fittings.push({ mesh, tint: new THREE.Color(1, 1, 1), hot: false });
+        root.add(mesh);
+      }
       if (!final) {
         for (const { geometry, source, gain, hot } of furnishings(id, materials)) {
           const material = passageMaterial(surfaceParams, aperture, projection, source);
@@ -478,7 +503,7 @@ export function createPassage(materials: DungeonMaterials) {
           root.add(mesh);
         }
       }
-      light.setHex(final ? 0xc3e2ff : tint);
+      light.setHex(outside ? 0xffcc82 : final ? 0xc3e2ff : tint);
       atmosphere(light, final);
       const furnace = id === "molten" || id === "iron";
       finish
@@ -489,7 +514,7 @@ export function createPassage(materials: DungeonMaterials) {
       illuminate(1);
       falling = !final && (id === "frost" || id === "ash" || id === "sunken");
       landing.geometry.dispose();
-      landing.geometry = gateLanding(id, light, final);
+      landing.geometry = outside ? cliffPath() : gateLanding(id, light, final);
       landing.visible = landing.geometry.getAttribute("position").count > 0;
     },
     project(position: THREE.Vector3, gate: THREE.Group) {
@@ -499,13 +524,15 @@ export function createPassage(materials: DungeonMaterials) {
       // grille exposes the full destination light and its beam on the floor.
       const charge = gate.userData.keyCharge;
       const gap = gate.userData.opening;
-      aperture.set(eye.x, eye.y, eye.z, charge > 0 ? 3.19 : gap);
+      aperture.set(eye.x, eye.y, eye.z, !daylight && charge > 0 ? 3.19 : gap);
       root.visible = aperture.w > 0 && eye.z > 0;
       if (!root.visible) return;
       const dim = charge * (0.018 + 0.013 * charge);
       const arrival = gate.userData.completionLight ?? 0;
       illuminate(
-        THREE.MathUtils.lerp(dim, 1 + 2.4 * arrival, THREE.MathUtils.smoothstep(gap, 0, 2.7)),
+        daylight
+          ? 1
+          : THREE.MathUtils.lerp(dim, 1 + 2.4 * arrival, THREE.MathUtils.smoothstep(gap, 0, 2.7)),
       );
       // Keep the stair inside the recess in depth only. Each vertex remains on
       // its original sightline from this eye, including on oblique approaches.

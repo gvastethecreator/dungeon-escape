@@ -815,6 +815,7 @@ export class DungeonWorld {
       });
       resetRunPowerRuntime(this.powers, {
         carryPhoenix: true,
+        unlimitedShotgun: mood.id === "inferno",
       });
       return plan;
     } finally {
@@ -2263,6 +2264,10 @@ export class DungeonWorld {
         shotScenery(this.shotRoom, player, direction, 1.22, this.shotNormal),
       );
     return 1 - THREE.MathUtils.smoothstep(distance, 0.36, 1.22);
+  }
+
+  get unlimitedShells() {
+    return this.powers.shotgun.unlimited === true;
   }
 
   get spareShells() {

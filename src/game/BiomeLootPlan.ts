@@ -94,7 +94,7 @@ export function planBiomeLootBudget(
 
   const extraSupportCount = rank >= 10 ? 2 : rank >= 7 ? 1 : 0;
   const extraSupportChests = pickSupportPowers(extraSupportCount, seed, "extra-support");
-  const shotguns = planOffensePowerKind(seed) === "shotgun" ? 0 : 1;
+  const shotguns = moodOrBiomeId === "inferno" || planOffensePowerKind(seed) === "shotgun" ? 0 : 1;
 
   const placePhoenix = options.phoenixArmed !== true;
 
