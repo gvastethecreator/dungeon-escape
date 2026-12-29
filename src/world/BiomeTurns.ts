@@ -31,14 +31,15 @@ const columns = 24;
 // Match the painted shoulder height across the turn. Wide tails and crouched
 // bodies occupy less of a cell. Keep one scale through the whole stride.
 const pixelsPerUnit: Partial<Record<PaintedMood, Partial<Record<EnemyRosterKind, number>>>> = {
-  ash: { "carrion-stalker": 124 },
+  ash: { carrion: 131, ratling: 112, imp: 120, "carrion-stalker": 113 },
+  backrooms: { "bone-slime": 150, "carrion-stalker": 130 },
   fungal: { husk: 162, spider: 158 },
-  grim: { "carrion-stalker": 124 },
-  iron: { spider: 158 },
-  molten: { "carrion-stalker": 128 },
-  obsidian: { spider: 158 },
-  sunken: { goblin: 110 },
-  verdant: { ratling: 108, husk: 126 },
+  grim: { goblin: 140, "carrion-stalker": 124 },
+  iron: { carrion: 128, ratling: 134, imp: 139, "zombie-orc": 125, spider: 158 },
+  molten: { goblin: 122, "carrion-stalker": 128 },
+  obsidian: { goblin: 114, spider: 158 },
+  sunken: { goblin: 110, spider: 146 },
+  verdant: { carrion: 133, ratling: 108, husk: 126 },
 };
 
 // The first 640 columns retain the exact four drawn steps and strikes, including
