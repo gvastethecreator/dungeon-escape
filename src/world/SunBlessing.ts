@@ -10,6 +10,9 @@ const radius = 6.4;
 const interval = 2.5;
 const contact = 0.33;
 const retry = 0.12;
+const WALL_SAMPLES = 16;
+const MAX_WAVE_REACH = 3.2;
+const CROWD_RADIUS_SQ = 2.8 * 2.8;
 const fade = THREE.MathUtils.smoothstep;
 
 export class SunBlessing {
@@ -22,6 +25,8 @@ export class SunBlessing {
   private readonly remains: SunRemains;
   private readonly ray = new THREE.Vector3();
   private readonly normal = new THREE.Vector3();
+  private readonly sampleOrigin = new THREE.Vector3();
+  private readonly wallReach = Float32Array.from({ length: WALL_SAMPLES }, () => MAX_WAVE_REACH);
   private readonly parts;
 
   private victim?: ResidentEnemyActor;
@@ -32,6 +37,9 @@ export class SunBlessing {
   private height = 0;
   private body = 0;
   private crown = 0;
+  private crowd = 0;
+  private sampledX = Number.NaN;
+  private sampledZ = Number.NaN;
   private warm = false;
 
   constructor(atlas?: THREE.Texture) {
@@ -81,6 +89,39 @@ export class SunBlessing {
     );
   }
 
+  private sampleFootprintBounds(room: ShotgunRoom, force: boolean) {
+    const dx = this.position.x - this.sampledX;
+    const dz = this.position.z - this.sampledZ;
+    if (!force && dx * dx + dz * dz < 0.0625) return;
+    this.sampledX = this.position.x;
+    this.sampledZ = this.position.z;
+    this.sampleOrigin.set(this.position.x, (room.floor ?? 0) + 0.34, this.position.z);
+    for (let i = 0; i < WALL_SAMPLES; i++) {
+      const a = (i / WALL_SAMPLES) * Math.PI * 2;
+      this.ray.set(Math.sin(a), 0, Math.cos(a));
+      const wall = shotSurface(room, this.sampleOrigin, this.ray, MAX_WAVE_REACH, this.normal);
+      const scenery = shotScenery(
+        room,
+        this.sampleOrigin,
+        this.ray,
+        Math.min(MAX_WAVE_REACH, wall),
+        this.normal,
+      );
+      this.wallReach[i] = Math.min(MAX_WAVE_REACH, wall, scenery);
+    }
+  }
+
+  private measureCrowd(victim: ResidentEnemyActor, actors: readonly ResidentEnemyActor[]) {
+    let nearby = 0;
+    for (const other of actors) {
+      if (other === victim || other.defeated || other.scaleX <= 0.001) continue;
+      const dx = other.position.x - victim.position.x;
+      const dz = other.position.z - victim.position.z;
+      if (dx * dx + dz * dz <= CROWD_RADIUS_SQ) nearby++;
+    }
+    this.crowd = THREE.MathUtils.clamp(nearby / 12, 0, 1);
+  }
+
   tick(
     dt: number,
     left: number,
@@ -115,6 +156,7 @@ export class SunBlessing {
       }
       // Stay ready when the room is empty, without raycasting every frame.
       this.age = this.victim ? 0 : interval - retry;
+      if (this.victim) this.sampledX = Number.NaN;
     }
     const a = this.victim;
     if (!a) return;
@@ -139,7 +181,10 @@ export class SunBlessing {
     this.height = room.height;
     this.body = a.baseScale.y;
     this.crown = a.position.y + (0.4 - (a.topPaddingRatio ?? 0)) * a.scaleY;
+    this.sampleFootprintBounds(room, false);
+    this.measureCrowd(a, actors);
     if (this.age < contact) return;
+    this.sampleFootprintBounds(room, true);
     this.victim = undefined;
     this.remains.capture(a);
     this.fire.contact(this.height, this.body, this.crown);
@@ -156,10 +201,8 @@ export class SunBlessing {
     const age = this.interruptedAt < 0 ? this.age : this.interruptedAt;
     const t = age - contact;
     const end = fade(left, 0, 0.32);
-    const flash = fade(t, -0.047, 0.006) * (1 - fade(t, 0.016, 0.28));
-    const charge = fade(age, 0, 0.28);
     const cancel = this.interruptedAt < 0 ? 1 : 1 - fade(this.releaseTime, 0, retry);
-    const active = t < 1.79 && cancel > 0;
+    const active = t >= -0.335 && t < 1.05 && cancel > 0;
     if (!active) {
       this.fire.rays.visible = this.fire.ash.visible = this.remains.mesh.visible = false;
       return;
@@ -168,27 +211,54 @@ export class SunBlessing {
       camera.position.x - this.position.x,
       camera.position.z - this.position.z,
     );
-    const strength = end * cancel * (0.3 + 0.7 * fade(distance, 0.35, 2));
-    // The lower edge reaches the creature on the simulation hit. Only
-    // the follow-through travels below the crown, into the stone.
+    // Attenuate nearby glare smoothly so close strikes illuminate the floor
+    // without washing out the camera.
+    const nearSafe = 0.34 + 0.66 * fade(distance, 0.45, 2.35);
+    const strength = end * cancel * nearSafe;
     const plunge = reduced ? 0 : THREE.MathUtils.clamp(1 + t / 0.135, 0, 1);
-    const summit = Math.max(
-      this.crown,
-      Math.min(this.height - 0.74, this.crown + 1.65, 2 + 0.22 * distance),
-    );
-    const through = reduced ? 0 : 1 - (1 - fade(t, 0, 0.095)) ** 2;
-    const head = reduced
-      ? this.crown + 0.24
-      : THREE.MathUtils.lerp(summit, this.crown, plunge ** 2.4) * (1 - through);
-    const after = fade(t, 0.09, 0.85);
-    const offset = reduced ? 0.62 : 0.86 - 0.45 * plunge - 0.26 * after;
+
+    // Keep dynamic solar light grounded in the enemy footprint and luminous
+    // ground wave rather than floating at eye height in front of the camera.
+    const preGlow = fade(age, 0, 0.16) * 0.22;
+    const descentGlow = fade(t, -0.135, 0.0) * 0.24;
+    const waveSurge = fade(t, -0.025, 0.02) * (1 - fade(t, 0.14, 0.56)) * 0.54;
+    const scorchTail = fade(t, 0.0, 0.08) * (1 - fade(t, 0.26, 0.95)) * 0.22;
+    const crowdDamp = 1 - 0.26 * this.crowd;
+
+    const offset = reduced ? 0.32 : 0.44 * (1 - 0.5 * plunge);
     this.light.copy(this.position);
-    this.light.x += offset * Math.sin(this.azimuth + 0.83);
-    this.light.z += offset * Math.cos(this.azimuth + 0.83);
-    this.light.y += reduced ? 1.45 : Math.min(this.height - 0.12, head + 0.67 - after * 0.39);
+    this.light.x += offset * Math.sin(this.azimuth + 0.52);
+    this.light.z += offset * Math.cos(this.azimuth + 0.52);
+    const sweepY = THREE.MathUtils.lerp(
+      Math.min(this.height - 0.5, this.crown + 0.85),
+      0.28,
+      plunge,
+    );
+    this.light.y += reduced
+      ? 0.55
+      : t < 0
+        ? sweepY
+        : Math.max(0.18, 0.36 - fade(t, 0.04, 0.65) * 0.18);
+
     this.radiance =
-      strength * charge * (reduced ? 0.38 : 0.32 + flash * 1.07) * (1 - fade(t, 0.15, 1.42));
-    this.fire.update(t, this.height, this.body, head, plunge, strength, reduced);
+      strength *
+      crowdDamp *
+      (reduced
+        ? Math.min(0.36, preGlow + waveSurge * 0.45 + scorchTail * 0.6)
+        : Math.min(0.78, preGlow + descentGlow + waveSurge + scorchTail)) *
+      (1 - fade(t, 0.28, 0.95));
+
+    this.fire.update({
+      t,
+      height: this.height,
+      body: this.body,
+      crown: this.crown,
+      plunge,
+      opacity: end * cancel,
+      reduced,
+      crowd: this.crowd,
+      wallReach: this.wallReach,
+    });
     this.remains.update(t, end * cancel, this.light, this.position, reduced);
   }
 
@@ -232,6 +302,7 @@ export class SunBlessing {
   }
   dispose() {
     this.fire.rays.material.map?.dispose();
+    this.fire.ash.material.map?.dispose();
     for (const part of this.parts) {
       part.geometry.dispose();
       part.material.dispose();

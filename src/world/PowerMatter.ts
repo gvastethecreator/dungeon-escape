@@ -5,6 +5,7 @@ import { SLOW_CURSE_DURATION_SECONDS } from "../game/SlowCurse";
 import type { ControllerState } from "../player/FirstPersonController";
 import { WORLD_WALL_HEIGHT } from "./WorldMetrics";
 import { Footprints } from "./Footprints";
+import { SwarmInsects } from "./SwarmInsects";
 import type { DungeonWorld } from "./DungeonWorld";
 import type { EnemyPresentationActor as Actor } from "./EnemyPresentation";
 import { response } from "./PowerReactions";
@@ -24,8 +25,9 @@ export class PowerMatter {
   private readonly shells = new THREE.InstancedMesh(
     new THREE.SphereGeometry(1, 8, 5),
     new THREE.MeshBasicMaterial({ vertexColors: true }),
-    96 * 21 + 240,
+    320,
   );
+  readonly swarm = new SwarmInsects();
   private carapaces = 0;
   private readonly die = new THREE.Matrix4();
 
@@ -317,8 +319,6 @@ export class PowerMatter {
   }
   readonly aura = new HeroAura();
   private readonly soles = Array.from({ length: 2 }, () => ({ x: 0, z: 0, step: -1 }));
-  private swarmTime = 0;
-  private nest = { x: 0, z: 0 };
   private count = 0;
   private warming = false;
   readonly mesh: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
@@ -367,7 +367,13 @@ export class PowerMatter {
     this.shells.frustumCulled = false;
     this.shells.setColorAt(0, this.tone);
     this.shells.count = 1;
-    this.mesh.add(this.aura.mesh, this.ground.mesh, this.fragments.mesh, this.shells);
+    this.mesh.add(
+      this.aura.mesh,
+      this.ground.mesh,
+      this.fragments.mesh,
+      this.shells,
+      this.swarm.root,
+    );
     this.mesh.name = "Relic fragments";
     this.mesh.frustumCulled = false;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -379,6 +385,7 @@ export class PowerMatter {
     this.warming = visible;
     this.aura.warmup(visible);
     this.fragments.warmup(visible);
+    this.swarm.warmup(visible);
     this.ground.mesh.visible = visible;
     if (visible) this.ground.mesh.geometry.setDrawRange(0, 3);
     this.sparks.visible = visible;
@@ -390,9 +397,8 @@ export class PowerMatter {
     this.haul = this.ash = this.shock = 6;
     this.rainTime = 0;
     this.aura.reset();
+    this.swarm.reset();
     for (const sole of this.soles) sole.step = -1;
-    this.swarmTime = 0;
-    this.flight = 1;
     for (const p of this.prints) {
       p.time = 2;
       p.paw = null;
@@ -439,194 +445,6 @@ export class PowerMatter {
     if (this.carapaces >= this.shells.instanceMatrix.count) return;
     this.shells.setMatrixAt(this.carapaces, this.pose(x, y, z, w, h, length, yaw, tilt));
     this.shells.setColorAt(this.carapaces++, this.tone.setHex(color).multiplyScalar(brightness));
-  }
-  private readonly colony = new Float32Array(78 * 3);
-  private flight = 1;
-  private beetles(
-    player: WorldPoint,
-    time: number,
-    actors: readonly Actor[],
-    world: DungeonWorld,
-    reduced: boolean,
-  ) {
-    const emerge = smoothstep(0, 0.43, this.swarmTime);
-    const chests = world.getActiveFloorRuntime()?.chests ?? [];
-    for (let i = 0; i < 78; i++) {
-      // A cluster flows past either side of the boot. Keep individual steps
-      // out of phase while neighbouring insects follow the same turn.
-      const brood = i % 5,
-        theta = 1.19 + (brood * tau) / 5 + time * 0.32 + 0.45 * (noise(i + 32) - 0.5);
-      const run = time * (1.06 + noise(i) * 0.92) + brood * 2.4 + 5.39 * noise(i);
-      const length = 2.32 + 1.31 * Math.cos(run) + 1.74 * noise(i);
-      const lateral = (noise(i + 10) - 0.5) * 2.54 + 0.23 * Math.sin(time * 3 + i);
-      const dx = this.nest.x - player.x + Math.sin(theta) * length + Math.cos(theta) * lateral;
-      const dz = this.nest.z - player.z + Math.cos(theta) * length - Math.sin(theta) * lateral;
-      const near = 1 - smoothstep(0.42, 2.24, Math.hypot(dx, dz));
-      const turn = lateral < 0 ? -1 : 1;
-      const yaw =
-        theta +
-        Math.PI * (0.5 + 0.5 * Math.tanh(Math.sin(run) * 4)) +
-        0.31 * Math.sin(time * 4.1 + i) +
-        near * turn * 1.67;
-      const scale = (0.56 + 0.94 * noise(i + 20)) * emerge;
-      let x = player.x + dx + near * turn * 0.73 * Math.cos(theta);
-      let z = player.z + dz - near * turn * 0.73 * Math.sin(theta);
-      let gleam = 0.34 + 0.68 * near;
-      for (const a of actors) {
-        if (a.defeated) continue;
-        const vx = x - a.position.x,
-          vz = z - a.position.z;
-        gleam = Math.max(gleam, 1.62 / (0.77 + vx * vx + vz * vz));
-        if (vx * vx + vz * vz > 0.87) continue;
-        const r = Math.max(0.001, Math.hypot(vx, vz));
-        const slide = ((1 - smoothstep(0.17, 0.93, r)) * 0.48) / r;
-        x += slide * (vx + 0.28 * vz * turn);
-        z += slide * (vz - 0.28 * vx * turn);
-      }
-      // A beetle rides up over the curved back of the one ahead of it.
-      let ground = 0;
-      for (const { root } of chests) {
-        const u = x - root.position.x,
-          v = z - root.position.z;
-        if (Math.abs(u) > 1.2 || Math.abs(v) > 1.2) continue;
-        const rot = 2 * Math.atan2(root.quaternion.y, root.quaternion.w);
-        const across = Math.abs(u * Math.cos(rot) - v * Math.sin(rot)),
-          along = u * Math.sin(rot) + v * Math.cos(rot);
-        const climb =
-          (1 - smoothstep(0.57, 0.84, across)) * (1 - smoothstep(0.32, 0.61, Math.abs(along)));
-        ground = Math.max(ground, climb * (0.59 + 0.48 * (1 - smoothstep(-0.32, -0.19, along))));
-      }
-      const elapsed = this.flight - 0.13 * noise(i + 16);
-      const launch =
-        smoothstep(0, 0.17, elapsed) * (1 - smoothstep(0.23, 0.68 + 0.17 * noise(i), elapsed));
-      const open = reduced
-        ? 0
-        : Math.max(launch, smoothstep(0.77, 1, Math.cos(time * 3 + i * 1.7)));
-      let level = ground;
-      for (let j = 0; j < i * 3; j += 3) {
-        const u = x - this.colony[j]!,
-          v = z - this.colony[j + 1]!;
-        const rr = u * u + v * v;
-        if (rr < 0.112)
-          level = Math.max(
-            level,
-            Math.min(ground + 0.31, this.colony[j + 2]! + 0.168) *
-              (1 - smoothstep(0.009, 0.112, rr)),
-          );
-      }
-      this.colony[i * 3] = x;
-      this.colony[i * 3 + 1] = z;
-      this.colony[i * 3 + 2] = level;
-      const lift = level + launch * (0.46 + noise(i + 9) * 1.11);
-      const c = Math.cos(yaw) * scale,
-        s = Math.sin(yaw) * scale;
-      const contact = scale * (1 - smoothstep(0.01, 0.23, lift - ground));
-      if (contact > 0.015)
-        this.shell(x, ground + 0.004, z, yaw, 0.119 * contact, 0.006, 0.156 * contact, 0x110b0f);
-      this.shell(
-        x,
-        lift + 0.069 * scale,
-        z,
-        yaw,
-        0.092 * scale,
-        0.065 * scale,
-        0.132 * scale,
-        0x20191a,
-      );
-      this.shell(
-        x + s * 0.123,
-        lift + 0.073 * scale,
-        z + c * 0.123,
-        yaw,
-        0.069 * scale,
-        0.058 * scale,
-        0.064 * scale,
-        0x503924,
-      );
-      const shellColor = i % 3 === 0 ? 0x855027 : i % 3 === 1 ? 0x2e4266 : 0x20504a;
-      for (let side = -1; side <= 1; side += 2) {
-        this.shell(
-          x + c * (0.044 + 0.042 * open) * side,
-          lift + (0.101 + 0.043 * open) * scale,
-          z - s * (0.044 + 0.042 * open) * side,
-          yaw,
-          0.047 * scale,
-          0.057 * scale,
-          0.116 * scale,
-          shellColor,
-          side * open * 0.69,
-        );
-        if (open > 0.1)
-          this.shell(
-            x + c * 0.114 * side,
-            lift + (0.115 + 0.071 * open) * scale,
-            z - s * 0.114 * side,
-            yaw,
-            0.151 * scale * open,
-            0.007,
-            0.089 * scale,
-            0xf2bc63,
-            side * (0.41 + 0.43 * Math.sin(time * 48 + i)),
-            0.69,
-          );
-        const shine = gleam * (0.52 + 0.43 * Math.cos(yaw + side * 1.35));
-        this.shell(
-          x + c * (0.052 + 0.042 * open) * side + s * 0.031,
-          lift + (0.156 + 0.043 * open) * scale,
-          z - s * (0.052 + 0.042 * open) * side + c * 0.031,
-          yaw,
-          0.013 * scale,
-          0.006 * scale,
-          0.059 * scale,
-          i % 3 ? 0xa8d6ce : 0xffcd76,
-          0,
-          shine,
-        );
-        this.shell(
-          x + c * 0.051 * side + s * 0.197,
-          lift + 0.083 * scale,
-          z - s * 0.051 * side + c * 0.197,
-          yaw + side * (0.52 + 0.21 * Math.sin(time * 13 + i)),
-          0.009 * scale,
-          0.009 * scale,
-          0.072 * scale,
-          0xa66a3c,
-        );
-        for (let leg = -1; leg <= 1; leg++) {
-          const gait = Math.sin(time * 22 + leg * 3 + i) * side;
-          const f = 0.085 * leg + gait * 0.027;
-          const spread = leg * 0.57 + gait * 0.29;
-          const kneeX = x + side * c * 0.139 + s * f,
-            kneeZ = z - side * s * 0.139 + c * f;
-          // Both tapered halves share a knee. The outer segment reaches down
-          // to the stone and sweeps back on alternate steps.
-          const bend = yaw - side * spread;
-          const foot = bend + side * (0.82 + 0.14 * gait);
-          this.shell(
-            kneeX - side * Math.cos(bend) * 0.043 * scale,
-            lift + 0.083 * scale,
-            kneeZ + side * Math.sin(bend) * 0.043 * scale,
-            bend,
-            0.069 * scale,
-            0.013 * scale,
-            0.014 * scale,
-            0x553529,
-            side * 0.49,
-          );
-          this.shell(
-            kneeX + side * Math.cos(foot) * 0.031 * scale,
-            lift + 0.052 * scale,
-            kneeZ - side * Math.sin(foot) * 0.031 * scale,
-            foot,
-            0.077 * scale,
-            0.012 * scale,
-            0.011 * scale,
-            0x332025,
-            -side * 1.02,
-          );
-        }
-      }
-    }
   }
   private readonly hoardPose = new THREE.Matrix4();
   private readonly hoardPoint = new THREE.Vector3();
@@ -1183,20 +1001,7 @@ export class PowerMatter {
     if (this.warming) return;
     this.count = this.sparks.count = 0;
     this.carapaces = 0;
-    if (swarm) {
-      if (!this.swarmTime) {
-        this.nest.x = viewer.x;
-        this.nest.z = viewer.z;
-      }
-      const chase = 1 - Math.exp(-dt * 1.62);
-      this.nest.x += (viewer.x - this.nest.x) * chase;
-      this.nest.z += (viewer.z - this.nest.z) * chase;
-    }
-    this.swarmTime = swarm ? this.swarmTime + dt : 0;
-    if (swarm) {
-      this.flight = !reduced && world.windSpeed > 8 && this.flight > 0.9 ? 0 : this.flight + dt;
-      this.beetles(viewer, this.swarmTime * (reduced ? 0.12 : 1), actors, world, reduced);
-    }
+    this.swarm.update(dt, swarm, viewer, actors, world, reduced, room);
     this.aura.update(world, player, dt, reduced);
     this.ground.begin();
     world.getActiveFloorRuntime()?.hazardTileSystem?.warnings(this.ground, viewer, reduced);
@@ -1229,6 +1034,7 @@ export class PowerMatter {
       this.sparks.visible ||
       this.count > 0 ||
       this.carapaces > 0 ||
+      this.swarm.root.visible ||
       this.fragments.mesh.visible ||
       this.ground.mesh.visible;
     this.mesh.count = this.count;
@@ -1242,6 +1048,7 @@ export class PowerMatter {
   }
   dispose() {
     this.aura.dispose();
+    this.swarm.dispose();
     this.fragments.dispose();
     this.ground.dispose();
     this.sparks.dispose();

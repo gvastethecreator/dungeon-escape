@@ -104,12 +104,13 @@ export class SunRemains {
       this.vertices.setXYZ(i, px, y, pz);
       // Erode the crust in patches before it can flatten into a stripe.
       const lump = opacity * (1 - ease(flow, 0.18 + g * 0.56, 0.45 + g * 0.52));
-      const coal = 0.045 + (1 - burn) * 1.32;
+      const coal = 0.035 + (1 - burn) * 1.05;
+      const sear = heat * (1 - flow * 0.65);
       this.tint.setXYZW(
         i,
-        coal + power * 8 + heat * 48,
-        coal + power * 3.9 + heat * 6,
-        coal + power * 0.85 + heat * 0.27,
+        coal + power * 3.1 + sear * 11.5,
+        coal + power * 1.65 + sear * 2.4,
+        coal + power * 0.36 + sear * 0.18,
         lump,
       );
       // Keep a directional cast even as the light sinks towards the coals.

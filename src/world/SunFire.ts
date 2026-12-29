@@ -2,335 +2,637 @@ import * as THREE from "three";
 import { preserveFlameCoverage } from "./ProceduralFlameVfx";
 
 const ease = THREE.MathUtils.smoothstep;
-const scaleFor = (body: number) => THREE.MathUtils.clamp(body * 0.69, 0.77, 1.12);
+const clamp = THREE.MathUtils.clamp;
 const tau = Math.PI * 2;
-const noise = (i: number) => 0.5 + 0.5 * Math.sin(i * 61.12 + Math.cos(i * 23.35) * 7);
-const points = 16,
-  tongues = 12,
-  levels = 9,
-  sides = 10,
-  sealVertices = points * levels * 2,
-  flameVertices = (tongues + 1) * levels * sides,
-  ashes = 174,
-  coals = 104,
-  coalStart = ashes * 4,
-  coalSides = 7,
-  coalStride = coalSides + 2,
-  sparkIndices = ashes * 12;
-const grain = Float32Array.from({ length: sealVertices + flameVertices }, (_, i) => noise(i));
-const radialX = Float32Array.from({ length: sides }, (_, i) => Math.cos((tau * i) / sides));
-const radialZ = Float32Array.from({ length: sides }, (_, i) => Math.sin((tau * i) / sides));
+const footprintFor = (body: number) => clamp(body * 0.62, 0.72, 1.18);
+const hash = (i: number) => 0.5 + 0.5 * Math.sin(i * 61.12 + Math.cos(i * 23.35) * 7.13);
 
-// Shape and fissures are fixed for the lifetime of a coal.
-const facets = Array.from({ length: coals * coalSides }, (_, j) => {
-  const i = Math.floor(j / coalSides);
-  const a = i + (tau * (j % coalSides)) / coalSides;
-  const roughness = noise(coalStart + i * coalStride + 2 + (j % coalSides));
-  const d = 0.62 + 0.59 * roughness;
-  return {
-    x: d * Math.cos(a),
-    y: 0.2 + roughness * 0.43,
-    z: d * Math.sin(a),
-    heat: 0.016 + (1 - roughness) ** 4,
-  };
-});
+const WAVE_AZ = 32;
+const WAVE_COLS = WAVE_AZ + 1;
+const WAVE_RINGS = 9;
+const WAVE_VERTS = WAVE_COLS * WAVE_RINGS;
 
-function fire(count: number, alpha = false) {
+const SHEET_COUNT = 6;
+const SHEET_U = 9;
+const SHEET_V = 10;
+const SHEET_VERTS = SHEET_COUNT * SHEET_U * SHEET_V;
+
+const FILAMENT_COUNT = 12;
+const FILAMENT_SEGS = 11;
+const FILAMENT_VERTS = FILAMENT_COUNT * FILAMENT_SEGS * 2;
+
+const WISP_COUNT = 18;
+const WISP_SEGS = 5;
+const WISP_VERTS = WISP_COUNT * WISP_SEGS * 2;
+
+const RAYS_VERTS = WAVE_VERTS + SHEET_VERTS + FILAMENT_VERTS + WISP_VERTS;
+
+const SCORCH_AZ = 32;
+const SCORCH_COLS = SCORCH_AZ + 1;
+const SCORCH_RINGS = 6;
+const SCORCH_VERTS = SCORCH_COLS * SCORCH_RINGS;
+
+const DEFAULT_WALL_REACH = Float32Array.from({ length: 16 }, () => 3.2);
+
+function sampleWallReach(reach: ArrayLike<number>, angle: number): number {
+  const n = reach.length;
+  const wrapped = (((angle % tau) + tau) % tau) / tau;
+  const scaled = wrapped * n;
+  const i0 = Math.floor(scaled) % n;
+  const i1 = (i0 + 1) % n;
+  const f = scaled - Math.floor(scaled);
+  return reach[i0]! * (1 - f) + reach[i1]! * f;
+}
+
+function makeDynamicMesh(
+  count: number,
+  map: THREE.DataTexture,
+  renderOrder: number,
+  flame: boolean,
+) {
   const g = new THREE.BufferGeometry();
-  for (const [key, size] of [
-    ["position", 3],
-    ["color", alpha ? 4 : 3],
-  ] as const)
-    g.setAttribute(
-      key,
-      new THREE.BufferAttribute(new Float32Array(count * size), size).setUsage(
-        THREE.DynamicDrawUsage,
-      ),
-    );
+  g.setAttribute(
+    "position",
+    new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage),
+  );
+  g.setAttribute(
+    "color",
+    new THREE.BufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage),
+  );
+  g.setAttribute(
+    "uv",
+    new THREE.BufferAttribute(new Float32Array(count * 2), 2).setUsage(THREE.DynamicDrawUsage),
+  );
   const material = new THREE.MeshBasicMaterial({
+    map,
     transparent: true,
     vertexColors: true,
     toneMapped: false,
-    side: alpha ? THREE.FrontSide : THREE.DoubleSide,
+    side: THREE.DoubleSide,
     depthWrite: false,
+    depthTest: true,
   });
   material.forceSinglePass = true;
+  if (flame) preserveFlameCoverage(material);
   const mesh = new THREE.Mesh(g, material);
   mesh.frustumCulled = false;
-  mesh.renderOrder = 4;
+  mesh.renderOrder = renderOrder;
   return mesh;
 }
 
-// Small, nearest-filtered ridges of gold and rust follow the curling
-// geometry. Keep the first texel white for the points on the ground.
-function flameSkin() {
-  const n = 48;
+// Layered anisotropic coronal plasma texture: smooth flowing vertical curtains
+// and magnetic filaments in both luminance and alpha so sheets read as torn
+// incandescent solar plasma rather than solid cones or fireballs.
+function plasmaSkin(): THREE.DataTexture {
+  const n = 128;
   const cells = new Uint8Array(n * n * 4);
-  for (let i = 0; i < n * n; i++) {
-    const x = i % n,
-      y = Math.floor(i / n);
-    const vein =
-      Math.sin(1.06 * x + 2 * Math.sin(0.32 * y + 0.47 * x)) +
-      0.58 * Math.cos(0.77 * y - 0.36 * x) +
-      noise(i);
-    const value = i === 0 || vein > 1 ? 1 : vein > 0.2 ? 0.75 : vein > -0.5 ? 0.44 : 0.19;
-    cells[i * 4] = 180 + 75 * value;
-    cells[i * 4 + 1] = 255 * value;
-    cells[i * 4 + 2] = 255 * value * value;
-    cells[i * 4 + 3] = 255;
+  for (let y = 0; y < n; y++) {
+    const v = y / (n - 1);
+    for (let x = 0; x < n; x++) {
+      const u = x / n;
+      const a = u * tau;
+      const b = v * tau;
+      const warp =
+        0.24 * Math.sin(a * 2 + b * 1 + 0.6 * Math.cos(a * 3 - b * 2)) +
+        0.13 * Math.cos(a * 5 - b * 3);
+      const curtain =
+        0.5 +
+        0.34 * Math.sin((u + warp) * tau * 3) +
+        0.22 * Math.sin((u * 2 - warp * 1.4) * tau * 3 + b * 2) +
+        0.16 * Math.cos(a * 7 + b * 3 + warp * 5);
+      const ridge = clamp(curtain, 0, 1);
+      const filament = Math.pow(
+        clamp(0.5 + 0.5 * Math.sin((u * 4 + warp * 1.9) * tau + Math.sin(b * 2) * 1.2), 0, 1),
+        3.2,
+      );
+      const shred = 0.5 + 0.5 * Math.sin(a * 9 - b * 4 + 1.7 * Math.cos(a * 4 + b * 5));
+      const density = clamp(ridge * 0.68 + filament * 0.56 + shred * 0.14 - 0.16, 0, 1);
+      const hot = clamp(ridge * 0.45 + filament * 0.85, 0, 1);
+      const i = (y * n + x) * 4;
+      cells[i] = Math.round(clamp(205 + 50 * hot, 0, 255));
+      cells[i + 1] = Math.round(clamp(108 + 142 * Math.pow(hot, 0.82), 0, 255));
+      cells[i + 2] = Math.round(clamp(24 + 205 * Math.pow(hot, 2.2), 0, 255));
+      cells[i + 3] = Math.round(clamp(Math.pow(density, 0.88) * 255, 0, 255));
+    }
   }
   const map = new THREE.DataTexture(cells, n, n);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.magFilter = THREE.LinearFilter;
+  map.minFilter = THREE.LinearFilter;
+  map.generateMipmaps = false;
   map.needsUpdate = true;
   return map;
 }
 
+// Organic scorched stone veil with thin ember fracture filaments for fast
+// post-wave cooling on the floor — zero 3D rock chunks or explosion debris.
+function scorchSkin(): THREE.DataTexture {
+  const n = 96;
+  const cells = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) {
+    const v = y / (n - 1);
+    for (let x = 0; x < n; x++) {
+      const u = x / n;
+      const a = u * tau;
+      const b = v * tau;
+      const mottled =
+        0.5 +
+        0.28 * Math.sin(a * 3 + Math.cos(b * 2 + a * 2)) +
+        0.18 * Math.cos(a * 7 - b * 5) +
+        0.12 * Math.sin(a * 11 + b * 7);
+      const crack = Math.pow(
+        clamp(1 - Math.abs(Math.sin(a * 5 + 1.2 * Math.sin(b * 3 + a * 2))), 0, 1),
+        6,
+      );
+      const val = clamp(0.62 + 0.38 * mottled + 0.25 * crack, 0, 1);
+      const alpha = clamp(0.42 + 0.58 * mottled + 0.28 * crack, 0, 1);
+      const i = (y * n + x) * 4;
+      cells[i] = Math.round(val * 255);
+      cells[i + 1] = Math.round(val * 255);
+      cells[i + 2] = Math.round(val * 255);
+      cells[i + 3] = Math.round(alpha * 255);
+    }
+  }
+  const map = new THREE.DataTexture(cells, n, n);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.ClampToEdgeWrapping;
+  map.magFilter = THREE.LinearFilter;
+  map.minFilter = THREE.LinearFilter;
+  map.generateMipmaps = false;
+  map.needsUpdate = true;
+  return map;
+}
+
+export interface SunFireFrame {
+  t: number;
+  height: number;
+  body: number;
+  crown: number;
+  plunge: number;
+  opacity: number;
+  reduced: boolean;
+  crowd: number;
+  wallReach?: ArrayLike<number>;
+}
+
 export class SunFire {
   private reduced = false;
-  readonly rays = fire(sealVertices + flameVertices, true);
-  readonly ash = fire(coalStart + coals * coalStride);
+  private lastWallReach: ArrayLike<number> = DEFAULT_WALL_REACH;
+  private lastCrowd = 0;
+  readonly rays = makeDynamicMesh(RAYS_VERTS, plasmaSkin(), 4, true);
+  readonly ash = makeDynamicMesh(SCORCH_VERTS, scorchSkin(), 3, false);
+
   constructor() {
-    this.rays.material.map = flameSkin();
-    // Otherwise fog uses the corridor depth behind the flame and its sparks.
-    preserveFlameCoverage(this.rays.material);
-    preserveFlameCoverage(this.ash.material);
-    const uv = new THREE.BufferAttribute(new Float32Array((sealVertices + flameVertices) * 2), 2);
-    this.rays.geometry.setAttribute("uv", uv);
+    this.rays.name = "Sun seal";
+    this.ash.name = "Sun scorch";
+
+    // Static index topology for `rays`: wave + sheets + filaments + rising wisps.
     const indices: number[] = [];
-    for (let i = 0; i < points; i++)
-      for (let j = 0; j < levels - 1; j++) {
-        const a = (i * levels + j) * 2;
+    // 1) Wave & pre-flare radial grid
+    for (let i = 0; i < WAVE_AZ; i++) {
+      for (let j = 0; j < WAVE_RINGS - 1; j++) {
+        const a = j * WAVE_COLS + i;
+        const b = a + 1;
+        const c = a + WAVE_COLS;
+        const d = c + 1;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+    // 2) Broad descending plasma sheets
+    const sheetBase = WAVE_VERTS;
+    for (let s = 0; s < SHEET_COUNT; s++) {
+      const start = sheetBase + s * SHEET_U * SHEET_V;
+      for (let v = 0; v < SHEET_V - 1; v++) {
+        for (let u = 0; u < SHEET_U - 1; u++) {
+          const a = start + v * SHEET_U + u;
+          const b = a + 1;
+          const c = a + SHEET_U;
+          const d = c + 1;
+          indices.push(a, c, b, b, c, d);
+        }
+      }
+    }
+    // 3) Curling coronal plasma filaments
+    const filBase = sheetBase + SHEET_VERTS;
+    for (let f = 0; f < FILAMENT_COUNT; f++) {
+      const start = filBase + f * FILAMENT_SEGS * 2;
+      for (let k = 0; k < FILAMENT_SEGS - 1; k++) {
+        const a = start + k * 2;
         indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
       }
-    for (let i = 0; i <= tongues; i++)
-      for (let j = 0; j < levels - 1; j++)
-        for (let k = 0; k < sides; k++) {
-          const a = sealVertices + (i * levels + j) * sides + k,
-            b = a + (k === sides - 1 ? 1 - sides : 1);
-          const width = i === tongues ? 0.44 : 0.21;
-          const u = 0.5 + width * Math.cos((k * tau) / sides + i * 0.72);
-          uv.setXY(a, u, j / (levels - 1));
-          if (j === levels - 2) uv.setXY(a + sides, u, 1);
-          indices.push(a, a + sides, b, b, a + sides, b + sides);
-        }
+    }
+    // 4) Weightless rising thermal plasma wisps
+    const wispBase = filBase + FILAMENT_VERTS;
+    for (let w = 0; w < WISP_COUNT; w++) {
+      const start = wispBase + w * WISP_SEGS * 2;
+      for (let k = 0; k < WISP_SEGS - 1; k++) {
+        const a = start + k * 2;
+        indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      }
+    }
     this.rays.geometry.setIndex(indices);
-    this.rays.name = "Sun seal";
-    indices.length = 0;
-    for (let i = 0; i < coalStart; i += 4)
-      indices.push(i, i + 1, i + 2, i, i + 2, i + 3, i, i + 3, i + 1, i + 1, i + 3, i + 2);
-    for (let i = 0; i < coals; i++) {
-      const base = coalStart + i * coalStride;
-      for (let k = 0; k < coalSides; k++) {
-        const j = base + 2 + k,
-          next = base + 2 + ((k + 1) % coalSides);
-        indices.push(base, j, next, base + 1, next, j);
+
+    // Static index topology for `ash`: wall-clipped scorched ground imprint.
+    const scorchIdx: number[] = [];
+    for (let i = 0; i < SCORCH_AZ; i++) {
+      for (let j = 0; j < SCORCH_RINGS - 1; j++) {
+        const a = j * SCORCH_COLS + i;
+        const b = a + 1;
+        const c = a + SCORCH_COLS;
+        const d = c + 1;
+        scorchIdx.push(a, c, b, b, c, d);
       }
     }
-    this.ash.geometry.setIndex(indices);
+    this.ash.geometry.setIndex(scorchIdx);
   }
 
-  // The seal folds inward under the chosen actor. At contact the points
-  // split along the floor, leaving a much narrower trail of hot stone.
-  private seal(t: number, size: number, reduced: boolean) {
-    const p = this.rays.geometry.getAttribute("position");
-    const c = this.rays.geometry.getAttribute("color");
-    const lock = reduced ? 1 : ease(t, -0.33, -0.15);
-    const split = reduced ? 0 : 1 - (1 - ease(t, 0, 0.29)) ** 3;
-    for (let i = 0; i < points; i++) {
-      const u = noise(i);
-      const a = (tau * i) / points;
-      const x = Math.sin(a),
-        z = Math.cos(a);
-      const alpha = ease(t, -0.33, -0.27) * (1 - ease(t, 0.07, 0.41 + u * 0.36));
-      for (let j = 0; j < levels; j++) {
-        const v = j / (levels - 1);
-        const r =
-          size *
-          (0.86 - 0.48 * lock + v * (i % 2 ? 0.28 : 0.55) + split * (v * (0.35 + 0.59 * u) - 0.19));
-        const w = size * (1 - split * 0.76) * (j === 0 ? 0 : j === 1 ? 0.088 : 0.047 * (1 - v));
-        const bend =
-          size * (v * (1 - v) * 0.16 + split * v * (grain[j + i * levels]! - 0.5) * 0.28);
-        const heat = (1 - v * 0.83) * (1 - split * 0.78);
-        for (let k = 0; k < 2; k++) {
-          const l = (i * levels + j) * 2 + k;
-          const side = bend + (k ? w : -w);
-          p.setXYZ(l, x * r + z * side, 0.034, z * r - x * side);
-          c.setXYZW(l, 1.3, heat * heat * (k ? 0.68 : 1.16), heat ** 4 * 0.32, alpha);
-        }
-      }
-    }
-  }
-
-  // Simulation confirms damage after the effects pass. Close the last
-  // frame of travel here, even if a slow frame skipped part of the fall.
+  // Simulation confirms damage at t = 0 after the effects pass. Snap the
+  // plasma flood to exact contact even if a slow frame bridged the descent.
   contact(height: number, body: number, crown: number) {
-    if (!this.reduced) this.blaze(0, height, body, crown, 1, false);
-  }
-
-  private blaze(
-    t: number,
-    height: number,
-    body: number,
-    head: number,
-    plunge: number,
-    reduced: boolean,
-  ) {
-    const p = this.rays.geometry.getAttribute("position");
-    const c = this.rays.geometry.getAttribute("color");
-    const size = scaleFor(body);
-    const gather = reduced ? 1 : ease(t, -0.33, -0.15);
-    const burst = reduced ? 0 : ease(t, 0, 0.15);
-    const rise = reduced ? 0 : ease(t, 0.088, 0.38);
-    for (let i = 0; i <= tongues; i++) {
-      const core = i === tongues;
-      const u = noise(i + 65),
-        seed = noise(i + 12);
-      const angle = (i * tau) / tongues;
-      const fade = 1 - ease(t, 0.018, core || reduced ? 0.115 : 0.19 + seed * 0.22);
-      const spread = reduced ? 0.26 : 0.83 - 0.54 * gather + burst * (0.3 + 0.56 * seed);
-      const width =
-        size * (core ? 0.42 : 0.1 + u * 0.1) * (0.4 + 0.6 * gather) * (1 + 0.58 * burst - rise);
-      const length =
-        size *
-        (core ? 0.84 : 0.68 + 0.67 * seed) *
-        (0.27 + gather * 0.73 + plunge * (core ? 0.51 : 1.1) - burst * 1.68);
-      for (let j = 0; j < levels; j++) {
-        const v = j / (levels - 1);
-        // A broad, blunt leading edge and torn, curling tips. The outer
-        // flames peel away from the centre and turn outwards on impact.
-        const tail = core ? v * v * 0.4 : v;
-        const r = core ? 0 : size * spread * (0.45 + tail * (1 + burst * 0.65));
-        const a = angle + tail * (0.58 + 0.42 * Math.sin(v * 7 + i * 4 + (reduced ? 0 : 18 * t)));
-        const x = r * Math.sin(a),
-          z = r * Math.cos(a);
-        const y = Math.min(height - 0.04, head + length * v + (core ? 0 : (1 - burst) * u * 0.27));
-        const profile =
-          j === 0 ? 0 : Math.sqrt(1 - v) * (j === 1 ? 0.83 : j === 2 ? 1.11 : 1 - tail * 0.51);
-        const heat = (1 - v ** 1.6) * (core ? 1 : 0.51 + seed * 0.32) * (1 - rise);
-        for (let k = 0; k < sides; k++) {
-          const l = sealVertices + (i * levels + j) * sides + k;
-          const facet = 0.91 + 0.17 * grain[l]!;
-          const w = width * profile * facet;
-          p.setXYZ(l, x + w * radialX[k]!, y, z + w * radialZ[k]!);
-          const e = heat * facet;
-          c.setXYZW(l, 0.73 + e, 1.44 * e * e, 0.42 * e ** 5, fade * (1 - v ** 4));
-        }
-      }
+    if (!this.reduced) {
+      this.writeRays(0, height, body, crown, 1, 1, false, this.lastCrowd, this.lastWallReach);
+      this.rays.geometry.getAttribute("position").needsUpdate = true;
+      this.rays.geometry.getAttribute("color").needsUpdate = true;
+      this.rays.geometry.getAttribute("uv").needsUpdate = true;
     }
   }
 
-  update(
+  private writeRays(
     t: number,
     height: number,
     body: number,
-    head: number,
+    crown: number,
     plunge: number,
     opacity: number,
     reduced: boolean,
+    crowd: number,
+    wallReach: ArrayLike<number>,
   ) {
-    this.reduced = reduced;
-    this.rays.visible = t < 0.77;
-    if (this.rays.visible) {
-      const size = scaleFor(body);
-      this.rays.material.opacity = opacity * (reduced ? 0.52 : 1) * ease(t, -0.33, -0.275);
-      this.seal(t, size, reduced);
-      if (t < 0.41) this.blaze(t, height, body, head, plunge, reduced);
-      this.rays.geometry.setDrawRange(0, t < 0.41 ? Infinity : points * (levels - 1) * 6);
-      this.rays.geometry.getAttribute("position").needsUpdate = true;
-      this.rays.geometry.getAttribute("color").needsUpdate = true;
+    const pos = this.rays.geometry.getAttribute("position");
+    const col = this.rays.geometry.getAttribute("color");
+    const uv = this.rays.geometry.getAttribute("uv");
+
+    const footprint = footprintFor(body);
+    const crowdAlpha = 1 - 0.3 * crowd;
+    const crowdReach = 1 - 0.22 * crowd;
+    const motion = reduced ? 0 : 1;
+
+    // --- 1. Unmistakable footprint pre-flare (t = -0.33..0) + intense luminous ground wave (t = 0..0.98) ---
+    const preOn = ease(t, -0.33, -0.25);
+    const preRamp = ease(t, -0.33, -0.135);
+    const preHeat = preOn * (1 - ease(t, 0.04, 0.22));
+    const waveLife = ease(t, -0.025, 0.02) * (1 - ease(t, 0.24, 0.96));
+    const waveProg = reduced ? ease(t, 0, 0.34) : 1 - (1 - ease(t, 0, 0.36)) ** 2.4;
+    const maxWaveR = clamp(2.15 + 0.55 * footprint, 2.2, 2.95) * crowdReach;
+    const preOuter = footprint * (1.08 - 0.14 * preRamp + (reduced ? 0 : 0.05 * Math.sin(t * 28)));
+    const frontR = footprint * 0.42 + (maxWaveR - footprint * 0.42) * waveProg;
+    const cool = ease(t, 0.18, 0.88);
+    const scorchCool = ease(t, 0.34, 0.96);
+
+    for (let j = 0; j < WAVE_RINGS; j++) {
+      const f = j / (WAVE_RINGS - 1);
+      for (let i = 0; i < WAVE_COLS; i++) {
+        const u = i / WAVE_AZ;
+        const a = u * tau;
+        const wall = Math.max(0.28, sampleWallReach(wallReach, a) - 0.06);
+        const ripple =
+          motion *
+          (0.055 * Math.sin(a * 5 + t * 11) + 0.032 * Math.cos(a * 9 - t * 16)) *
+          (0.25 + 0.75 * f);
+        // Seamlessly morph radial grid from tight enemy footprint (pre-flare) to wide luminous wave.
+        const targetR = t < 0 ? preOuter * (0.04 + 0.96 * f) : frontR * (0.04 + 1.06 * f);
+        const r = Math.min(wall, Math.max(0.02, targetR * (1 + ripple)));
+
+        // Subtle upward lip curl at the advancing luminous wave crest.
+        const crestBand = Math.exp(-(((f - 0.84) / 0.14) ** 2));
+        const preRing = Math.exp(-(((f - 0.82) / 0.16) ** 2));
+        const corePool = 1 - ease(f, 0.12, 0.92);
+        const y =
+          0.026 +
+          (t >= 0
+            ? crestBand * waveLife * (1 - cool * 0.85) * (reduced ? 0.02 : 0.095)
+            : preRing * preHeat * (reduced ? 0.01 : 0.035));
+
+        const idx = j * WAVE_COLS + i;
+        const wx = Math.sin(a) * r;
+        const wz = Math.cos(a) * r;
+        pos.setXYZ(idx, wx, y, wz);
+        // Planar world-space UVs advected radially outward avoid any polar pinch at the footprint center.
+        const flow = r > 0.001 ? (r - t * 1.65 * motion) / r : 1;
+        uv.setXY(idx, wx * 0.42 * flow + 0.5, wz * 0.42 * flow + 0.5);
+
+        // Pre-flare: crisp golden footprint pool + luminous solar rim;
+        // Post-contact: intense luminous crest + flooding wash -> fast scorched amber falloff.
+        const preAlpha = preHeat * (0.34 * corePool + 0.84 * preRing) * (1 - ease(f, 0.94, 1));
+        const waveInner = (1 - ease(f, 0.0, 0.92)) * (1 - cool * 0.82) * 0.56;
+        const waveCrest = crestBand * (1 - cool * 0.65) * 0.98;
+        const edgeFade = 1 - ease(f, 0.92, 1.0);
+        const waveAlpha = waveLife * (waveInner + waveCrest) * edgeFade;
+        const alpha = clamp(
+          (preAlpha + waveAlpha) * opacity * crowdAlpha * (reduced ? 0.72 : 1),
+          0,
+          1,
+        );
+
+        const hot = clamp(
+          preHeat * (0.55 + 0.55 * preRing + 0.25 * preRamp) +
+            waveLife * (waveCrest * (1.25 - 0.7 * cool) + waveInner * (0.85 - 0.65 * cool)),
+          0,
+          1.4,
+        );
+        const rCol = (1.15 + 0.75 * hot) * (1 - 0.35 * scorchCool);
+        const gCol = (0.28 + 0.98 * Math.pow(clamp(hot, 0, 1.2), 1.05)) * (1 - 0.72 * scorchCool);
+        const bCol = 0.02 + 0.42 * Math.pow(clamp(hot - 0.35, 0, 1), 2.1) * (1 - scorchCool);
+        col.setXYZW(idx, rCol, gCol, bCol, alpha);
+      }
     }
 
-    this.ash.visible = t > (reduced ? 0.32 : -0.31);
-    if (!this.ash.visible) return;
-    const pos = this.ash.geometry.getAttribute("position"),
-      tint = this.ash.geometry.getAttribute("color");
-    this.ash.material.opacity = opacity * (1 - ease(t, 0.98, 1.79));
-    // Fractured clinker falls within the footprint. Each chunk lands once
-    // and darkens in place, independently of the outward shower of sparks.
-    const start = reduced ? ashes : 0;
-    const first = reduced ? sparkIndices : 0;
-    this.ash.geometry.setDrawRange(first, t < 0.32 ? sparkIndices : Infinity);
-    if (t >= 0.32) {
-      const span = Math.min(0.45, body * 0.34);
-      for (let i = 0; i < coals; i++) {
-        const j = coalStart + i * coalStride;
-        const u = noise(i + 49),
-          v = noise(i + 184);
-        const age = t - 0.32 - 0.37 * u;
-        const cool = ease(age, 0.06, 0.46 + 0.58 * v);
-        const size = (0.011 + 0.052 * noise(i + 93) ** 2) * ease(age, 0, 0.08) * (1 - cool * 0.94);
-        const r = span * (0.12 + 0.88 * noise(i + 902));
-        const x = r * Math.cos(i * 2.4),
-          z = r * Math.sin(i * 2.4);
-        const y = 0.012 + (reduced ? 0 : (1 - ease(age, 0, 0.21)) * (0.025 + u * 0.12));
-        const e = (1 - cool) ** 2 * (0.2 + 3.8 * noise(i + 27));
-        pos.setXYZ(j, x, y, z);
-        pos.setXYZ(j + 1, x + size * (u - 0.5), y + size * (0.66 + v), z);
-        tint.setXYZ(j, e * 0.5, e * 0.038, 0.002);
-        tint.setXYZ(j + 1, e * 0.018, 0.006 * e, 0.004 * e);
-        for (let k = 0; k < coalSides; k++) {
-          const l = j + 2 + k;
-          const f = facets[i * coalSides + k]!;
-          pos.setXYZ(l, x + size * f.x, y + size * f.y, z + size * f.z);
-          const glow = e * f.heat;
-          tint.setXYZ(l, glow, 0.18 * glow * Math.sqrt(glow), 0.006 * glow);
+    // --- 2. Broad descending sheets of solar plasma flooding the footprint ---
+    // Active right at descent onset (t = -0.145) through flood/recede (t = +0.48).
+    const sheetStart = ease(t, -0.145, -0.105);
+    const sheetEnd = 1 - ease(t, 0.16, 0.48);
+    const sheetActive = sheetStart * sheetEnd;
+    const topCeiling = Math.min(height - 0.05, Math.max(crown + 1.75, 2.65));
+    const descendBottom = reduced
+      ? 0.03
+      : THREE.MathUtils.lerp(topCeiling - 0.15, 0.024, Math.pow(plunge, 0.82));
+    const recedeTop = reduced
+      ? topCeiling * 0.88
+      : THREE.MathUtils.lerp(topCeiling, 0.28, ease(t, 0.03, 0.42));
+    const floodFlare = ease(t, -0.02, 0.28);
+
+    const sheetBase = WAVE_VERTS;
+    for (let s = 0; s < SHEET_COUNT; s++) {
+      const start = sheetBase + s * SHEET_U * SHEET_V;
+      const seed = hash(s * 17 + 5);
+      const outerLayer = s >= 3;
+      const arcCenter =
+        (s / SHEET_COUNT) * tau +
+        (outerLayer ? 0.52 : 0.12) +
+        motion * t * (outerLayer ? -0.42 : 0.36);
+      const arcSpan = (outerLayer ? 1.95 : 1.55) + 0.35 * seed; // Wide ~90°–130° broad sheets, never a thin beam!
+      const baseR = footprint * (outerLayer ? 0.66 + 0.24 * seed : 0.3 + 0.22 * seed);
+      const sheetFade = sheetActive * (1 - ease(t, 0.14 + 0.09 * seed, 0.42 + 0.06 * seed));
+      const crowdSheet = outerLayer ? 1 - 0.38 * crowd : 1 - 0.18 * crowd;
+
+      for (let v = 0; v < SHEET_V; v++) {
+        const vf = v / (SHEET_V - 1); // 0 = lower leading hem, 1 = upper trailing hem
+        const hemWave = motion * 0.16 * (1 - vf) * Math.sin(s * 3.1 + t * 14);
+        const sheetY = clamp(
+          THREE.MathUtils.lerp(descendBottom, Math.max(descendBottom + 0.2, recedeTop), vf) +
+            hemWave,
+          0.022,
+          height - 0.04,
+        );
+        // Bottom half flares radially outward into the floor wave upon contact!
+        const skirtFlare = (1 - vf) * (1 - vf) * floodFlare * (0.48 + 0.42 * seed) * crowdReach;
+        const heightPinch = 1 + 0.16 * Math.sin(vf * Math.PI + s);
+
+        for (let u = 0; u < SHEET_U; u++) {
+          const uf = u / (SHEET_U - 1);
+          const edgeU = Math.sin(uf * Math.PI); // Soft feathered curtain sides
+          const angle =
+            arcCenter +
+            (uf - 0.5) * arcSpan +
+            motion * 0.18 * Math.sin(vf * 4.2 - t * 11 + s * 2.1);
+          const billow =
+            motion * 0.14 * footprint * Math.sin(uf * 5.2 + vf * 3.6 - t * 13 + s * 1.9);
+          const wall = Math.max(0.24, sampleWallReach(wallReach, angle) - 0.08);
+          const r = Math.min(wall, Math.max(0.14, baseR * heightPinch + skirtFlare + billow));
+
+          const idx = start + v * SHEET_U + u;
+          pos.setXYZ(idx, Math.sin(angle) * r, sheetY, Math.cos(angle) * r);
+          // Scroll UV downwards as plasma pours into the floor
+          uv.setXY(idx, uf * 1.35 + s * 0.29, vf * 1.1 + t * 2.6 * motion + seed);
+
+          const bottomEdge = ease(vf, 0.0, 0.14);
+          const topEdge = 1 - ease(vf, 0.72, 1.0);
+          const verticalMask = (0.35 + 0.65 * bottomEdge) * topEdge;
+          const alpha =
+            sheetFade <= 0.001
+              ? 0
+              : clamp(
+                  sheetFade *
+                    edgeU *
+                    verticalMask *
+                    opacity *
+                    crowdSheet *
+                    (outerLayer ? 0.52 : 0.72) *
+                    (reduced ? 0.55 : 1),
+                  0,
+                  0.88,
+                );
+          // Rich molten solar plasma: hot amber-gold near lower flood, copper-orange higher & outer
+          const heat = (1 - 0.55 * vf) * (outerLayer ? 0.78 : 1.05) * (1 - 0.45 * cool);
+          col.setXYZW(
+            idx,
+            1.1 + 0.85 * heat,
+            0.3 + 0.92 * heat * heat,
+            0.03 + 0.34 * Math.pow(clamp(heat - 0.25, 0, 1), 2.4),
+            alpha,
+          );
         }
       }
     }
-    for (let i = start; i < ashes; i++) {
-      const u = noise(i),
-        v = noise(i + 48),
-        a = i * 2.399963 + Math.sin(t * 4 + i) * 0.18;
-      const down = i < 43,
-        splash = i >= 43 && i < 117;
-      const age = t - (down ? -0.31 + v * 0.11 : splash ? u * 0.12 : v * 0.69);
-      const d = Math.max(0, age);
-      const radius = down
-        ? 0.23 + 0.29 * u + (0.52 + u * 0.63) * (1 - ease(d, 0, 0.22))
-        : splash
-          ? 0.14 + (1 - Math.exp(-3 * d)) * (0.26 + v * 1.58)
-          : 0.09 + u * 0.43 + d * 0.37;
-      const y = down
-        ? head + (0.26 + v) * (1 - ease(d, 0, 0.2)) + v * plunge
-        : splash
-          ? body * 0.33 * v + (2.1 + u * 3) * d - 8 * d * d
-          : body * 0.51 * (1 - v) + d * (0.55 + u * 1.6);
-      const x = radius * Math.cos(a),
-        z = radius * Math.sin(a);
-      // Droplets flatten at the floor, then cool to pinpricks of red.
-      const landed = splash && y < 0.04;
-      const w =
-        age < 0 || (down && t >= 0) || (!landed && y < 0)
-          ? 0
-          : ((down ? 0.009 : 0.003) + 0.012 * noise(i + 17)) * (1 - ease(d, 0.5, 1.23));
-      const floor = landed ? 0.036 : y;
-      const speed = down ? -6 : splash ? 2.1 + u * 3 - d * 16 : 1;
-      const heat = splash
-        ? 1 - ease(d, 0.1, 1.2)
-        : down
-          ? 0.48
-          : 0.22 + 0.19 * Math.sin(i + age * 6);
-      const j = i * 4;
-      const soot = !down && !splash && i % 3 !== 0;
-      const base = w * (landed ? 2.7 : soot ? 1.54 : 0.68);
-      pos.setXYZ(j, x - base, floor, z);
-      pos.setXYZ(j + 1, x + base, floor + 0.56 * w, z - base);
-      pos.setXYZ(j + 2, x, floor + w, z + base);
-      pos.setXYZ(
-        j + 3,
-        x - (splash ? Math.cos(a) * 2 : 0) * base,
-        floor - (landed ? 0 : speed * w * 0.61),
-        z - (splash ? Math.sin(a) * 2 : 0) * base,
-      );
-      for (let k = 0; k < 4; k++) {
-        const e = heat * (soot ? 0.024 : k === 3 ? 0.12 : 3.2);
-        tint.setXYZ(
-          j + k,
-          e,
-          e * (down ? 0.58 : landed ? 0.054 : 0.16 + u * 0.31),
-          e * (down ? 0.19 : 0.023),
+
+    // --- 3. Curling coronal filaments (pre-flare wisps + descending spirals + outward wave curls) ---
+    const filBase = sheetBase + SHEET_VERTS;
+    const activeFilaments = Math.max(6, Math.round(FILAMENT_COUNT * (1 - 0.4 * crowd)));
+    for (let f = 0; f < FILAMENT_COUNT; f++) {
+      const start = filBase + f * FILAMENT_SEGS * 2;
+      const seed = hash(f * 23 + 11);
+      const seed2 = hash(f * 37 + 3);
+      const preWisp = f < 4;
+      const enabled = f < activeFilaments && (!reduced || f < 4);
+      const filStart = preWisp ? ease(t, -0.29, -0.21) : ease(t, -0.15, -0.09);
+      const filEnd = 1 - ease(t, 0.18 + 0.1 * seed, 0.44 + 0.12 * seed2);
+      const filLife = enabled ? filStart * filEnd : 0;
+
+      const baseAngle = (f / FILAMENT_COUNT) * tau + seed * 0.4;
+      const dir = f % 2 === 0 ? 1 : -1;
+      const whip = ease(t, -0.02, 0.36);
+
+      for (let k = 0; k < FILAMENT_SEGS; k++) {
+        const s = k / (FILAMENT_SEGS - 1);
+        const curlWave = Math.sin(s * Math.PI * 2.2 + f * 1.7 - motion * t * 9);
+        const angle =
+          baseAngle +
+          dir * (s * (1.55 + 0.85 * seed) + whip * 1.15 + motion * t * 2.1) +
+          0.38 * curlWave;
+        const wall = Math.max(0.24, sampleWallReach(wallReach, angle) - 0.08);
+
+        let r: number;
+        let y: number;
+        if (preWisp && t < -0.06) {
+          // Early footprint curling solar wisps rising gently off the pre-flare rim
+          r = Math.min(wall, footprint * (0.7 + 0.28 * seed + 0.22 * Math.sin(s * Math.PI)));
+          y = 0.03 + s * (0.36 + 0.28 * seed2) * ease(t, -0.29, -0.14);
+        } else {
+          // Descending helical filaments that curl outward into solar loops above the ground wave
+          const descendR =
+            footprint * (0.44 + 0.48 * seed + 0.18 * curlWave) + (1 - s) * 0.26 * footprint;
+          const waveCurlR =
+            footprint * 0.42 +
+            (maxWaveR * (0.68 + 0.28 * seed2) - footprint * 0.42) * (0.28 + 0.72 * s) * whip;
+          r = Math.min(wall, THREE.MathUtils.lerp(descendR, waveCurlR, whip));
+          const highY = THREE.MathUtils.lerp(
+            descendBottom + 0.04,
+            Math.min(topCeiling, descendBottom + 1.65 + 0.55 * seed),
+            s,
+          );
+          const loopY =
+            0.04 +
+            Math.sin(s * Math.PI) *
+              (0.38 + 0.52 * seed + 0.12 * curlWave) *
+              (1 - 0.45 * ease(t, 0.22, 0.54));
+          y = clamp(THREE.MathUtils.lerp(highY, loopY, whip), 0.028, height - 0.05);
+        }
+
+        const taper = Math.sin(s * Math.PI);
+        const halfW =
+          filLife <= 0.001
+            ? 0
+            : (0.06 + 0.08 * seed2) * footprint * taper * (1 - 0.35 * ease(t, 0.22, 0.52));
+        const sinA = Math.sin(angle);
+        const cosA = Math.cos(angle);
+        const twist = s * 2.4 + f;
+        const nx = cosA * Math.cos(twist) * halfW;
+        const ny = Math.sin(twist) * halfW * 0.85;
+        const nz = -sinA * Math.cos(twist) * halfW;
+        const cx = sinA * r;
+        const cz = cosA * r;
+
+        const alpha = clamp(
+          filLife * taper * opacity * crowdAlpha * (reduced ? 0.5 : 0.88),
+          0,
+          0.95,
+        );
+        const hot = (0.7 + 0.6 * (1 - s * 0.45)) * (1 - 0.55 * cool);
+        const rCol = 1.25 + 0.75 * hot;
+        const gCol = 0.35 + 0.92 * hot;
+        const bCol = 0.04 + 0.35 * Math.pow(clamp(hot - 0.3, 0, 1), 2);
+
+        const idx = start + k * 2;
+        pos.setXYZ(idx, cx - nx, Math.max(0.024, y - ny), cz - nz);
+        pos.setXYZ(idx + 1, cx + nx, Math.max(0.024, y + ny), cz + nz);
+        uv.setXY(idx, 0.18 + seed * 0.3, s * 1.4 - t * 2.1 * motion);
+        uv.setXY(idx + 1, 0.42 + seed * 0.3, s * 1.4 - t * 2.1 * motion);
+        col.setXYZW(idx, rCol, gCol, bCol, alpha);
+        col.setXYZW(idx + 1, rCol * 0.88, gCol * 0.74, bCol * 0.5, alpha * 0.75);
+      }
+    }
+
+    // --- 4. Weightless rising thermal plasma wisps during fast dissipation (zero explosion debris!) ---
+    const wispBase = filBase + FILAMENT_VERTS;
+    const activeWisps = reduced ? 0 : Math.max(6, Math.round(WISP_COUNT * (1 - 0.45 * crowd)));
+    for (let w = 0; w < WISP_COUNT; w++) {
+      const start = wispBase + w * WISP_SEGS * 2;
+      const seed = hash(w * 29 + 7);
+      const seed2 = hash(w * 43 + 19);
+      const age = t - (0.06 + 0.24 * seed);
+      const life =
+        w < activeWisps && age > 0 && age < 0.72
+          ? ease(age, 0, 0.1) * (1 - ease(age, 0.28, 0.72))
+          : 0;
+      const angle = w * 2.399963 + seed * 0.8;
+      const wall = Math.max(0.24, sampleWallReach(wallReach, angle) - 0.08);
+      const r0 = Math.min(wall, footprint * (0.2 + 0.95 * seed2));
+      const baseY = 0.05 + age * (0.55 + 0.55 * seed);
+      const len = (0.14 + 0.18 * seed2) * (0.5 + 0.5 * life);
+      const sinA = Math.sin(angle);
+      const cosA = Math.cos(angle);
+      for (let k = 0; k < WISP_SEGS; k++) {
+        const s = k / (WISP_SEGS - 1);
+        const sway = Math.sin(age * 9 + s * 3.4 + w) * 0.06;
+        const y = Math.min(height - 0.08, baseY + s * len);
+        const cx = sinA * r0 + cosA * sway;
+        const cz = cosA * r0 - sinA * sway;
+        const halfW = life <= 0.001 ? 0 : (0.016 + 0.014 * seed) * Math.sin(s * Math.PI);
+        const alpha = clamp(life * Math.sin(s * Math.PI) * opacity * crowdAlpha * 0.65, 0, 0.75);
+        const ember = 1 - ease(age, 0.12, 0.68);
+        const idx = start + k * 2;
+        pos.setXYZ(idx, cx - cosA * halfW, y, cz + sinA * halfW);
+        pos.setXYZ(idx + 1, cx + cosA * halfW, y, cz - sinA * halfW);
+        uv.setXY(idx, 0.2, s);
+        uv.setXY(idx + 1, 0.5, s);
+        col.setXYZW(idx, 1.35 * ember, 0.45 * ember * ember, 0.04 * ember, alpha);
+        col.setXYZW(idx + 1, 1.15 * ember, 0.28 * ember * ember, 0.02 * ember, alpha * 0.7);
+      }
+    }
+  }
+
+  private writeScorch(
+    t: number,
+    body: number,
+    opacity: number,
+    crowd: number,
+    wallReach: ArrayLike<number>,
+  ) {
+    const pos = this.ash.geometry.getAttribute("position");
+    const col = this.ash.geometry.getAttribute("color");
+    const uv = this.ash.geometry.getAttribute("uv");
+
+    const footprint = footprintFor(body);
+    const crowdReach = 1 - 0.2 * crowd;
+    const appear = ease(t, 0.0, 0.14);
+    const vanish = 1 - ease(t, 0.42, 1.05);
+    const ember = ease(t, 0.0, 0.08) * (1 - ease(t, 0.16, 0.68));
+    const maxR = clamp(1.35 * footprint, 1.15, 1.85) * crowdReach;
+
+    for (let j = 0; j < SCORCH_RINGS; j++) {
+      const f = j / (SCORCH_RINGS - 1);
+      for (let i = 0; i < SCORCH_COLS; i++) {
+        const u = i / SCORCH_AZ;
+        const a = u * tau;
+        const wall = Math.max(0.24, sampleWallReach(wallReach, a) - 0.05);
+        const ragged = 0.86 + 0.14 * Math.sin(a * 5 + 1.2) + 0.08 * Math.cos(a * 9);
+        const r = Math.min(wall, maxR * ragged * (0.04 + 0.96 * f));
+        const idx = j * SCORCH_COLS + i;
+        const sx = Math.sin(a) * r;
+        const sz = Math.cos(a) * r;
+        pos.setXYZ(idx, sx, 0.019, sz);
+        uv.setXY(idx, sx * 0.55 + 0.5, sz * 0.55 + 0.5);
+
+        const radialFade = 1 - ease(f, 0.62, 1.0);
+        const rimCrack = Math.exp(-(((f - 0.66) / 0.2) ** 2));
+        const alpha = clamp(appear * vanish * radialFade * opacity * 0.78, 0, 0.82);
+        // Dark charred soot body with cooling ember veins near the scorched rim
+        const glow = ember * (0.28 + 0.85 * rimCrack);
+        col.setXYZW(
+          idx,
+          0.03 + 1.15 * glow,
+          0.015 + 0.28 * glow * glow,
+          0.01 + 0.025 * glow * glow,
+          alpha,
         );
       }
     }
-    pos.needsUpdate = tint.needsUpdate = true;
+  }
+
+  update(frame: SunFireFrame) {
+    const { t, height, body, crown, plunge, opacity, reduced, crowd } = frame;
+    const wallReach = frame.wallReach ?? DEFAULT_WALL_REACH;
+    this.reduced = reduced;
+    this.lastWallReach = wallReach;
+    this.lastCrowd = crowd;
+
+    this.rays.visible = t >= -0.335 && t < 0.98;
+    if (this.rays.visible) {
+      this.rays.material.opacity = opacity * ease(t, -0.335, -0.28);
+      this.writeRays(t, height, body, crown, plunge, 1, reduced, crowd, wallReach);
+      this.rays.geometry.getAttribute("position").needsUpdate = true;
+      this.rays.geometry.getAttribute("color").needsUpdate = true;
+      this.rays.geometry.getAttribute("uv").needsUpdate = true;
+    }
+
+    this.ash.visible = t >= 0 && t < 1.05;
+    if (this.ash.visible) {
+      this.ash.material.opacity = opacity;
+      this.writeScorch(t, body, 1, crowd, wallReach);
+      this.ash.geometry.getAttribute("position").needsUpdate = true;
+      this.ash.geometry.getAttribute("color").needsUpdate = true;
+      this.ash.geometry.getAttribute("uv").needsUpdate = true;
+    }
   }
 }
