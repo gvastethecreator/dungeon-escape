@@ -261,18 +261,6 @@ function travel(target: HTMLElement, frames: Keyframe[], duration: number) {
   animation.oncancel = done;
   crossing = animation;
 }
-/** Sideways between pages of one level, in depth between levels. */
-export type Turn = "next" | "previous" | "deeper" | "back";
-const TURNS: Record<Turn, Keyframe> = {
-  next: { translate: "10px 0" },
-  previous: { translate: "-10px 0" },
-  deeper: { scale: 0.965 },
-  back: { scale: 1.035 },
-};
-export function turnPanel(target: HTMLElement, turn: Turn) {
-  travel(target, [{ opacity: 0.4, ...TURNS[turn] }, { opacity: 1 }], 180);
-}
-
 // Reveal the floor from the pocket map. The window changes size, never
 // the lettering or player marker. On close keep only a copy of the outgoing
 // plan so the real button and pocket map are immediately usable.

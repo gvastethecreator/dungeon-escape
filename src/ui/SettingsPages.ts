@@ -12,7 +12,7 @@ import { mapLanguage } from "../systems/BiomeIdentity";
 import { controls } from "./Controls";
 import { bindControlsTable } from "./Bindings";
 import { setToggleValue } from "./toggleValue";
-import { turnPanel } from "./Threshold";
+import { turnPane } from "./Motion";
 
 const el = (id: string) => document.getElementById(id)!;
 const button = (id: string) => el(id) as HTMLButtonElement;
@@ -300,15 +300,18 @@ export function bindSettingsPages() {
     (tab, i) =>
       (tab.onclick = () => {
         const active = tabs.findIndex((b) => b.getAttribute("aria-pressed") === "true");
-        for (const other of tabs) {
-          other.setAttribute("aria-pressed", String(other === tab));
-          el(other.getAttribute("aria-controls")!).hidden = other !== tab;
-        }
-        note("", "");
-        if (tab.dataset.settingsPage === "bindings") table();
-        sync();
-        if (i !== active)
-          turnPanel(el(tab.getAttribute("aria-controls")!), i < active ? "previous" : "next");
+        const page = (of: Element) => el(of.getAttribute("aria-controls")!);
+        const turn = () => {
+          for (const other of tabs) {
+            other.setAttribute("aria-pressed", String(other === tab));
+            page(other).hidden = other !== tab;
+          }
+          note("", "");
+          if (tab.dataset.settingsPage === "bindings") table();
+          sync();
+        };
+        if (i === active) turn();
+        else turnPane(panel, i < active ? "previous" : "next", tabs.map(page), turn);
       }),
   );
   welcome.addEventListener("menulanguage", () => {

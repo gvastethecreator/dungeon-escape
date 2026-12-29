@@ -21,7 +21,6 @@ body {
   #welcome-biome-picker,
   #welcome-profile,
   #end-overlay,
-  #end-results,
   #control-tuning,
   #hazard-status,
   .item-break,
@@ -44,7 +43,6 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
   #welcome-biome-picker,
   #welcome-profile,
   #end-overlay,
-  #end-results,
   #control-tuning,
   #hazard-status,
   .item-break,
@@ -133,7 +131,6 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
   transition-duration: var(--depart);
 }
 #end-overlay .end-card,
-#end-results,
 #control-tuning,
 #hazard-status,
 .item-break,
@@ -203,11 +200,8 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
   :root:not([data-reduce]) {
     /* The veil fades behind the commands. They come and go one by one, in Motion.ts. */
     [data-engine-mode="play"] #options-menu {
-      & #options-card {
-        @starting-style {
-          scale: var(--ahead);
-        }
-      }
+      &,
+      & #options-card,
       &.is-closing[hidden] #options-card {
         opacity: 1;
         scale: none;
@@ -216,7 +210,6 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
     #end-overlay[hidden] .end-card {
       scale: var(--ahead);
     }
-    #end-results,
     #control-tuning,
     #hazard-status,
     .item-break,
@@ -249,14 +242,51 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
     dialog.map-results > div {
       transition: scale var(--arrive) var(--settle);
     }
-    .play-hud > :is(.inventory, .play-progress, .run-timer, .map-panel, #gate-compass, #heart) {
-      transition:
-        opacity var(--arrive),
-        transform var(--arrive) var(--settle);
+    /* Each instrument comes and goes by itself, towards its own edge. */
+    .app-shell[data-engine-mode="play"] .play-hud {
+      --edge: -8px;
+      opacity: 1;
+      & > :is(.inventory, #heart) {
+        --edge: 8px;
+      }
+      & > :is(.inventory, .play-keys, .play-progress, .run-timer, .map-panel, #heart) {
+        transition:
+          opacity var(--arrive) var(--wait, 0ms),
+          translate var(--arrive) var(--wait, 0ms) var(--settle),
+          transform var(--arrive) var(--settle);
+        @starting-style {
+          opacity: 0;
+          translate: 0 var(--edge);
+        }
+      }
+      & > .play-keys {
+        --wait: 25ms;
+      }
+      & > .map-panel {
+        --wait: 50ms;
+      }
+      & > .inventory {
+        --wait: 75ms;
+      }
+    }
+    .app-shell[data-engine-mode="play"]:is(
+        .options-open,
+        [data-crossing],
+        [data-mode="dead"],
+        [data-mode="won"],
+        [data-run-intro-input-gate="true"]
+      )
+      .play-hud
+      > * {
+      --wait: 0ms;
+      opacity: 0;
+      translate: 0 var(--edge);
+      transition-duration: var(--depart);
     }
   }
 }
 
+/* The pause card is not listed: a delayed display would keep its old layout for a moment. */
 @media (prefers-reduced-motion: reduce) {
   body {
     --lift: 0px;
@@ -271,7 +301,6 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
     #welcome-profile,
     #welcome-leaderboard,
     #options-menu,
-    #options-card,
     #end-overlay,
     #end-overlay .end-card,
     #end-results,
@@ -307,7 +336,6 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
       #welcome-profile,
       #welcome-leaderboard,
       #options-menu,
-      #options-card,
       #end-overlay,
       #end-overlay .end-card,
       #end-results,

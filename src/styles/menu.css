@@ -677,53 +677,27 @@
     .biome-picker-option.is-denied {
       animation: map-deny 200ms var(--ease-out);
     }
-    /* The menu is a corridor. A level further in waits ahead, slightly smaller,
-       and a level left behind has already passed the player. Leaving runs the
-       same path backwards, and a second press turns it around midway. */
-    #welcome-screen :is(#welcome-biome-picker, #welcome-profile, #welcome-leaderboard) {
-      transition:
-        opacity 180ms var(--ease-out),
-        scale 220ms var(--settle),
-        display 130ms allow-discrete;
-      @starting-style {
-        opacity: 0;
-        scale: var(--ahead);
-      }
+    /* The menu is a corridor. A level further in waits ahead, slightly smaller, and a
+       level left behind has already passed the player. Motion.ts moves every piece by
+       itself. The surface only waits until the last one has left. */
+    #welcome-screen
+      :is(#welcome-home, #welcome-biome-picker, #welcome-profile, #welcome-leaderboard) {
+      opacity: 1;
+      scale: none;
+      transition: display 120ms allow-discrete;
       &[hidden],
       &#welcome-leaderboard:not(.is-expanded) {
-        opacity: 0;
-        scale: var(--ahead);
         pointer-events: none;
-        transition-duration: 120ms;
       }
     }
-    /* Keep #welcome-home free of transforms so fixed music/language controls stay at viewport corners. */
+    /* The title and the menu grow away from the line between them. The music and language
+       controls are fixed, so no ancestor of theirs may be transformed. */
     #welcome-screen #welcome-home {
-      transition:
-        opacity 180ms var(--ease-out),
-        display 130ms allow-discrete;
-      @starting-style {
-        opacity: 0;
-      }
       & > :not(#welcome-music-toggle, #menu-language) {
         transform-origin: 50% 0;
-        transition: scale 220ms var(--settle);
-        @starting-style {
-          scale: var(--behind);
-        }
       }
-      /* The title and the menu grow away from the line between them. */
       & > .welcome-brand {
         transform-origin: 50% 100%;
-      }
-      &[hidden] {
-        opacity: 0;
-        pointer-events: none;
-        transition-duration: 120ms;
-        & > :not(#welcome-music-toggle, #menu-language) {
-          scale: var(--behind);
-          transition-duration: 120ms;
-        }
       }
     }
   }

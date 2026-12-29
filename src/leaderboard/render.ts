@@ -1,5 +1,6 @@
 import "../styles/hall.css";
 import { formatTime } from "../ui/copy";
+import { turnScreen } from "../ui/Motion";
 import { getBiomeIdentity, mapLanguage, parseBiomeId } from "../systems/BiomeIdentity";
 import { biomeIdFromLabel, expandBiomeStars } from "../systems/BiomeUi";
 import type { LeaderboardEntry, PlayerBiomeStars } from "./contract";
@@ -114,11 +115,15 @@ export function renderWelcomeLeaderboard(options: WelcomeLeaderboardRenderOption
 }
 
 export function toggleHall(hall: HTMLElement, button: HTMLButtonElement) {
-  const expanded = hall.classList.toggle("is-expanded");
-  button.setAttribute("aria-expanded", String(expanded));
-  hall.inert = !expanded;
   const home = hall.ownerDocument.getElementById("welcome-home")!;
-  home.hidden = expanded;
+  const expanded = !hall.classList.contains("is-expanded");
+  const [from, to] = expanded ? [home, hall] : [hall, home];
+  turnScreen([from], to, expanded ? "deeper" : "back", () => {
+    hall.classList.toggle("is-expanded", expanded);
+    button.setAttribute("aria-expanded", String(expanded));
+    hall.inert = !expanded;
+    home.hidden = expanded;
+  });
   if (expanded) hall.querySelector<HTMLButtonElement>(".leaderboard-seed, #hall-back")?.focus();
   else button.focus();
   return expanded;

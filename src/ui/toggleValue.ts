@@ -1,4 +1,5 @@
 import { mapLanguage } from "../systems/BiomeIdentity";
+import { say } from "./Motion";
 
 const spanish: Record<string, string> = { HIGH: "ALTA", LOW: "BAJA", ON: "SÍ", OFF: "NO" };
 
@@ -12,7 +13,7 @@ export function setToggleValue(
   const value = button.querySelector<HTMLElement>("[data-toggle-value]");
   const state = on ? onLabel : offLabel;
   const label = mapLanguage === "es" ? (spanish[state] ?? state) : state;
-  if (value) value.textContent = label;
+  if (value) say(value, label);
   else button.textContent = label;
   button.classList.toggle("is-active", on);
   button.setAttribute("aria-pressed", String(on));

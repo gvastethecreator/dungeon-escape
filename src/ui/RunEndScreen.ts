@@ -21,6 +21,7 @@ import { getDungeonMood, type DungeonMood, type DungeonMoodId } from "../systems
 import { elements } from "./AppElements";
 import { BiomeScreenParticles } from "./BiomeScreenParticles";
 import { COPY, formatTime } from "./copy";
+import { say, turnPane } from "./Motion";
 import { RoundResultsController, type RoundResultsState } from "./RoundResultsController";
 
 export interface RunEndScreenPorts {
@@ -147,11 +148,20 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
   function revealDetails(open: boolean) {
     elements.endResults.hidden = !open;
     elements.endDetails.setAttribute("aria-expanded", String(open));
-    elements.endDetails.textContent =
-      (mapLanguage === "es" ? "Detalles" : "Run details") + (open ? " −" : " +");
+    say(
+      elements.endDetails,
+      (mapLanguage === "es" ? "Detalles" : "Run details") + (open ? " −" : " +"),
+    );
   }
   elements.endDetails.addEventListener("click", () => {
-    revealDetails(elements.endResults.hasAttribute("hidden"));
+    const open = elements.endResults.hasAttribute("hidden");
+    const card = elements.endDetails.closest<HTMLElement>(".end-card")!;
+    const all = (selector: string) => [...card.querySelectorAll<HTMLElement>(selector)];
+    const stay = all(
+      ".relic-crest, #end-title, #end-copy, .end-scoreboard > div, #end-details, .end-leaderboard-form, .end-actions button",
+    );
+    const parts = all("#end-results, #end-leaderboard-delta, .end-treasure");
+    turnPane(card, open ? "deeper" : "back", parts, () => revealDetails(open), stay);
   });
 
   const death = new DeathScreen(() => {

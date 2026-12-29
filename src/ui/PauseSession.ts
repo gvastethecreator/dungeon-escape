@@ -7,7 +7,7 @@ import type { FirstPersonController } from "../player/FirstPersonController";
 import { input } from "./Controls";
 import { elements } from "./AppElements";
 import { mountSettings } from "./SettingsPages";
-import { turnPanel } from "./Threshold";
+import { enterPieces, leavePieces, say, turnPane } from "./Motion";
 import { COPY } from "./copy";
 
 export interface PauseSessionPorts {
@@ -92,12 +92,27 @@ export class PauseSession {
   }
 
   setPane(pane: "menu" | "settings", restoreFocus = true): void {
-    elements.shell.dataset.pausePane = pane;
-    elements.optionsSettings.setAttribute("aria-expanded", String(pane === "settings"));
+    const turn = () => {
+      elements.shell.dataset.pausePane = pane;
+      elements.optionsSettings.setAttribute("aria-expanded", String(pane === "settings"));
+    };
+    const { optionsCard: card, optionsTitle: title } = elements;
+    if (restoreFocus && this.open && this.ports.run.engineMode === "play")
+      turnPane(
+        card,
+        pane === "menu" ? "back" : "deeper",
+        [
+          ...card.querySelectorAll<HTMLElement>(
+            ".options-kicker, .options-ledger, .pause-commands, #options-settings-back, #pause-settings",
+          ),
+        ],
+        turn,
+        [title],
+      );
+    else turn();
     if (this.ports.run.engineMode !== "play") return;
-    if (restoreFocus) turnPanel(elements.optionsCard, pane === "menu" ? "back" : "deeper");
     if (pane === "settings") {
-      elements.optionsTitle.textContent = COPY.pause.settings;
+      say(title, COPY.pause.settings);
       if (restoreFocus)
         elements.optionsCard
           .querySelector<HTMLButtonElement>('[data-settings-page][aria-pressed="true"]')!
@@ -105,7 +120,7 @@ export class PauseSession {
       return;
     }
     if (this.open) {
-      elements.optionsTitle.textContent = COPY.pause.title;
+      say(title, COPY.pause.title);
       elements.optionsLedger.textContent = this.ports.ledger();
       elements.optionsKicker.textContent = this.ports.run.kicker;
     }
@@ -131,6 +146,8 @@ export class PauseSession {
       return;
     }
     if (run.playing && this.open !== open) audio.setPauseMusic(open);
+    if (this.open !== open && !open) leavePieces([elements.optionsCard], "deeper");
+    const opening = open && !this.open;
     // The docked editor shares this host. Only animate an actual pause exit.
     elements.optionsMenu.classList.toggle("is-closing", this.open && !open);
     this.open = open;
@@ -153,6 +170,7 @@ export class PauseSession {
     if (open) {
       mountSettings(false);
       this.setPane("menu", false);
+      if (opening) enterPieces([elements.optionsCard], "deeper");
       controller.setEnabled(false);
       controller.releasePointerLock();
       audio.setPaused(true);

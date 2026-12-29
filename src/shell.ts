@@ -24,6 +24,7 @@ import { startWelcomeInput } from "./ui/MenuInput";
 import { renderBiomePicker } from "./ui/BiomePicker";
 import { installUiSurfaceGuard } from "./ui/UiSurfaceGuard";
 
+import { turnScreen } from "./ui/Motion";
 import { closeThreshold, lightThreshold } from "./ui/Threshold";
 
 if (import.meta.env.PROD) {
@@ -61,6 +62,7 @@ const leaderboardStatus = element<HTMLElement>("leaderboard-status");
 const leaderboardRetry = element<HTMLButtonElement>("leaderboard-retry");
 const hallToggle = element<HTMLButtonElement>("welcome-hall-toggle");
 const profileBack = element<HTMLButtonElement>("welcome-profile-back");
+const picker = element("welcome-biome-picker");
 const continueButton = element<HTMLButtonElement>("welcome-continue");
 const boot = element<HTMLElement>("boot-screen");
 const bootFill = element<HTMLElement>("boot-fill");
@@ -76,8 +78,11 @@ const shellEvents = new AbortController();
 bindSettingsPages();
 function showHome(): void {
   const wasProfileOpen = !welcomeProfile.hidden;
-  welcomeHome.hidden = false;
-  welcomeProfile.hidden = true;
+  turnScreen([welcomeProfile, picker], welcomeHome, "back", () => {
+    welcomeHome.hidden = false;
+    welcomeProfile.hidden = true;
+    picker.hidden = true;
+  });
   welcomeLeaderboard.hidden = false;
   welcomeContent.classList.add("is-ranked");
   if (!wasProfileOpen) {
@@ -95,11 +100,13 @@ function showHome(): void {
 }
 
 function showProfile(): void {
-  welcomeHome.hidden = true;
-  welcomeProfile.hidden = false;
-  welcomeLeaderboard.hidden = false;
-  welcomeContent.classList.add("is-ranked");
-  mountSettings(true);
+  turnScreen([welcomeHome], welcomeProfile, "deeper", () => {
+    welcomeHome.hidden = true;
+    welcomeProfile.hidden = false;
+    welcomeLeaderboard.hidden = false;
+    welcomeContent.classList.add("is-ranked");
+    mountSettings(true);
+  });
 }
 
 async function refreshLeaderboard(): Promise<void> {
@@ -235,7 +242,6 @@ async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise
   }
 }
 
-const picker = element("welcome-biome-picker");
 const back = element("biome-picker-back");
 function shellSound(cue: "metal" | "toggle" | "select" | "back") {
   const cues = { metal: "metal", toggle: "uiToggle", select: "uiSelect", back: "uiBack" } as const;
@@ -246,7 +252,6 @@ back.addEventListener(
   () => {
     shellSound("back");
     audio.setMusicTrack("menu");
-    picker.hidden = true;
     showHome();
     element("welcome-new").focus();
   },
@@ -271,13 +276,15 @@ function bindRouteButton(id: string): void {
           shellSound("select");
 
           const grid = element("biome-picker-grid");
-          renderBiomePicker(grid, player, (biome) => {
-            shellSound("select");
-            void loadRuntime({ type: "descent", biome });
+          turnScreen([welcomeHome], picker, "deeper", () => {
+            renderBiomePicker(grid, player, (biome) => {
+              shellSound("select");
+              void loadRuntime({ type: "descent", biome });
+            });
+            welcomeHome.hidden = true;
+            welcomeLeaderboard.hidden = true;
+            picker.hidden = false;
           });
-          welcomeHome.hidden = true;
-          welcomeLeaderboard.hidden = true;
-          picker.hidden = false;
           grid.querySelector<HTMLButtonElement>("button:enabled")?.focus();
         });
         return;

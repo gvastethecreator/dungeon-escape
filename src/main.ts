@@ -208,7 +208,7 @@ import { createRunEndScreen } from "./ui/RunEndScreen";
 import type { LeaderboardEntry, PlayerBiomeStars } from "./leaderboard/contract";
 import { biomeCampaignFloorCount, biomeCampaignParams, nextBiomeId } from "./systems/BiomeCampaign";
 import { CAMPAIGN_ORDER, mapLanguage, parseBiomeId, type BiomeId } from "./systems/BiomeIdentity";
-import { settle } from "./ui/Motion";
+import { settle, turnScreen } from "./ui/Motion";
 import { closeThreshold, holdThreshold, turnMap } from "./ui/Threshold";
 import { renderBiomePicker as fillBiomePicker } from "./ui/BiomePicker";
 import { uploadEnemyAtlas } from "./world/EnemyAtlasUpload";
@@ -1007,11 +1007,14 @@ function recordCampaignBiomeClear(biomeId: BiomeId): void {
 }
 
 function showPlayerProfileEditor(): void {
-  elements.welcomeHome.hidden = true;
-  elements.welcomeBiomePicker.hidden = true;
-  elements.welcomeProfile.hidden = false;
-  syncWelcomeLeaderboardVisibility();
-  mountSettings(true);
+  const { welcomeHome, welcomeBiomePicker, welcomeProfile } = elements;
+  turnScreen([welcomeHome, welcomeBiomePicker], welcomeProfile, "deeper", () => {
+    welcomeHome.hidden = true;
+    welcomeBiomePicker.hidden = true;
+    welcomeProfile.hidden = false;
+    syncWelcomeLeaderboardVisibility();
+    mountSettings(true);
+  });
 }
 
 function focusWelcomeEntry(): void {
@@ -1064,9 +1067,12 @@ function setWelcomeOpen(open: boolean): void {
 
 function showWelcomeHome(): void {
   const wasProfileOpen = !elements.welcomeProfile.hidden;
-  elements.welcomeHome.hidden = false;
-  elements.welcomeProfile.hidden = true;
-  elements.welcomeBiomePicker.hidden = true;
+  const { welcomeHome, welcomeBiomePicker, welcomeProfile } = elements;
+  turnScreen([welcomeProfile, welcomeBiomePicker], welcomeHome, "back", () => {
+    welcomeHome.hidden = false;
+    welcomeProfile.hidden = true;
+    welcomeBiomePicker.hidden = true;
+  });
   syncWelcomeLeaderboardVisibility();
   syncWelcomeMusic();
   if (!wasProfileOpen) {
@@ -1090,10 +1096,13 @@ function renderBiomePicker(): void {
 }
 
 function showBiomePicker(): void {
-  elements.welcomeHome.hidden = true;
-  elements.welcomeProfile.hidden = true;
-  elements.welcomeBiomePicker.hidden = false;
-  renderBiomePicker();
+  const { welcomeHome, welcomeBiomePicker, welcomeProfile } = elements;
+  turnScreen([welcomeHome, welcomeProfile], welcomeBiomePicker, "deeper", () => {
+    welcomeHome.hidden = true;
+    welcomeProfile.hidden = true;
+    welcomeBiomePicker.hidden = false;
+    renderBiomePicker();
+  });
   syncWelcomeLeaderboardVisibility();
   syncWelcomeMusic();
   elements.biomePickerGrid.querySelector<HTMLButtonElement>("button:enabled")?.focus();
