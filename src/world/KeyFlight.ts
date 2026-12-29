@@ -50,6 +50,7 @@ export function holdKey(
   rank: number,
   urgency: number,
   reduced: boolean,
+  elapsed: number,
 ) {
   // Integrate the hand at the same cadence as flight. A sharp input
   // turns along the shortest arc, even when the direction crosses -Z.
@@ -59,12 +60,15 @@ export function holdKey(
   }
   turn.setFromUnitVectors(hand.aim, forward.copy(aim));
   const steps = Math.max(1, Math.ceil(dt * 120 - 1e-8));
+  // A release can split a frame. Only follow the player up to that
+  // instant; the remainder already belongs to the airborne key.
+  const share = elapsed > 0 ? dt / (dt + elapsed) : 1;
   let pull = 0;
   for (let i = 1; i <= steps; i++) {
     const u = i / steps;
     if (hand.eye.distanceToSquared(player) > 9) handEye.copy(player);
-    else handEye.copy(hand.eye).lerp(player, u);
-    handAim.copy(hand.aim).applyQuaternion(partial.identity().slerp(turn, u));
+    else handEye.copy(hand.eye).lerp(player, u * share);
+    handAim.copy(hand.aim).applyQuaternion(partial.identity().slerp(turn, u * share));
     pull = poseKey(
       hand,
       dt / steps,
@@ -81,8 +85,8 @@ export function holdKey(
       i === steps,
     );
   }
-  hand.eye.copy(player);
-  hand.aim.copy(aim);
+  hand.eye.copy(handEye);
+  hand.aim.copy(handAim);
   hand.time = t;
   return pull;
 }
@@ -249,7 +253,7 @@ function poseKey(
     .addScaledVector(forward, -0.42 * depth * (1 - cast));
   light.intensity =
     key.baseLightIntensity + (reduced ? 0 : strength + catchLight * (final ? 3.8 : 0.47));
-  burst.play(t + 0.33 * smooth(t, 0.26, 0.67), rank, point, reduced, hand.connection);
+  burst.play(t + 0.33 * smooth(t, 0.26, 0.67), rank, point, reduced, hand.connection, eye);
   return reduced ? 0 : pull;
 }
 
@@ -268,12 +272,15 @@ export class KeyFlights {
     pickup: undefined as StaticPickupActor | undefined,
     distance: 0,
     speed: 0,
+    carry: 0,
     scale: 0,
     order: 0,
     start: new T.Quaternion(),
     point: new T.Vector3(),
   }));
 
+  private readonly viewer = new T.Vector3();
+  private readonly previous = new T.Vector3();
   private serial = 0;
   private following?: (typeof this.flights)[number];
 
@@ -324,7 +331,7 @@ export class KeyFlights {
   launch(
     p: StaticPickupActor,
     settle: boolean,
-    aim: T.Vector3Like,
+    hand: Readonly<KeyHand>,
     elapsed: number,
     reduced: boolean,
   ) {
@@ -339,14 +346,24 @@ export class KeyFlights {
     destination.z -= s * x + c * 0.72;
     destination.y = i < 2 ? 2.02 : 1.1;
     f.point.copy(body.position).add(p.object.position);
-    if (settle || !this.field || !f.route.plan(this.field, f.point, this.front, destination, aim)) {
+    // Carry the hand's velocity through release. An advancing player
+    // can otherwise overtake the bow before it clears the first bend.
+    const { aim, velocity } = hand;
+    const carry = Math.min(8, velocity.length());
+    if (
+      settle ||
+      !this.field ||
+      !f.route.plan(this.field, f.point, this.front, destination, aim, velocity)
+    ) {
       this.seat(p);
       return;
     }
     f.pickup = p;
     f.order = ++this.serial;
     f.probes = 0;
-    f.distance = f.speed = 0;
+    f.distance = 0;
+    f.speed = f.carry = carry;
+    f.route.viewer = this.viewer;
     f.scale = body.scale.x;
     f.start.copy(body.quaternion);
     if (elapsed > 1e-8) this.integrate(elapsed, reduced, false, f);
@@ -375,18 +392,23 @@ export class KeyFlights {
 
   // Bound the swept chord even at low frame rates. The integrator uses
   // the same 120 Hz steps at 30, 60 and 120 Hz, including banking.
-  step(dt: number, reduced: boolean, settle: boolean) {
-    this.integrate(dt, reduced, settle);
+  step(dt: number, reduced: boolean, settle: boolean, player: T.Vector3Like) {
+    this.previous.copy(this.viewer);
+    this.viewer.copy(player);
+    if (this.flights.some((f) => f.pickup)) this.integrate(dt, reduced, settle, undefined, player);
   }
   private integrate(
     dt: number,
     reduced: boolean,
     settle: boolean,
     only?: (typeof this.flights)[number],
+    player?: T.Vector3Like,
   ) {
     const steps = Math.max(1, Math.ceil(dt * 120));
-    for (let i = 0; i < steps; i++)
+    for (let i = 0; i < steps; i++) {
+      if (player) this.viewer.copy(this.previous).lerp(player, (i + 1) / steps);
       this.advance(dt / steps, reduced, settle, i === steps - 1, only);
+    }
   }
 
   private advance(
@@ -397,7 +419,7 @@ export class KeyFlights {
     only?: (typeof this.flights)[number],
   ) {
     if (!settle && dt <= 0) return;
-    flight: for (const f of this.flights) {
+    for (const f of this.flights) {
       const p = f.pickup;
       if (!p || (only && only !== f)) continue;
       const k = p.keySignal!,
@@ -409,7 +431,7 @@ export class KeyFlights {
       before.subVectors(f.point, r.at(d - 0.64, before)).normalize();
       const turn = before.z * dir.x - before.x * dir.z;
       const speed = Math.min(18, 8 + r.length * 0.09) * (1 - 0.42 * Math.abs(turn));
-      const launch = 2.2 + 2.4 * Math.sqrt(d);
+      const launch = Math.max(f.carry, 2.2 + 2.4 * Math.sqrt(d));
       const brake = 1.12 + 4.9 * Math.sqrt(remaining);
       const target = Math.min(speed, launch + smooth(d, 3, 9) * speed, brake);
       f.speed = T.MathUtils.damp(f.speed, target, 32, dt);
@@ -422,7 +444,10 @@ export class KeyFlights {
         while (!clear.clear(f.point, position.x, position.z, 0.18)) {
           if (travel - d < 0.001) {
             f.speed = 0;
-            continue flight;
+            // Keep tracking the viewer and wake while the door opens.
+            travel = d;
+            r.at(d, position);
+            break;
           }
           travel = (d + travel) * 0.5;
           r.at(travel, position);

@@ -137,12 +137,19 @@ export function keyBurst(biome: BiomeId, material: T.MeshBasicMaterial) {
       }
     }
   }
+  // Compress the stone tether and the travelling wake the same way
+  // near the eye. A soft limit keeps the tail moving as it catches up.
+  function reach(span: number, gap: number) {
+    const limit = Math.max(0, gap - 0.42);
+    return span <= limit ? span : limit + 0.14 * Math.tanh((span - limit) / 0.14);
+  }
   function play(
     t: number,
     power: number,
     position: T.Vector3,
     reduced: boolean,
     connected: number,
+    eye: T.Vector3,
   ) {
     root.visible = !reduced && t < 1;
     if (!root.visible) {
@@ -156,7 +163,8 @@ export function keyBurst(biome: BiomeId, material: T.MeshBasicMaterial) {
     // A dash can leave the stand several metres behind. Break the tether
     // from that end so it cannot stretch across the player's whole view.
     const span = start.distanceTo(end);
-    if (span > 1.35) start.lerp(end, 1 - (1.35 + 0.3 * Math.tanh((span - 1.35) / 0.3)) / span);
+    const length = span > 1.35 ? 1.35 + 0.3 * Math.tanh((span - 1.35) / 0.3) : span;
+    if (span) start.lerp(end, 1 - reach(length, eye.distanceTo(end)) / span);
     thread(
       t,
       power,
@@ -211,7 +219,10 @@ export function keyBurst(biome: BiomeId, material: T.MeshBasicMaterial) {
     root.visible = alpha > 0;
     if (!root.visible) return;
     flakes.mesh.visible = false;
-    const span = Math.min(distance, 1.48);
+    const length = Math.min(distance, 1.48);
+    const span = route.viewer
+      ? reach(length, route.at(distance, tip).distanceTo(route.viewer))
+      : length;
     for (let i = 0; i <= steps; i++) {
       const u = 1 - i / steps;
       route.at(distance - span * (1 - u), tip).sub(origin);

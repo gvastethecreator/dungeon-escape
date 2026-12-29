@@ -189,9 +189,10 @@ export class ItemMotion {
         take.rank!,
         this.urgency,
         reduced,
+        elapsed,
       );
       if (finish < 1) return;
-      this.keys.launch(p, settle, forward, elapsed, reduced);
+      this.keys.launch(p, settle, this.keyHand, elapsed, reduced);
     }
     if (settle || finish >= 1) {
       this.pending.shift();

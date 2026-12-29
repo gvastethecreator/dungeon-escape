@@ -1824,7 +1824,7 @@ export class DungeonWorld {
         }
       }
       const settle = damage >= resolve || gateDescent;
-      this.itemMotion.keys.step(delta, this.reducedMotion, settle);
+      this.itemMotion.keys.step(delta, this.reducedMotion, settle, player);
       const urgent = nearestThreat < 4 || damage > 0 || this.dashGuard > 0 || !!shotgunFire;
       do {
         const take = this.itemMotion.step(

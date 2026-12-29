@@ -58,6 +58,11 @@ export class KeyRoute {
   private readonly path = points(this.bends.length * 9);
   private readonly lengths = new Float64Array(this.path.length);
   private readonly tangents = points(this.path.length);
+  // Shared by the mesh, wake and tracking camera. Updated in world space
+  // at the same simulation time as the flight.
+  viewer?: Vector3Like;
+  private readonly release = new Vector3();
+  private blend = 0;
   private count = 0;
   length = 0;
   private add(p: Vector3, tangent?: Vector3) {
@@ -74,7 +79,14 @@ export class KeyRoute {
     this.path[this.count++]!.copy(p);
   }
 
-  plan(field: EnemyPathField, start: Vector3, front: Vector3, lock: Vector3, aim: Vector3Like) {
+  plan(
+    field: EnemyPathField,
+    start: Vector3,
+    front: Vector3,
+    lock: Vector3,
+    aim: Vector3Like,
+    velocity?: Vector3,
+  ) {
     const clear = field.clearance;
     const bends = this.bends;
     this.length = this.count = 0;
@@ -117,18 +129,34 @@ export class KeyRoute {
       // the player, round the right shoulder instead of crossing the eye.
       lead.set(aim.x, 0, aim.z).normalize();
       const back = Math.max(0, -lead.dot(sample.subVectors(target, start).normalize()));
-      sample.set(-lead.z, 0, lead.x);
-      lead
-        .multiplyScalar(1.08)
-        .addScaledVector(sample, 1.32 * back)
-        .add(start);
-      if (
-        clear.clear(start, lead.x, lead.z, 0.24, true) &&
-        clear.clear(lead, target.x, target.z, 0.24, true)
-      ) {
+      // Leave enough room to finish the cast before rounding the first
+      // corner. Shorten the lead if the full throw would hit masonry.
+      const speed = velocity ? Math.hypot(velocity.x, velocity.z) : 0;
+      const extension = Math.min(0.38 * speed, start.distanceTo(target) * 0.55, 3);
+      const fits = (extra: number) => {
+        sample
+          .set(-lead.z, 0, lead.x)
+          .multiplyScalar((1.32 * back) / (1 + extra))
+          .addScaledVector(lead, 1.08 + extra)
+          .add(start);
+        if (
+          !clear.clear(start, sample.x, sample.z, 0.24, true) ||
+          !clear.clear(sample, target.x, target.z, 0.24, true)
+        )
+          return false;
         bends[0]!.copy(start);
-        bends[1]!.copy(lead);
+        bends[1]!.copy(sample);
         first = 1;
+        return true;
+      };
+      if (!fits(extension) && extension > 0 && fits(0)) {
+        let lo = 0,
+          hi = extension;
+        for (let i = 0; i < 9; i++) {
+          const mid = (lo + hi) / 2;
+          if (fits(mid)) lo = mid;
+          else hi = mid;
+        }
       }
     }
     this.add(start);
@@ -187,6 +215,14 @@ export class KeyRoute {
       }
     }
     this.add(lock);
+    // Start with the hand's tangent, then join the planned chord with
+    // matching velocity. u*(1-u)^2 peaks at 4/27. Stay inside the spare
+    // 2 cm of swept clearance, including on a throw against a wall.
+    this.blend = 0;
+    if (velocity && velocity.lengthSq() && this.count > 1) {
+      this.release.copy(velocity).normalize().sub(this.tangents[0]!);
+      this.blend = Math.min(this.lengths[1]!, 0.52, 0.13 / this.release.length());
+    }
     return true;
   }
 
@@ -206,8 +242,24 @@ export class KeyRoute {
       .lerpVectors(this.path[lo]!, this.path[hi]!, t * t * (3 - 2 * t))
       .addScaledVector(this.tangents[lo]!, span * t * (1 - t) * (1 - t))
       .addScaledVector(this.tangents[hi]!, -span * t * t * (1 - t));
+    if (distance < this.blend)
+      out.addScaledVector(this.release, distance * (1 - distance / this.blend) ** 2);
     const air = smooth(distance, 0, 1.8) * smooth(this.length - distance, 0, 2);
     out.y += air * (cruise - out.y);
+    // A player can intercept any bend, even after the throw. Lift the
+    // whole local arc over the eye, leaving the swept floor path and
+    // both endpoints intact. The trail follows the same continuous arc.
+    const eye = this.viewer;
+    if (eye) {
+      const dx = eye.x - out.x,
+        dz = eye.z - out.z;
+      const gap = dx * dx + dz * dz;
+      if (gap < 1.1 ** 2) {
+        const lift = 1 - smooth(Math.sqrt(gap), 0.05, 1.1);
+        const fade = smooth(distance, 0, 0.92) * smooth(this.length - distance, 0, 1);
+        out.y += Math.max(0, Math.min(eye.y + 0.64, 2.1) - out.y) * lift * fade;
+      }
+    }
     return out;
   }
 }
