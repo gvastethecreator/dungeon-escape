@@ -2,6 +2,7 @@ import { HEART, heartLabel } from "../game/Hearts";
 import { mapLanguage } from "../systems/BiomeIdentity";
 import { elements } from "./AppElements";
 import { Heart } from "./Heart";
+import { PER_ROW } from "./HeartArt";
 
 export const heart = new Heart(elements.playVitals);
 
@@ -31,6 +32,7 @@ export function showResolve(health: number, count: number): void {
   if (previous >= 0) revealHud(display);
   previous = health;
   display.classList.toggle("is-low", health <= 30);
+  display.classList.toggle("is-wide", count > PER_ROW / 2);
   const value = health / HEART;
   display.setAttribute("aria-valuemax", String(count));
   display.setAttribute("aria-valuenow", String(value));

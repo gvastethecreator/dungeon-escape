@@ -8,6 +8,15 @@ import {
   createTimeFreezeRelic,
 } from "../src/world/ItemFactory";
 import { createKey } from "../src/world/KeyKit";
+import {
+  KEY_BIOME_PROFILES,
+  KEY_BIOME_SHADER_FACTORY_ID,
+  keyBiomeFlightEmissive,
+  keyBiomeHoldEmissive,
+  keyBiomeIdleEmissive,
+} from "../src/world/KeyBiomeFinish";
+import { listBiomeIds } from "../src/systems/BiomeIdentity";
+import { getShaderProgramModeRegistry } from "../src/systems/ShaderProgramMode";
 import { KEY_ORDER } from "../src/ui/copy";
 import { createDungeonMaterials } from "../src/world/MaterialLibrary";
 
@@ -336,6 +345,32 @@ describe("image-sculpted magic family v2", () => {
     }
     expect(plinths.size).toBe(4);
     expect(signatures.size).toBe(4);
+  });
+
+  test("key and plinth biome finishes span all twelve biomes without extra draw cost or glare", () => {
+    const materials = createDungeonMaterials({ compact: true });
+    const biomes = listBiomeIds();
+    expect(biomes).toHaveLength(12);
+    expect(getShaderProgramModeRegistry().supports(KEY_BIOME_SHADER_FACTORY_ID, "glsl")).toBe(true);
+    expect(getShaderProgramModeRegistry().supports(KEY_BIOME_SHADER_FACTORY_ID, "tsl")).toBe(true);
+    const roughnessByBiome = new Map<string, number>();
+    for (const biome of biomes) {
+      expect(KEY_BIOME_PROFILES[biome]).toBeDefined();
+      const key = createKey("bone", materials, biome);
+      expect(meshesOf(key.root)).toHaveLength(5);
+      expect(materialCount(key.root)).toBeLessThanOrEqual(3);
+      expect(key.finish.userData.keyBiome).toBe(biome);
+      expect(key.plinth.material.userData.keyBiome).toBe(biome);
+      expect(keyBiomeIdleEmissive(biome, 1)).toBeLessThan(2.5);
+      expect(keyBiomeHoldEmissive(biome, 1, 1, 1, 4, false)).toBeLessThan(3.2);
+      expect(keyBiomeFlightEmissive(biome, 1, 1)).toBeLessThan(2.8);
+      roughnessByBiome.set(biome, key.plinth.material.roughness);
+    }
+    expect(roughnessByBiome.get("ash")!).toBeGreaterThan(roughnessByBiome.get("frost")! + 0.15);
+    expect(roughnessByBiome.get("ash")!).toBeGreaterThan(roughnessByBiome.get("sunken")! + 0.15);
+    expect(KEY_BIOME_PROFILES.backrooms.pointLightScale).toBeLessThan(
+      KEY_BIOME_PROFILES.ancient.pointLightScale,
+    );
   });
 
   test("boss and shrine crystals use separate silhouettes and action anchors", () => {

@@ -1461,8 +1461,9 @@ export class DungeonWorld {
         this.blast.room = this.shotRoom;
         this.blast.seed = this.elapsed * 17.13 + player.x * 3.1 + player.z;
         this.shotgunBlastVfx?.triggerBlast(this.blast);
-        // Input follows the effects tick. Light the stone on the first flash frame too.
-        this.updateLocalLight(player);
+        // Input follows the effects tick. Light the stone on the first flash
+        // frame unless the caller runs syncLocalLight once after stepRun.
+        if (!this.localLightDeferred) this.updateLocalLight(player);
         this.shotgunFireScratch.position.x = muzzle.x;
         this.shotgunFireScratch.position.y = muzzle.y;
         this.shotgunFireScratch.position.z = muzzle.z;
@@ -1895,6 +1896,12 @@ export class DungeonWorld {
   }
 
   private ambientTime = 0;
+  private localLightDeferred = false;
+
+  syncLocalLight(viewerPosition?: THREE.Vector3Like, camera?: THREE.PerspectiveCamera): void {
+    this.localLightDeferred = false;
+    this.updateLocalLight(viewerPosition ?? this.idleViewer, camera);
+  }
 
   updatePowerMatter(delta: number, viewer: THREE.Vector3Like, player: ControllerState): void {
     this.matter?.update(
@@ -1918,6 +1925,7 @@ export class DungeonWorld {
     shellPort?: THREE.Object3D,
     camera?: THREE.PerspectiveCamera,
     player?: ControllerState,
+    deferLight = false,
   ): void {
     this.elapsed += delta;
     const ambientDelta = this.powers.timeFreezeSeconds > 0 ? 0 : delta;
@@ -1991,7 +1999,8 @@ export class DungeonWorld {
         liquidSurfaces: runtime.liquidKit?.surfaces ?? null,
       });
       this.handLight.copy(handLight ?? viewer);
-      this.updateLocalLight(viewer, camera);
+      this.localLightDeferred = deferLight;
+      if (!deferLight) this.updateLocalLight(viewer, camera);
     }
   }
 

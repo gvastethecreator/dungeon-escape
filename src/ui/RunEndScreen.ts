@@ -10,6 +10,7 @@ import type { PlayRuntimeSnapshot, PlayRuntimeState } from "../game/PlayRuntime"
 import { isLeaderboardEligible, type RunSource } from "../game/RunSource";
 import { loadLeaderboard } from "../leaderboard/client";
 import { computeLeaderboardScore } from "../leaderboard/contract";
+import { queueEscape } from "../leaderboard/pending";
 import { DeathScreen } from "./DeathScreen";
 import { createEscapeScore } from "./EscapeScore";
 import type { FirstPersonController } from "../player/FirstPersonController";
@@ -79,8 +80,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
   function showMapScore(seconds: number, distance: number, next: HTMLButtonElement) {
     if (ports.practice || !isLeaderboardEligible(run.source)) return () => true;
     if (!ports.visualQa && run.mood) recordMapBest(run.mood.id, seconds);
-    scoreForm.show(escape(seconds, distance), next);
-    return scoreForm.leave;
+    return scoreForm.show(escape(seconds, distance), next);
   }
 
   function renderEndLeaderboardComparison(state: RoundResultsState): void {
@@ -104,21 +104,6 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
       roundResults.save(entry.rank, entry.score, renderEndLeaderboardComparison);
     });
   }
-
-  // A player may reach the final map from an older unsigned checkpoint.
-  elements.endOverlay.addEventListener(
-    "click",
-    (event) => {
-      if (
-        event.target instanceof Element &&
-        event.target.closest(".end-actions button") &&
-        !scoreForm.leave()
-      ) {
-        event.stopPropagation();
-      }
-    },
-    true,
-  );
 
   /** Keep the next run disabled until its biome unlocks. */
   function setEndNextBiomeDisabled(label = COPY.end.nextRun): void {
@@ -297,6 +282,11 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
   return {
     death,
     prepareVictory,
+    queueFinalScore(seconds: number, distance: number) {
+      // Unsigned players still choose their name in the results form.
+      const playerName = profile.current.name;
+      if (playerName) queueEscape({ ...escape(seconds, distance), playerName });
+    },
     showDeath: () => showEndOverlay("dead", true),
     closeEndOverlay,
     showEndOverlay,

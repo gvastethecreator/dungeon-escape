@@ -2498,7 +2498,12 @@ export class StaticDungeonScene {
     }
   }
 
-  private registerSolidBounds(bounds: THREE.Box3, cell: GridCell, shadowOnly = false): void {
+  private registerSolidBounds(
+    bounds: THREE.Box3,
+    cell: GridCell,
+    shadowOnly = false,
+    shadowScale = 1,
+  ): void {
     if (bounds.isEmpty()) return;
     // Inset the solid slightly so decorative edges and fat AABBs do not glue the
     // player to a prop after a jump. Keep a usable core for low crates/benches.
@@ -2535,8 +2540,8 @@ export class StaticDungeonScene {
       this.queueStaticContactShadowPlacement({
         x: (minX + maxX) * 0.5,
         z: (minZ + maxZ) * 0.5,
-        width: maxX - minX,
-        depth: maxZ - minZ,
+        width: (maxX - minX) * shadowScale,
+        depth: (maxZ - minZ) * shadowScale,
         shadowOnly,
       });
     }
@@ -4267,8 +4272,12 @@ export class StaticDungeonScene {
     const keyRooms = keyPlacements.map((placement) => placement.room);
     for (const placement of keyPlacements) {
       const { keyId } = placement;
-      const keyVisual = createKey(keyId, this.materials, this.activeMood.id);
-      keyVisual.plinth.material = this.litProp(keyVisual.plinth.material);
+      const keyVisual = createKey(keyId, this.materials, this.activeMood.id, {
+        floorMap: this.surfaceMaterials.corridor.floor.map,
+        detailMap:
+          this.surfaceMaterials.corridor.wall.aoMap ?? this.surfaceMaterials.corridor.floor.aoMap,
+        lightGrid: this.lightGrid,
+      });
       keyVisual.root.userData.floorIndex = runtime.floorIndex;
       keyVisual.root.userData.catalogKey = `floor:${runtime.floorIndex}:key:${keyId}`;
       const p = gridToWorld(dungeon, placement.cell, this.tileSize);
@@ -4280,7 +4289,12 @@ export class StaticDungeonScene {
         fitAncientFootprint(bounds, "pedestal");
         bounds.translate(keyVisual.root.position);
       }
-      this.registerSolidBounds(bounds, placement.cell);
+      this.registerSolidBounds(
+        bounds,
+        placement.cell,
+        false,
+        this.activeMood.id === "ancient" ? 1 : 1.42,
+      );
       keyVisual.light.userData.keyLight = true;
       const pickup: StaticPickupActor = {
         floorIndex: runtime.floorIndex,

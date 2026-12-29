@@ -8,6 +8,7 @@ import { getDungeonMood } from "../src/systems/DungeonMood";
 import { SceneTextureRegistry } from "../src/systems/SceneTextureRegistry";
 import { ControlCurseVfx } from "../src/world/ControlCurseVfx";
 import { CullBrandVfx } from "../src/world/CullBrandVfx";
+import { createForgedIronTextureSet } from "../src/world/HazardTileSystem";
 import { createLuminousWardGoldMaterial } from "../src/world/LuminousWardMaterial";
 import { MobilityBoostVfx } from "../src/world/MobilityBoostVfx";
 import { TimeFreezeVfx } from "../src/world/TimeFreezeVfx";
@@ -45,6 +46,27 @@ function installCanvasDocument(): () => void {
 }
 
 describe("runtime texture owners", () => {
+  test("keeps spike samplers stable when the plate maps finish decoding with smoothing off", () => {
+    const restoreDocument = installCanvasDocument();
+    const textureSink = new SceneTextureRegistry(false);
+    const ownedTextures = new Set<THREE.Texture>();
+    try {
+      const maps = createForgedIronTextureSet(32, { active: true, textureSink, ownedTextures });
+      expect(textureSink.diagnostics().pending).toBe(4);
+      for (const texture of Object.values(maps)) {
+        const filters = [texture.magFilter, texture.minFilter];
+        expect(filters).toEqual([THREE.LinearFilter, THREE.LinearMipmapLinearFilter]);
+        texture.image = { width: 8, height: 8 };
+        textureSink.markRenderable(texture);
+        expect([texture.magFilter, texture.minFilter]).toEqual(filters);
+      }
+      expect(textureSink.diagnostics().pending).toBe(0);
+    } finally {
+      for (const texture of ownedTextures) texture.dispose();
+      restoreDocument();
+    }
+  });
+
   test("keeps luminous reward maps owned by the template material", () => {
     const restoreDocument = installCanvasDocument();
     try {

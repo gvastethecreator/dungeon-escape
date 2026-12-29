@@ -31,12 +31,19 @@ function persist(): void {
   updateMenu();
 }
 
-export async function saveEscape(score: LeaderboardSubmissionInput) {
+/** Preserve a signed escape without starting a request during the exit walk. */
+export function queueEscape(score: LeaderboardSubmissionInput) {
   pending.set(score.runId, score);
-  sending.add(score.runId);
   persist();
+}
+
+export async function saveEscape(score: LeaderboardSubmissionInput) {
+  sending.add(score.runId);
+  const queued = pending.get(score.runId);
+  if (queued) updateMenu();
+  else queueEscape(score);
   try {
-    const { entry } = await submitLeaderboardEntry(score);
+    const { entry } = await submitLeaderboardEntry(queued ?? score);
     pending.delete(score.runId);
     return entry;
   } finally {

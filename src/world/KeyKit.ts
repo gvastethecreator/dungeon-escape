@@ -2,6 +2,14 @@ import { loadModel } from "./LoadModel";
 import { softenCloseLight } from "./CloseLight";
 import { keyBurst } from "./KeyBurst";
 import { ancientPalette } from "../systems/AncientPalette";
+import { lightRoomProp, type BiomeDecorMaterial } from "./BiomeDecorMaterial";
+import {
+  adaptKeyMaterial,
+  adaptPlinthMaterial,
+  keyBiomePointLightIntensity,
+  keyBiomeSocketGlowOpacity,
+  type KeyBiomeRoomContext,
+} from "./KeyBiomeFinish";
 import * as THREE from "three";
 
 import type { KeyId } from "../ui/copy";
@@ -63,24 +71,32 @@ function gaze(geometry: THREE.BufferGeometry) {
   };
 }
 
-export function createKey(id: KeyId, _materials: DungeonMaterials, biome: BiomeId = "ancient") {
+export function createKey(
+  id: KeyId,
+  _materials: DungeonMaterials,
+  biome: BiomeId = "ancient",
+  room?: KeyBiomeRoomContext,
+) {
   const effectColor = inlay[biome],
     root = new THREE.Group(),
     keyAssembly = new THREE.Group();
   root.name = id + " key";
   const body = part("key-" + id);
-  const finish = body.material;
-  if (id === "iron") finish.emissive.setRGB(0.41, 0.48, 0.56);
-  else finish.emissive.setScalar(0.15);
-  softenCloseLight(finish, new THREE.Uniform(0.76));
+  const finish = adaptKeyMaterial(body.material, id, biome, room);
+  body.material = finish;
   keyAssembly.add(body);
   keyAssembly.position.y = 1.39;
   const plinth = part("plinth-" + id);
   plinth.castShadow = plinth.receiveShadow = true;
-  if (id === "iron") plinth.material.emissive.setRGB(0.28, 0.33, 0.4);
-  else plinth.material.emissive.setScalar(0.095);
-  const glow = socketLight(effectColor);
-  const light = new THREE.PointLight(effectColor, 0.91, 4.6, 1.25);
+  let plinthMaterial: BiomeDecorMaterial = plinth.material;
+  if (room?.lightGrid) {
+    plinthMaterial = lightRoomProp(plinthMaterial, room.lightGrid, true);
+    softenCloseLight(plinthMaterial);
+    plinthMaterial.fog = true;
+  }
+  plinth.material = adaptPlinthMaterial(plinthMaterial, id, biome, room);
+  const glow = socketLight(effectColor, keyBiomeSocketGlowOpacity(biome));
+  const light = new THREE.PointLight(effectColor, keyBiomePointLightIntensity(biome), 4.6, 1.25);
   light.position.set(-0.24, 1.64, 0.55);
   const burst = keyBurst(biome, glow.material);
   root.add(plinth, glow, keyAssembly, light, burst.root);
@@ -93,6 +109,7 @@ export function createKey(id: KeyId, _materials: DungeonMaterials, biome: BiomeI
     glow,
     burst,
     finish,
+    biome,
     gaze: id === "eye" ? gaze(body.geometry) : undefined,
     effectColor,
     baseLightIntensity: light.intensity,
@@ -100,7 +117,7 @@ export function createKey(id: KeyId, _materials: DungeonMaterials, biome: BiomeI
   };
 }
 
-function socketLight(color: number) {
+function socketLight(color: number, opacity: number) {
   const vents = new THREE.LatheGeometry(
     [
       new THREE.Vector2(15, 0),
@@ -124,7 +141,7 @@ function socketLight(color: number) {
       side: THREE.DoubleSide,
       vertexColors: true,
       transparent: true,
-      opacity: 0.72,
+      opacity,
       depthWrite: false,
     }),
   );

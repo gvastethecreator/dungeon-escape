@@ -7,6 +7,7 @@ import { KEY_ORDER, type KeyId } from "../ui/copy";
 import type { BiomeId } from "../systems/BiomeIdentity";
 import type { DungeonMaterials } from "./MaterialLibrary";
 import { inlay, lockKey } from "./KeyKit";
+import { adaptGateLockMaterial } from "./KeyBiomeFinish";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // In metres. The clear aperture is 67.7% of the outer lid width.
@@ -112,10 +113,14 @@ export function createGate(
   root.userData.rhythm = rhythm;
   stone.push(box(3.84, 4.4, 0.08, 0, 2.2, -1.13), box(2.32, 0.91, 1.4, 0, 3.94, -0.4));
   const arch: THREE.BufferGeometry[] = [];
+  const spring = 2,
+    radius = 1.39,
+    thickness = 0.49;
+  const archClearance = spring + radius - thickness / 2;
   // Taper each voussoir around the spring line. Stagger the front faces.
   for (let i = -6; i <= 6; i++) {
     const a = (i * Math.PI) / 13;
-    const h = i === 0 ? 0.64 : 0.49;
+    const h = i === 0 ? 0.64 : thickness;
     const brick = new THREE.BoxGeometry(0.33, h, 1.31);
     const v = brick.getAttribute("position");
     for (let j = 0; j < v.count; j++) v.setX(j, v.getX(j) * (1 + v.getY(j) / 1.38));
@@ -123,8 +128,8 @@ export function createGate(
       brick
         .rotateZ(-a)
         .translate(
-          1.39 * Math.sin(a),
-          2 + 1.39 * Math.cos(a),
+          radius * Math.sin(a),
+          spring + radius * Math.cos(a),
           0.014 * Math.sin(i * 21) + (i ? -0.085 : 0.03),
         ),
     );
@@ -132,7 +137,7 @@ export function createGate(
   for (const side of [-1, 1]) {
     for (let i = 0; i < 10; i++) {
       const edge =
-        i < 5 ? 1.14 : Math.max(0.3, Math.sqrt(Math.max(0, 1.39 ** 2 - ((i - 5) * 0.42) ** 2)));
+        i < 5 ? 1.14 : Math.max(0.3, Math.sqrt(Math.max(0, radius ** 2 - ((i - 5) * 0.42) ** 2)));
       const w = 1.9 - edge;
       stone.push(box(w, 0.429, 1.49, side * (edge + w / 2), 0.22 + i * 0.439, -0.34));
       if (i < 5)
@@ -251,10 +256,14 @@ export function createGate(
   // Merge once and keep the shared atlas on the source meshes.
   const keys = KEY_ORDER.map(lockKey);
   const parts = keys.map((key) => key.geometry);
-  const metal = keys[0]!.material.clone();
-  metal.vertexColors = true;
-  metal.emissiveMap = metal.map;
-  metal.emissive.setScalar(0.47);
+  const metalSource = keys[0]!.material.clone();
+  metalSource.vertexColors = true;
+  metalSource.emissiveMap = metalSource.map;
+  const metal = adaptGateLockMaterial(
+    metalSource,
+    biome,
+    wall ? { floorMap: wall.map, detailMap: wall.aoMap } : undefined,
+  );
   const mechanism = new THREE.Mesh(mergeGeometries(parts), metal);
   mechanism.name = "Turning keys";
   const geo = mechanism.geometry;
@@ -264,6 +273,7 @@ export function createGate(
     facing = normals.clone();
   const colors = new THREE.BufferAttribute(new Float32Array(positions.count * 3), 3);
   geo.setAttribute("color", colors);
+  const lowerRowStart = parts[0]!.index!.count + parts[1]!.index!.count;
   const offsets = [0];
   for (const g of parts) offsets.push(offsets.at(-1)! + g.getAttribute("position").count);
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.56, 0.4), 2);
@@ -285,6 +295,8 @@ export function createGate(
     seal.position.z = 0.232 + tension * 0.035;
     leaf.position.y = 3.19 * travel + kick;
     root.userData.opening = leaf.position.y;
+    let upperMin = Infinity,
+      lowerMin = Infinity;
     for (let i = 0; i < 4; i++) {
       const side = i % 2 ? 1 : -1;
       const age = t - i * 0.31;
@@ -318,20 +330,24 @@ export function createGate(
         const dx = original.getX(j);
         const dy = a * (h - 0.082) - b * original.getZ(j);
         const dz = hinge + b * h + a * original.getZ(j);
-        positions.setXYZ(
-          j,
-          x + scale * (dx * c - dy * s),
-          y + scale * (dy * c + dx * s),
-          z + scale * dz,
-        );
+        const py = y + scale * (dy * c + dx * s);
+        positions.setXYZ(j, x + scale * (dx * c - dy * s), py, z + scale * dz);
+        if (i < 2) upperMin = Math.min(upperMin, py);
+        else lowerMin = Math.min(lowerMin, py);
         const nx = facing.getX(j);
         const ny = a * facing.getY(j) - b * facing.getZ(j);
         const nz = b * facing.getY(j) + a * facing.getZ(j);
         normals.setXYZ(j, nx * c - ny * s, ny * c + nx * s, nz);
-        const glint = 1 + 0.45 * ny - 0.25 * nx + 2 * pulse;
+        const glint = 0.88 + 0.22 * ny - 0.12 * nx + 0.58 * pulse;
         colors.setXYZ(j, glint, glint, glint);
       }
     }
+    // The bows fit behind the arch but project through the thinner wall above.
+    // Retire each row only once its lowest point is inside the stone.
+    const clearance = archClearance - leaf.position.y;
+    const first = upperMin >= clearance ? lowerRowStart : 0;
+    geo.setDrawRange(first, geo.index!.count - first);
+    mechanism.visible = lowerMin < clearance;
     bolts.instanceMatrix.needsUpdate = true;
     colors.needsUpdate = positions.needsUpdate = normals.needsUpdate = true;
   }

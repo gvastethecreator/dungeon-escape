@@ -349,6 +349,8 @@ function configureForgedIronTexture(
 ): THREE.Texture {
   texture.name = name;
   texture.userData.sourcePath = sourcePath;
+  // Keep plate relief trilinear. Decode can finish between WebGPU sampling and sampler declaration.
+  texture.userData.stoneRelief = true;
   texture.colorSpace = colorSpace;
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(1.08, 1.08);

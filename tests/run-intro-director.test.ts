@@ -229,6 +229,12 @@ describe("run intro director", () => {
     ]);
     expect(port.restoreCount).toBe(1);
     expect(port.lastPresentation).toBeNull();
+
+    port.events.length = 0;
+    await director.start(request({ skip: true, fromGate: true }));
+    expect(port.events).toContain("fade:opaque:true:260:loader=true");
+    expect(port.events).toContain("fade:clear:false:300:loader=false");
+    expect(port.restoreCount).toBe(2);
   });
 
   test("returns to Welcome if the corridor is unavailable", async () => {

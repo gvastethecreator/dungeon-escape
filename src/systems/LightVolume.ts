@@ -57,7 +57,8 @@ export class LightVolume {
   begin(mood: DungeonMoodId, time = 0) {
     this.ports.elements.fill(0);
     this.ports.elements[7] = time;
-    this.ports.elements[15] = mood === "molten" || mood === "ash" ? 1 : 0;
+    // Signed room response in glow.w. Hot ash scatters above zero, wet tissue below.
+    this.ports.elements[15] = mood === "inferno" ? -1 : mood === "molten" || mood === "ash" ? 1 : 0;
     this.threshold.w = 0;
     this.flame.w = 0;
     this.lights.length = 0;

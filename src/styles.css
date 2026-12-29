@@ -2480,6 +2480,25 @@ kbd {
     0 1px #100b05,
     0 2px 3px #000;
 }
+/* Keep both lines above the shards, including their upward kick before they fall. */
+body {
+  --break-size: clamp(58px, 10vh, 105px);
+  --break-inset: 8dvh;
+  --break-rise: 72px;
+}
+body:has(.play-vitals.is-wide) {
+  --break-inset: 23dvh;
+}
+:where(body:has(.play-vitals.is-wide)) #interaction-prompt {
+  --bottom: calc(50dvh - var(--break-inset));
+}
+body:has(.item-break:not([hidden]) .break-fragment) {
+  --break-inset: calc(8dvh + var(--break-size) + var(--break-rise));
+}
+:where(body:has(.item-break:not([hidden]) :is(.break-line:not(:empty), .break-fragment)))
+  #interaction-prompt {
+  --bottom: calc(50dvh - var(--break-inset) - 2 * var(--type-label));
+}
 #interaction-prompt kbd {
   padding: 0;
   min-width: 0;
@@ -3177,7 +3196,7 @@ body:has(.item-break:not([hidden]) .break-line:not(:empty)) .pickup-feedback {
   position: fixed;
   pointer-events: none;
   left: 50%;
-  bottom: 8%;
+  bottom: var(--break-inset);
   transform: translateX(-50%);
   z-index: 61;
   text-align: center;
@@ -3192,15 +3211,18 @@ body:has(.item-break:not([hidden]) .break-line:not(:empty)) .pickup-feedback {
 }
 .break-pieces {
   position: absolute;
-  width: clamp(58px, 10vh, 105px);
+  width: var(--break-size);
   aspect-ratio: 1;
   left: 50%;
-  bottom: calc(100% + 30px);
+  top: calc(100% + var(--break-rise));
   transform: translateX(-50%);
 }
 @media (min-width: 900px) {
   body:has(.pickup-feedback.is-active) .break-pieces {
     margin-left: -300px;
+  }
+  body:has(.play-vitals.is-wide) .break-pieces {
+    margin-left: 18vw;
   }
 }
 .break-fragment {

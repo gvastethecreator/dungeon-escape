@@ -1,5 +1,6 @@
 import { KEY_ORDER, type KeyId } from "../ui/copy";
 import { keyField, KeyRoute } from "./KeyRoute";
+import { keyBiomeFlightEmissive, keyBiomeHoldEmissive } from "./KeyBiomeFinish";
 import * as T from "three";
 import type { StaticPickupActor } from "./StaticDungeonScene";
 import { shotScenery, shotSurface, type ShotgunRoom } from "./ShotgunSurface";
@@ -139,8 +140,7 @@ export function holdKey(
   glow.material.opacity = key.baseGlowOpacity;
   glow.scale.y = 0.01 * (1 - 0.99 * smooth(t, 0.09, 0.35));
   glow.visible = t < 0.33;
-  finish.emissiveIntensity =
-    1.85 + draw * 0.95 + (reduced ? 0 : (final ? 6 : 0.9 + strength) * catchLight + cast * 1.7);
+  finish.emissiveIntensity = keyBiomeHoldEmissive(key.biome, draw, catchLight, cast, rank, reduced);
   light.position
     .set(0, 1.16, 0)
     .lerp(point, draw)
@@ -302,7 +302,7 @@ export class KeyFlights {
       body.scale.setScalar(T.MathUtils.lerp(f.scale, 0.4, air));
       k.light.position.copy(body.position);
       k.light.intensity = k.baseLightIntensity * (1 + 0.45 * air) * (1 - seat);
-      k.finish.emissiveIntensity = 4.4 + air * (1.6 + seat * 4);
+      k.finish.emissiveIntensity = keyBiomeFlightEmissive(k.biome, air, seat);
       k.burst.trail(r, travel, p.object.position, reduced ? 0 : air * (1 - seat) * 0.85);
     }
   }

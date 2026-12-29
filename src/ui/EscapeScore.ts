@@ -53,10 +53,9 @@ export function createEscapeScore(profile: { current: PlayerProfile }, syncName:
   } = elements;
   const label = form.querySelector("label")!;
   const list = form.querySelector("ol")!;
-  let leave: (() => boolean) | undefined;
 
   function close() {
-    leave = undefined;
+    name.value = "";
     form.hidden = true;
     form.onsubmit = null;
     name.oninput = null;
@@ -132,20 +131,20 @@ export function createEscapeScore(profile: { current: PlayerProfile }, syncName:
         try {
           entry = await saveEscape(submission);
         } catch {
-          if (leave === finish) {
+          if (form.onsubmit === onSubmit) {
             const failure = es ? "No se guardó el puntaje de " : "Score not saved for ";
             retry(failure + submission.playerName + " · " + score);
           }
           return;
         }
-        if (leave !== finish) return;
+        if (form.onsubmit !== onSubmit) return;
         ranked = true;
         saved?.(entry);
         showRank(list, entry, [], es);
         if (!saved && entry.rank <= LEADERBOARD_MAX_LIMIT) {
           void loadLeaderboard(entry.rank + 1)
             .then(({ entries }) => {
-              if (leave === finish) showRank(list, entry, entries, es);
+              if (form.onsubmit === onSubmit) showRank(list, entry, entries, es);
             })
             .catch(() => {
               // The creation response already contains the authoritative rank.
@@ -163,19 +162,21 @@ export function createEscapeScore(profile: { current: PlayerProfile }, syncName:
       }
     }
 
-    function finish() {
-      if (!request && !send()) return false;
-      leave = undefined;
-      return true;
-    }
-    leave = finish;
-    form.onsubmit = (event) => {
+    function onSubmit(event: SubmitEvent) {
       event.preventDefault();
       send();
-    };
+    }
+    form.onsubmit = onSubmit;
     if (profile.current.name) send();
     else if (form.checkVisibility()) name.focus();
+
+    // Only the intermediate map's Next map button also confirms a name.
+    return function submitForNextMap() {
+      if (form.onsubmit !== onSubmit || (!request && !send())) return false;
+      close();
+      return true;
+    };
   }
 
-  return { show, close, leave: () => leave?.() ?? true };
+  return { show, close };
 }

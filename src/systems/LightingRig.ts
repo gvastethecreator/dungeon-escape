@@ -345,8 +345,11 @@ export class LightingRig {
     const flutter = (flameStrength(this.elapsed, 0, reducedMotion) - 1) * burn;
     this.playerFill.color.copy(this.cool).lerp(this.flame, burn);
     this.playerBeam.color.copy(this.playerFill.color);
-    this.playerFill.distance = 4.4 + 7.6 * burn + (clarity ? 3 : 0);
-    this.playerBeam.distance = 4.7 + 8.3 * burn + (clarity ? 7 : 0);
+    // Inferno has long unlit approaches. Carry the cool reflection across the
+    // lane, keeping the sides darker and handing both lights back to the torch.
+    const unlit = this.mood.id === "inferno" ? 1 - burn : 0;
+    this.playerFill.distance = 4.4 + 7.6 * burn + 5.6 * unlit + (clarity ? 3 : 0);
+    this.playerBeam.distance = 4.7 + 8.3 * burn + 8 * unlit + (clarity ? 7 : 0);
     this.target.copy(player);
     this.forwardScratch.set(0, 0, -1);
     if (viewForward) {
@@ -403,7 +406,9 @@ export class LightingRig {
         this.camera.updateProjectionMatrix();
       }
     }
-    const lanternMul = THREE.MathUtils.clamp(lanternIntensityMultiplier, 0.05, 1.75);
+    // Fade the extra return early in the wick curve so it doesn't stack with fire.
+    const returnGain = clarity ? 1 : 1 + 1.7 * unlit ** 3;
+    const lanternMul = THREE.MathUtils.clamp(lanternIntensityMultiplier * returnGain, 0.05, 1.75);
     const boost = (clarity ? 4.6 : 1) * (1 + flutter);
     // The short, cool fill recedes as the hand flame takes over.
     this.playerFill.intensity = THREE.MathUtils.damp(

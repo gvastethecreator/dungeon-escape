@@ -264,7 +264,7 @@ function buildScores(): Record<AudioAssetId, AudioAssetDefinition> {
       ["", 0.54],
       ["-near", 0.57],
       ["-chase", 1.56],
-      ["-gate", 0.9],
+      ["-gate", biome === "inferno" ? 0.48 : 0.9],
     ] as const) {
       assets[bed + suffix] = {
         file: bed + (suffix === "-gate" ? "-portal" : suffix) + ".ogg",

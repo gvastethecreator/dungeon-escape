@@ -254,9 +254,16 @@ export class PlayStatusHud {
     this.ports.shotgun.value.setAttribute(
       "aria-label",
       mapLanguage === "es"
-        ? (equipped ? remaining + " cartuchos cargados" : "Sin escopeta") +
-            (unlimited ? ", reserva ilimitada" : ", " + spare + " de reserva")
-        : (equipped ? remaining + " shotgun shells remaining" : "shotgun unequipped") +
+        ? (equipped
+            ? remaining === 1
+              ? "1 cartucho cargado"
+              : remaining + " cartuchos cargados"
+            : "Sin escopeta") + (unlimited ? ", reserva ilimitada" : ", " + spare + " de reserva")
+        : (equipped
+            ? remaining === 1
+              ? "1 shotgun shell remaining"
+              : remaining + " shotgun shells remaining"
+            : "shotgun unequipped") +
             (unlimited ? ", unlimited reserve" : spare ? ", " + spare + " spare" : ""),
     );
   }

@@ -104,13 +104,13 @@ Use `GameAudio.setMusicTrack` once per screen on entry. Use `setPauseMusic(open)
 | Obsidian  | 108 | 30 × 3/4        |    50 s | 0.81 / 0.57 / 0.64                          |
 | Sunken    |  80 | 18 × 4/4        |    54 s | 0.79 / 0.59 / 0.68                          |
 | Fungal    | 120 | 24 × 7/8        |    42 s | 0.85 / 0.60 / 0.63                          |
-| Inferno   | 150 | 64 × 4/4        | 102.4 s | 0.96 / 0.91 / 0.91                          |
+| Inferno   | 150 | 64 × 4/4        | 102.4 s | 1.10 / 1.17 / 1.26                          |
 
 ## Playback
 
-`BiomeScore` fades layers on the next quarter note. Late decodes enter at the exploration loop's phase. The table gives multipliers for the exploration part only. The part stays at unity until the requested layer is ready. The near layer adds a relative 0.57. Pursuit keeps that layer and adds 1.56. The fourth key opens the gate, replacing both threat layers with a 0.90 response. The combined signal passes through a 0.54 gain into the music bus. Music bypasses the spatial room and retains the player's volume and mute settings. The existing mix ducks music and ambience to 66% for 450 ms on important cues including the pursuer warning, damage and gate.
+`BiomeScore` fades layers on the next quarter note. Late decodes enter at the exploration loop's phase. The table gives multipliers for the exploration part only. The part stays at unity until the requested layer is ready. The near layer adds a relative 0.57. Pursuit keeps that layer and adds 1.56. The fourth key opens the gate, replacing both threat layers with a 0.90 response (0.48 in Inferno to keep the low riff in front). The combined signal passes through a 0.54 gain into the music bus. Music bypasses the spatial room and retains the player's volume and mute settings. The existing mix ducks music and ambience to 66% for 450 ms on important cues including the pursuer warning, damage and gate.
 
-All four stereo loops decode at 22,050 Hz on higher-rate devices. Inferno loads three loops on entry (51.68 MiB of PCM) and requests the fourth when the gate opens (68.91 MiB total). Its music drops to 54% for nearby warnings, spoken lines and gate breaths. Changing tracks drops cached music outside the active set. The outgoing source holds its own audio during the 550 ms fade.
+All four stereo loops decode at 22,050 Hz on higher-rate devices. Inferno loads three loops on entry (51.68 MiB of PCM) and requests the fourth when the gate opens (68.91 MiB total). Its music drops to 54% for nearby warnings, spoken lines and gate breaths. Gunfire uses the usual 66% cue dip on this score without the initial 32% cut. In Inferno, player lines play at 1.5 times their usual gain. During a line the shotgun report plays at 0.16 and the pump at 0.42 instead of 1 and 0.92. The low impact and enemy warnings keep their existing levels. Changing tracks drops cached music outside the active set. The outgoing source holds its own audio during the 550 ms fade.
 
 ## Rebuild
 

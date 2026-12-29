@@ -10,6 +10,7 @@ export interface RunIntroRequest {
   readonly seed: string;
   readonly runSource?: RunSource;
   readonly skip: boolean;
+  readonly fromGate?: boolean;
   readonly reducedMotion: boolean;
 }
 
@@ -252,11 +253,11 @@ export class RunIntroDirector {
   async #runSkipped(operation: RunOperation): Promise<RunIntroResult> {
     const signal = operation.controller.signal;
     operation.failureStage = "build";
-    // Explicit skips have no corridor over the swap.
+    // The gate walk already ended in black. Take over that frame before the old floor can show.
     await this.#port.fade(
       "opaque",
       {
-        instant: operation.request.reducedMotion,
+        instant: operation.request.reducedMotion || operation.request.fromGate === true,
         durationMs: FADE_TO_BLACK_MS,
         showLoader: true,
       },

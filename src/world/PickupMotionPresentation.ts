@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { ensurePickupMaterialOwnership } from "./ItemFactory";
 import { isFlatPickup } from "./ItemShape";
+import { keyBiomeIdleEmissive } from "./KeyBiomeFinish";
 import type { StaticPickupActor } from "./StaticDungeonScene";
 
 export const POSES = 12;
@@ -55,12 +56,13 @@ export function updateIdlePickupMotion(pickup: StaticPickupActor, frame: PickupM
       1.74,
       0.58 * Math.cos(yaw) + 0.43 * Math.sin(yaw),
     );
+    // The worn atlas needs the same distance response on all four thin shafts.
     const far = THREE.MathUtils.smoothstep(
       Math.hypot(frame.player.x - obj.position.x, frame.player.z - obj.position.z),
-      3,
-      9,
+      2.1,
+      4.15,
     );
-    key.finish.emissiveIntensity = 1.85 + 6 * far;
+    key.finish.emissiveIntensity = keyBiomeIdleEmissive(key.biome, far);
     key.restYaw = body.rotation.y;
     key.gaze?.(Math.sin(yaw - body.rotation.y));
   }

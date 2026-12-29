@@ -14,7 +14,7 @@ const bpm: Record<string, number> = {
   backrooms: 90,
   inferno: 150,
 };
-// These arrangements leave room for the incoming part by pulling back the melody.
+// Balance the bed against the incoming part. Inferno carries the low riff in the bed.
 const bedLevels: Partial<Record<AudioAssetId, Record<Exclude<State, "calm">, number>>> = {
   "music-biome-obsidian": { near: 0.81, chase: 0.57, gate: 0.64 },
   "music-biome-sunken": { near: 0.79, chase: 0.59, gate: 0.68 },
@@ -27,7 +27,7 @@ const bedLevels: Partial<Record<AudioAssetId, Record<Exclude<State, "calm">, num
   "music-biome-frost": { near: 0.73, chase: 0.56, gate: 0.64 },
   "music-biome-molten": { near: 0.8, chase: 0.61, gate: 0.68 },
   "music-biome-backrooms": { near: 0.78, chase: 0.56, gate: 0.63 },
-  "music-biome-inferno": { near: 0.96, chase: 0.91, gate: 0.91 },
+  "music-biome-inferno": { near: 1.1, chase: 1.17, gate: 1.26 },
 };
 type State = "calm" | "near" | "chase" | "gate";
 

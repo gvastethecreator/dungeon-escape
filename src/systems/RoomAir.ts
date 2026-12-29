@@ -266,6 +266,12 @@ const trace = /* glsl */ `
   // existing radiance so unlit surfaces still converge to true black.
   float middle = smoothstep(3.8,8.8,range);
   sight += middle*0.013/(0.006+value);
+  // Inferno's dark albedo loses the approaching silhouette before the fog wall.
+  // Recover existing light only on the approach, leaving the hands and horizon alone.
+  if(glow.w<0.0){
+    float approach = smoothstep(1.8,4.9,range)*(1.0-smoothstep(8.5,12.5,range));
+    sight += approach*(1.0-fire)*0.064/(0.007+value);
+  }
   float occlusion = 1.0-0.79*contact*fire;
   // Roll off the combined key light and torch before the display curve.
   // Keep one gain across RGB so the metal retains its colour.

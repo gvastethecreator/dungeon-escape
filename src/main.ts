@@ -1366,7 +1366,7 @@ const runIntroDirector = new RunIntroDirector({
 /** The menu and the results dialog both hand off their live corridor. */
 function startPlayWithSeed(
   seed: string,
-  options: { runSource?: RunSource; restore?: RunResumeActivationPlan } = {},
+  options: { runSource?: RunSource; restore?: RunResumeActivationPlan; fromGate?: boolean } = {},
 ): Promise<RunIntroResult> {
   audio.startPlayerRun();
   const normalizedSeed = seed.trim() || makeSeed();
@@ -1381,6 +1381,7 @@ function startPlayWithSeed(
     seed: normalizedSeed,
     runSource: options.runSource,
     skip: launchConfig.skipRunIntro,
+    fromGate: options.fromGate,
     reducedMotion: REDUCED_MOTION_QUERY.matches,
   };
   const trace = openDungeonLoadTrace();
@@ -3642,7 +3643,7 @@ function crossed(final: boolean) {
         releasePassage();
         forcedPlayMoodId = mood;
         document.body.dataset.biomeId = mood;
-        void startPlayWithSeed(rootSeed, { runSource, restore });
+        void startPlayWithSeed(rootSeed, { runSource, restore, fromGate: true });
       });
     },
   );
@@ -3984,7 +3985,8 @@ function stepRun(
     }
     runHud.shotgunPumpRemaining = worldUpdate.shotgunPumpRemaining;
     if (effects.sessionChanged) {
-      domainBridge.syncSession(playRuntime.snapshot());
+      const snapshot = playRuntime.snapshot();
+      domainBridge.syncSession(snapshot);
       // Persist the escape on the winning step, before retiring the checkpoint.
       // The walk and the results screen can both be interrupted by a reload.
       if (
@@ -3996,7 +3998,8 @@ function stepRun(
       ) {
         const id = resolveActiveMood(dungeon).id;
         recordCampaignBiomeClear(id);
-        recordMapBest(id, playRuntime.snapshot().runSeconds - mapProgress.startSeconds);
+        recordMapBest(id, snapshot.runSeconds - mapProgress.startSeconds);
+        endings.queueFinalScore(snapshot.runSeconds, player.distanceTravelled);
       }
       if (effects.endOverlay) localRunSave.flush();
       else localRunSave.schedule();
@@ -4329,16 +4332,8 @@ function frame(now: number): void {
       playView.shellPort,
       camera,
       player,
+      true,
     );
-    world.airLight.sampleAir(viewer.x, viewer.z, spill);
-    const fire = world.isShotgunEquipped ? 0 : world.handTorchBurn;
-    const light = Math.min(1, fire * 0.68 + spill.r + spill.g * 0.35);
-    warmth += (light - warmth) * (1 - Math.exp(-frameDelta * 2.4));
-    const step = Math.round(warmth * 16);
-    if (step !== displayedWarmth) {
-      displayedWarmth = step;
-      elements.playHud.style.setProperty("--warmth", String(step / 16));
-    }
   }
 
   followExploration(player);
@@ -4364,13 +4359,26 @@ function frame(now: number): void {
     steppedUpdate = stepRun(delta, Math.max(0, seconds), player, result);
     if (endings.death.running) {
       // Freeze the world without the old live row behind the final break.
+      if (engineMode === "play") world.syncLocalLight(viewer, camera);
       heart.mount.mesh.visible = false;
       povPost.render(renderer, scene, camera);
       return;
     }
   }
   // Build shards from this step's poses before drawing the frame that hides the victims.
-  if (engineMode === "play") world.updatePowerMatter(delta, viewer, player);
+  if (engineMode === "play") {
+    world.updatePowerMatter(delta, viewer, player);
+    world.syncLocalLight(viewer, camera);
+    world.airLight.sampleAir(viewer.x, viewer.z, spill);
+    const fire = world.isShotgunEquipped ? 0 : world.handTorchBurn;
+    const light = Math.min(1, fire * 0.68 + spill.r + spill.g * 0.35);
+    warmth += (light - warmth) * (1 - Math.exp(-frameDelta * 2.4));
+    const step = Math.round(warmth * 16);
+    if (step !== displayedWarmth) {
+      displayedWarmth = step;
+      elements.playHud.style.setProperty("--warmth", String(step / 16));
+    }
+  }
   runHud.syncDanger(currentThreatDistance);
   runHud.syncStatus(steppedUpdate ?? undefined);
   runHud.syncTimer();

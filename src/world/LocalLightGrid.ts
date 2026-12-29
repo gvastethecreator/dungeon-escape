@@ -1255,14 +1255,22 @@ export class LocalLightGrid {
       }
     }
     const power = Math.max(torch, muzzleFlash);
-    if (power > 0) {
+    const pulse = power > 0 ? flameStrength(time, 0, reduced) : 1;
+    // Give wet relief a steady, occluded reflection between flashes. Crossfade
+    // within the hand's single spill, without a second light or halo.
+    const reflected = this.mood === "inferno" ? 34 * (1 - power) : 0;
+    if (power > 0 || reflected > 0) {
       this.color.setHex(torchTint(this.mood, 0xffbc75));
       if (muzzleFlash > 0)
         this.color.lerp(this.muzzle, torch > 0 ? Math.min(1, muzzleFlash * 3) : 1);
       this.grip.copy(this.color);
-      this.spill(dungeon, tile, handLight, 12, power * 82 * flameStrength(time, 0, reduced), 28);
+      const flame = power * 82 * pulse;
+      if (reflected > 0) this.color.setHex(0xe1cbd1).lerp(this.grip, flame / (flame + reflected));
+      this.spill(dungeon, tile, handLight, 12, flame + reflected, 28);
+    }
+    if (power > 0) {
+      this.color.copy(this.grip);
       this.shadows(runtime, handLight, power);
-      const pulse = flameStrength(time, 0, reduced);
       if (air && torch > 0) {
         air.hand.copy(handLight);
         air.flame.w = torch * pulse;

@@ -347,7 +347,7 @@ export class GameAudio {
   private readonly startLine = (id: string) => {
     if (this.assetLoads.has(id)) return undefined;
     if (!this.buffers.has(id)) return false;
-    this.speaking = this.playAsset(id);
+    this.speaking = this.playAsset(id, undefined, this.frame.moodId === "inferno" ? 1.5 : 1);
     return !!this.speaking;
   };
 
@@ -899,14 +899,16 @@ export class GameAudio {
 
   playShotgunFire(position: AudioPosition, options: { pump?: boolean; last?: boolean } = {}): void {
     this.cancelFirstPump();
-    this.playAsset("shotgun-fire");
+    // Leave the low thump intact. Only pull back the report and action over a spoken line.
+    const overLine = this.frame.moodId === "inferno" && this.speaking;
+    this.playAsset("shotgun-fire", undefined, overLine ? 0.16 : 1);
     if (this.context && !this.muted && !this.paused)
       this.rescueTone(this.context.currentTime, 112, 37, 0.27, 0.18);
     if (!options.pump) return;
     this.playAsset(
       options.last ? "shotgun-last" : "shotgun-pump",
       undefined,
-      0.92,
+      overLine ? 0.42 : 0.92,
       SHOTGUN_PUMP_SOUND_DELAY,
     );
     // Ejected to the right. Once it lands the hull stays in the world.
@@ -2401,7 +2403,7 @@ export class GameAudio {
       const active = gate === gain || !this.paused;
       const level = group === "music" && this.musicMuted ? 0 : this.outputLevel(group);
       const bed = group === "music" || group === "ambience";
-      const attack = (this.blastUntil && (bed || group === "threat")) || (bed && this.sunDuck < 1);
+      const attack = this.blastDucks(group) || (bed && this.sunDuck < 1);
       gain.gain.setTargetAtTime(
         level,
         now,
@@ -2409,6 +2411,16 @@ export class GameAudio {
       );
       this.room?.level(group, active ? level : 0);
     }
+  }
+
+  private blastDucks(group: AudioGroup): boolean {
+    // Repeated shots in Inferno keep the gentler cue dip on music instead of chopping the riff.
+    return (
+      this.blastUntil > 0 &&
+      (group === "ambience" ||
+        group === "threat" ||
+        (group === "music" && this.score?.bed !== "music-biome-inferno"))
+    );
   }
 
   private outputLevel(group: AudioGroup): number {
@@ -2423,8 +2435,7 @@ export class GameAudio {
               ? this.mix.voiceVolume
               : this.effectsVolume;
     const bed = group === "music" || group === "ambience";
-    const duck =
-      this.blastUntil && (bed || group === "threat") ? 0.32 : this.duckUntil && bed ? 0.66 : 1;
+    const duck = this.blastDucks(group) ? 0.32 : this.duckUntil && bed ? 0.66 : 1;
     const attenuation = bed ? Math.min(this.sunDuck, duck) : duck;
     return (
       this.groupLevels[group] *

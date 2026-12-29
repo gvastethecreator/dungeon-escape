@@ -326,16 +326,13 @@ function buildCompositeNode(
       .sample(clamp(select(edge, uvG, uvR), 0, 1))
       .r.mul(maskR)
       .toVar();
-    const g = inputTexture
-      .sample(clamp(uvG, 0, 1))
-      .g.mul(maskG)
-      .toVar();
+    const sceneSample = inputTexture.sample(clamp(uvG, 0, 1)).toVar();
+    const fallback = sceneSample.rgb;
+    const g = fallback.g.mul(maskG).toVar();
     const b = inputTexture
       .sample(clamp(select(edge, uvG, uvB), 0, 1))
       .b.mul(maskB)
       .toVar();
-    const sceneSample = inputTexture.sample(clamp(uvG, 0, 1)).toVar();
-    const fallback = sceneSample.rgb;
     r.assign(select(maskR.lessThan(0.5), fallback.r, r));
     g.assign(select(maskG.lessThan(0.5), fallback.g, g));
     b.assign(select(maskB.lessThan(0.5), fallback.b, b));

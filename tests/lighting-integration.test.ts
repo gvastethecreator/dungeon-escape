@@ -13,6 +13,7 @@ import {
 } from "../src/systems/LightTuning";
 import { getDungeonMood, listDungeonMoodIds } from "../src/systems/DungeonMood";
 import { LightingRig } from "../src/systems/LightingRig";
+import { handTorchLanternMultiplier } from "../src/game/HandTorch";
 import { FLOOR, WALL } from "../src/dungeon/generateDungeon";
 import { gridToWorld } from "../src/dungeon/gridCollision";
 import type { DungeonData } from "../src/dungeon/types";
@@ -91,6 +92,23 @@ describe("integrated dungeon lighting", () => {
       expect(Math.sign(direction.y)).toBe(Math.sign(pitch));
       expect(direction.dot(forward)).toBeGreaterThan(0.995);
     }
+
+    const explore = (burn: number) =>
+      rig.update(3, player, null, forward, 1, handTorchLanternMultiplier(burn), burn, true);
+    explore(0);
+    const baseline = beam.intensity;
+    rig.applyMood(getDungeonMood("inferno"));
+    explore(0);
+    const reflection = beam.intensity;
+    expect(beam.distance).toBeGreaterThan(10);
+    expect(reflection).toBeGreaterThan(baseline);
+    explore(1);
+    expect(beam.distance).toBeCloseTo(13);
+    expect(beam.intensity).toBeGreaterThan(reflection);
+    rig.applyMood(getDungeonMood("ash"));
+    explore(0);
+    expect(beam.distance).toBeCloseTo(4.7);
+    expect(beam.intensity).toBeCloseTo(baseline, 1);
     rig.dispose();
   });
 
