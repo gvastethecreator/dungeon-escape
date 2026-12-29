@@ -29,6 +29,7 @@ export function inferno(
   grid: LocalLightGrid | undefined,
   tile: number,
   height: number,
+  boneMaterial?: THREE.MeshStandardMaterial,
 ) {
   const group = new THREE.Group();
   group.name = "Flesh Inferno";
@@ -77,20 +78,20 @@ export function inferno(
       // concentrations of eyes mark the entrances, side rooms and passages.
       const bay = (dx ? y : x) + chamber + dx + dy;
       const watch = bay % (arrival ? 2 : room ? 4 : 5) === 0;
+      const ribBay =
+        !watch &&
+        (arrival || !room || chamber % 3 === 0 || bay % 3 === 0) &&
+        !occupied.isOccupied(x, y, overhead) &&
+        !reserved;
       if (watch && !reserved) {
         const width = arrival ? 1.24 : 0.69 + roll() * 0.49;
         p.y = arrival ? 1.81 : 1.24 + roll() * 1.11;
         q.multiply(new THREE.Quaternion().setFromAxisAngle(normal, (roll() - 0.5) * 0.59));
         socket(p, q, width);
-      } else if (!reserved && roll() < 0.67) {
+      } else if (!ribBay && !reserved && roll() < 0.67) {
         seams.push(mount(p, q, new THREE.Vector3(0.72 + roll() * 0.42, 1, 0.65 + roll() * 0.14)));
       }
-      if (
-        !watch &&
-        (arrival || !room || chamber % 3 === 0 || bay % 3 === 0) &&
-        !occupied.isOccupied(x, y, overhead) &&
-        !reserved
-      ) {
+      if (ribBay) {
         p.y = height;
         const short = room && !arrival && chamber % 3 !== 0;
         const arch = mount(p, q, new THREE.Vector3(1, 0.79 + roll() * 0.19, 0.78 + roll() * 0.22));
@@ -133,20 +134,22 @@ export function inferno(
   }
   group.add(eyes.root);
 
-  // Bind the same wall microstructure to all the exposed tissue. These
-  // materials belong to this floor and borrow textures from the active pack.
+  // Bind approved aged-bone PBR to skeletal ribs and wall flesh microstructure
+  // to exposed arteries. Keep linear albedos physically bounded so unlit rooms
+  // do not glow flat cream or salmon.
   function finish(bone: boolean) {
+    const agedBone = bone && boneMaterial?.map ? boneMaterial : undefined;
     const source = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      // The achromatic wetness pattern carries the grain without turning
-      // white cartilage red. Muscle uses the deeper striations of the wall.
-      map: bone ? wall.roughnessMap : wall.map,
-      color: bone ? new THREE.Color(1.45, 1.37, 1.28) : new THREE.Color(1.24, 3.15, 2.57),
-      normalMap: wall.normalMap,
-      roughnessMap: wall.roughnessMap,
-      roughness: bone ? 0.98 : 0.76,
-      normalScale: new THREE.Vector2(0.87, 0.87),
-      envMapIntensity: bone ? 0.19 : 0.31,
+      map: agedBone ? agedBone.map : bone ? wall.roughnessMap : wall.map,
+      color: bone ? new THREE.Color(0x9b9286) : new THREE.Color(0.84, 0.68, 0.66),
+      normalMap: agedBone ? agedBone.normalMap : wall.normalMap,
+      roughnessMap: agedBone ? agedBone.roughnessMap : wall.roughnessMap,
+      aoMap: agedBone?.aoMap ?? null,
+      aoMapIntensity: agedBone?.aoMap ? 0.92 : 0,
+      roughness: bone ? 0.84 : 0.54,
+      normalScale: new THREE.Vector2(bone ? 2.1 : 1.55, bone ? 2.1 : 1.55),
+      envMapIntensity: bone ? 0.19 : 0.34,
     });
     return grid ? lightRoomProp(source, grid, true) : source;
   }

@@ -40,11 +40,13 @@ export function applyBiomeDecorAtlasUv(geometry: THREE.BufferGeometry, slot: num
   const frame = biomeSpriteDecorAtlasFrame(slot);
   const atlasWidth = BIOME_SPRITE_DECOR_ATLAS_SIZE[0];
   const atlasHeight = BIOME_SPRITE_DECOR_ATLAS_SIZE[1];
-  // Sample cell pixel centers so linear filtering cannot pick up the adjacent prop.
-  const offsetX = (frame.x + 0.5) / atlasWidth;
-  const offsetY = 1 - (frame.y + frame.h - 0.5) / atlasHeight;
-  const repeatX = (frame.w - 1) / atlasWidth;
-  const repeatY = (frame.h - 1) / atlasHeight;
+  // Inset past bilinear/trilinear tap width inside the 24px cell padding so
+  // mip filtering never bleeds into an adjacent atlas slot.
+  const inset = 1.5;
+  const offsetX = (frame.x + inset) / atlasWidth;
+  const offsetY = 1 - (frame.y + frame.h - inset) / atlasHeight;
+  const repeatX = (frame.w - inset * 2) / atlasWidth;
+  const repeatY = (frame.h - inset * 2) / atlasHeight;
   for (let index = 0; index < uv.count; index += 1) {
     uv.setXY(index, offsetX + uv.getX(index) * repeatX, offsetY + uv.getY(index) * repeatY);
   }

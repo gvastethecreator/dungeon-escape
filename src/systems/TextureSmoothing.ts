@@ -38,11 +38,11 @@ export function resolveTextureSmoothingFilters(
   texture: THREE.Texture,
   enabled: boolean,
 ): { magFilter: THREE.MagnificationTextureFilter; minFilter: THREE.MinificationTextureFilter } {
-  // Stone relief needs trilinear minification even with pixel art smoothing off.
-  // For other textures use non-mip nearest filters. Forcing
-  // NearestMipmapNearest on atlases that are still decoding (or have no mips
-  // yet) leaves walls/floors black after a map load.
-  if (!enabled && !texture.userData.stoneRelief) {
+  // Stone relief and environment props need trilinear minification even with
+  // pixel art smoothing off. For other textures use non-mip nearest filters.
+  // Forcing NearestMipmapNearest on atlases that are still decoding (or have
+  // no mips yet) leaves walls/floors black after a map load.
+  if (!enabled && !texture.userData.stoneRelief && !texture.userData.environmentPropLinear) {
     return {
       magFilter: THREE.NearestFilter,
       minFilter: THREE.NearestFilter,

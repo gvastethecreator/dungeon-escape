@@ -1,6 +1,7 @@
 import { iceCrown } from "./FallenRelics";
 import * as THREE from "three";
 import { gridToWorld } from "../dungeon/gridCollision";
+import type { CellOccupancyQuery } from "./FloorOccupancyGrid";
 import { frozenMasonry, ridge } from "./FrozenMasonry";
 import type { ColdVault } from "./ColdVault";
 
@@ -70,6 +71,7 @@ export function* glacier(
   v: ColdVault,
   pickups: readonly Pickup[],
   threshold?: { x: number; z: number; yaw: number },
+  occupied?: CellOccupancyQuery,
 ) {
   // Keep a dark core behind a silver edge. Shade the facets in world
   // space once so a turn of the wrist still reveals the normal map.
@@ -91,7 +93,7 @@ export function* glacier(
       color.setXYZ(i, rim * 0.98, rim * 1.93 + shear, rim * 2.27 + shear * 1.28);
     }
   };
-  yield* frozenMasonry(v);
+  yield* frozenMasonry(v, occupied);
   const ice = Array.from({ length: 5 }, (_, i) => splinter(i * 1.26));
   const tooth = (i: number, x: number, z: number, r: number, h: number, lean: number) => {
     v.piece(

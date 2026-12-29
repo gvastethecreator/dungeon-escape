@@ -793,7 +793,7 @@ export function* dressFloor(floor: Floor) {
   }
   if (floor.vault && staged) {
     const vault = new ColdVault(dungeon, tile, floor.height, floor.vault.life, props);
-    if (mood === "frost") yield* glacier(vault, floor.pickups, threshold);
+    if (mood === "frost") yield* glacier(vault, floor.pickups, threshold, floor.occupancy);
     else if (floor.vault.sluice) {
       const arches = new ColdVault(dungeon, tile, floor.height, floor.vault.life, props);
       yield* sunkenArches(arches);

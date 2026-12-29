@@ -6,6 +6,7 @@ import { surfaceResponse } from "../systems/SurfaceResponse";
 import * as THREE from "three";
 import { MeshStandardNodeMaterial } from "three/webgpu";
 import {
+  Fn,
   clamp,
   dot,
   float,
@@ -25,9 +26,6 @@ import {
   uniform,
   vec3,
   vec4,
-  vec2,
-  uv,
-  select,
 } from "three/tsl";
 import type { DungeonMood } from "../systems/DungeonMood";
 import { registerTslBuilder } from "../systems/TslMaterialModules";
@@ -57,8 +55,12 @@ function fadeDecorCoverage(material: MeshStandardNodeMaterial): void {
     scene?.fog instanceof THREE.FogExp2 ? scene.fog.density : 0,
   );
   const visibility = smoothstep(0.24, 0.62, densityFogFactor(density)).oneMinus();
-  const coverage = smoothstep(4.5, 11, positionView.z.negate()).oneMinus();
-  material.outputNode = vec4(output.rgb, output.a.mul(visibility).mul(coverage));
+  const coverage = smoothstep(8.5, 15.5, positionView.z.negate()).oneMinus();
+  material.outputNode = Fn(() => {
+    const fadedAlpha = output.a.mul(visibility).mul(coverage);
+    fadedAlpha.lessThan(0.02).discard();
+    return vec4(output.rgb, fadedAlpha);
+  })();
 }
 
 /** Rec.601 — mute path matches the historical GLSL wall-sprite treatment. */
@@ -108,15 +110,7 @@ function applyIntegratedDecorTslColor(
     const finish = surfaceResponse[mood.id].roughness;
     material.roughness = wall || mood.id === "frost" ? finish : Math.min(0.82, finish + 0.21);
     const alpha = texture(map).a;
-    const painted = vec4(integrated.mul(height.mul(0.61).add(0.55)), alpha);
-    const contact = texture(map, uv().add(vec2(-0.0023, 0.006))).a;
-    material.colorNode = wall
-      ? select(
-          alpha.lessThan(0.08).and(contact.greaterThan(0.35)),
-          vec4(vec3(0), contact.mul(0.58)),
-          painted,
-        )
-      : painted;
+    material.colorNode = vec4(integrated.mul(height.mul(0.52).add(0.6)), alpha) as any;
   } else material.colorNode = vec4(integrated, texture(map).a) as any;
 }
 
@@ -272,7 +266,7 @@ export function lightRoomPropTsl(
   const facing = dot(normalWorld, vec3(0.16, 0.29, -0.11)).add(0.71);
   const hanging = material.userData.biomeSpritePlacement === "ceiling-hanging";
   const sky = vec3(0.017, 0.021, 0.025).mul(
-    hanging ? 9 : material.userData.biomeSpriteWallDecal ? 7.2 : 1,
+    hanging ? 2.6 : material.userData.biomeSpriteWallDecal ? 2.4 : 1,
   );
   const reach = smoothstep(chest ? 6 : 4.5, 10.5, positionView.length()).oneMinus();
   const bounce = smoothstep(11.5, 16, positionView.length())
@@ -295,7 +289,7 @@ export function lightRoomPropTsl(
             incident
               .mul(bounce)
               .mul(lift)
-              .mul(chest ? 0.86 : copy ? 0.37 : hanging ? 0.26 : 0.92),
+              .mul(chest ? 0.86 : copy ? 0.37 : hanging ? 0.52 : 0.92),
           ),
         )
         .mul(facing),

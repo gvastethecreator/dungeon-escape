@@ -452,14 +452,27 @@ export class AssetLibrary {
       w: BIOME_SPRITE_DECOR_ATLAS_SIZE[0],
       h: BIOME_SPRITE_DECOR_ATLAS_SIZE[1],
     });
+    this.enableEnvironmentPropLinear(map);
     if (!sheets.has(map)) this.attachRelief(map, mood + "-props.webp");
     return map;
   }
 
+  private enableEnvironmentPropLinear(texture: THREE.Texture): void {
+    texture.userData.environmentPropLinear = true;
+    texture.generateMipmaps = true;
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.anisotropy = 4;
+  }
+
   private attachRelief(map: THREE.Texture, name: string): void {
     const relief = this.dataTexture("/assets/textures/relief/" + name);
-    relief.generateMipmaps = false;
-    relief.minFilter = relief.magFilter = THREE.NearestFilter;
+    if (name.endsWith("-props.webp")) {
+      this.enableEnvironmentPropLinear(relief);
+    } else {
+      relief.generateMipmaps = false;
+      relief.minFilter = relief.magFilter = THREE.NearestFilter;
+    }
     relief.wrapS = relief.wrapT = THREE.ClampToEdgeWrapping;
     sheets.set(map, relief);
   }
@@ -616,12 +629,14 @@ export class AssetLibrary {
       h: 256,
     };
     const base = "/assets/sprites/iron-ash-wall-art";
-    return {
+    const textures = {
       albedo: this.atlasFrame(`${base}.webp`, [512, 512], crop),
       normal: this.atlasFrame(`${base}-normal.webp`, [512, 512], crop, false),
       rough: this.atlasFrame(`${base}-rough.webp`, [512, 512], crop, false),
       depth: this.atlasFrame(`${base}-depth.webp`, [512, 512], crop, false),
     };
+    for (const texture of Object.values(textures)) this.enableEnvironmentPropLinear(texture);
+    return textures;
   }
 
   dispose(): void {

@@ -84,8 +84,9 @@ function fadeDecorCoverage(shader: { fragmentShader: string }): void {
     `${fogChunk}
   #ifdef USE_FOG
     float biomePropFogVisibility = 1.0 - smoothstep(0.24, 0.62, fogFactor);
-    float coverage = 1.0 - smoothstep(4.5, 11.0, vFogDepth);
+    float coverage = 1.0 - smoothstep(8.5, 15.5, vFogDepth);
     gl_FragColor.a *= biomePropFogVisibility * coverage;
+    if (gl_FragColor.a < 0.02) discard;
   #endif`,
   );
 }
@@ -123,12 +124,7 @@ export function integrateBiomeDecorShader(
       diffuseColor.rgb *= ${blend.value};
       #ifdef USE_NORMALMAP
         float height = texture2D(normalMap,vNormalMapUv).a;
-        diffuseColor.rgb *= 0.55 + 0.61 * height;
-        #ifdef USE_INSTANCING
-          // Wall cards cast a tight offset silhouette onto the stone.
-          float contact = texture2D(map, vMapUv + vec2(-0.0023,0.006)).a;
-          if(diffuseColor.a < 0.08 && contact > 0.35) diffuseColor = vec4(vec3(0.0),contact*0.58);
-        #endif
+        diffuseColor.rgb *= 0.60 + 0.52 * height;
       #endif`,
     );
   }
@@ -380,7 +376,7 @@ export function lightRoomProp(
         float lift = 1.0 - 0.64 * smoothstep(1.2,4.4,vProp.y);
         vec3 pigment = ${chest ? "diffuseColor.rgb * 1.68" : "sqrt(max(diffuseColor.rgb,vec3(0.0)))"};
         float facing = 0.71 + dot(face,vec3(0.16,0.29,-0.11));
-        vec3 sky = vec3(0.017,0.021,0.025) * ${hanging ? "9.0" : material.userData.biomeSpriteWallDecal ? "7.2" : "1.0"};
+        vec3 sky = vec3(0.017,0.021,0.025) * ${hanging ? "2.6" : material.userData.biomeSpriteWallDecal ? "2.4" : "1.0"};
         // Only light from a nearby source travels across the room.
         // Keep the unlit sky term and self-emission at their old range.
         float reach = 1.0 - smoothstep(${chest ? "6.0" : "4.5"}, 10.5, length(vViewPosition));
@@ -388,7 +384,7 @@ export function lightRoomProp(
         ${chest ? "float relief = 1.0 + 3.8 * smoothstep(0.2,0.37,vViewPosition.z) * (1.0-smoothstep(0.68,1.57,vViewPosition.z));" : ""}
         totalEmissiveRadiance *= reach;
         float bounce = (1.0 - smoothstep(11.5,16.0,length(vViewPosition))) * (1.0+3.2*smoothstep(4.5,10.5,length(vViewPosition)));
-        totalEmissiveRadiance += pigment * (sky * reach + incident * (${chest ? "0.86" : copy ? "0.37" : hanging ? "0.26" : "0.92"} * lift * bounce)) * facing;
+        totalEmissiveRadiance += pigment * (sky * reach + incident * (${chest ? "0.86" : copy ? "0.37" : hanging ? "0.52" : "0.92"} * lift * bounce)) * facing;
         ${chest ? "totalEmissiveRadiance *= relief;" : ""}`,
       );
   };

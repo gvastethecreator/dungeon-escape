@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { gridToWorld } from "../dungeon/gridCollision";
+import { FloorOccupancyBit as Bit, type CellOccupancyQuery } from "./FloorOccupancyGrid";
 import { gateApproach } from "./GatePassage";
 import type { ColdVault } from "./ColdVault";
 
@@ -81,7 +82,7 @@ function ashlar() {
 
 // Negative V uses the repeating ice map on the masonry. Preserve the
 // stone tints here instead of the clear crystal transmission gradient.
-export function* frozenMasonry(v: ColdVault) {
+export function* frozenMasonry(v: ColdVault, occupied?: CellOccupancyQuery) {
   const { dungeon: d, tile, height } = v;
   const stone = ashlar();
   // Centres of the six exposed mortar lines in the Frost wall texture.
@@ -178,7 +179,9 @@ export function* frozenMasonry(v: ColdVault) {
             }
           }
         }
+        const wallDecor = !!occupied?.isOccupied(x, y, Bit.WallDecoration);
         if (
+          !wallDecor &&
           !left &&
           !right &&
           d.grid[y - dx]?.[x + dz] &&
@@ -210,11 +213,13 @@ export function* frozenMasonry(v: ColdVault) {
         for (let i = 0; i < courses.length; i++) {
           const a = phase + i * 2.39;
           if (Math.sin(a) < -0.42) continue;
+          const courseY = courses[i]!;
+          if (wallDecor && courseY >= 1.0 && courseY <= 3.0) continue;
           v.piece(
             crust[(phase + i) % 3]!,
             0xdaf8ff,
             0.2 * Math.cos(a),
-            courses[i]!,
+            courseY,
             0,
             1.98,
             0.135,

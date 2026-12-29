@@ -4,10 +4,10 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 // Control points include the radius at each knot. Use a single surface with
 // vertex pigment so tendon, cut bone and vessels share a normal/roughness pair.
 type Knot = [number, number, number, number];
-const sinew = 0xdc8770,
-  marrow = 0xffffd9,
+const sinew = 0xb86d5a,
+  marrow = 0xd4cdc0,
   clot = 0x5f1124,
-  meat = 0xbd3844;
+  meat = 0x992b36;
 const pair = [-1, 1];
 
 function strand(color: number, points: Knot[], sides = 6) {
@@ -33,10 +33,11 @@ function strand(color: number, points: Knot[], sides = 6) {
         center.y + n.getY(v) * radius,
         center.z + n.getZ(v) * radius,
       );
+      const groove = 0.85 + 0.15 * Math.cos(j * 2.1 + i * 0.7);
       const shade =
-        (0.76 + 0.21 * n.getZ(v) + 0.08 * n.getY(v)) * (i === 0 || i === steps ? 0.38 : 1);
+        (0.72 + 0.24 * n.getZ(v) + 0.08 * n.getY(v)) * groove * (i === 0 || i === steps ? 0.34 : 1);
       colors.set([tint.r * shade, tint.g * shade, tint.b * shade], v * 3);
-      uv.setXY(v, (0.23 * j) / sides, 0.08 * i);
+      uv.setXY(v, (j / sides) * 1.4, 0.65 * i);
     }
   }
   tube.setAttribute("color", new THREE.BufferAttribute(colors, 3));

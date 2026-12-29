@@ -4,6 +4,7 @@ import {
   LinearMipmapLinearFilter,
   MeshStandardMaterial,
   DoubleSide,
+  SRGBColorSpace,
 } from "three";
 
 // One blade per UV island, with secondary veins running from the rib
@@ -34,9 +35,11 @@ export function leafMaterial() {
       data[i + 3] = 255;
     }
   const map = new DataTexture(new Uint8Array(data.buffer), n, n);
+  map.colorSpace = SRGBColorSpace;
   map.generateMipmaps = true;
   map.minFilter = LinearMipmapLinearFilter;
   map.magFilter = LinearFilter;
+  map.userData.environmentPropLinear = true;
   map.needsUpdate = true;
   const material = new MeshStandardMaterial({
     map,

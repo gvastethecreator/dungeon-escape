@@ -53,8 +53,8 @@ export function weatherContact(texture: THREE.Texture): void {
       if (lip < 0.04) continue;
       const crack = Math.sin(5 * Math.atan2(v, u) + r * 6 + 0.28 * Math.sin(r * 63));
       const chipped = Math.abs(crack) < 0.07 + grit * 0.16;
-      ctx.fillStyle = chipped ? "#000" : grit > 0.67 ? "#aaa" : "#222";
-      ctx.globalAlpha = lip * (chipped ? 0.73 : 0.48 * grit);
+      ctx.fillStyle = chipped ? "#000" : "#181818";
+      ctx.globalAlpha = lip * (chipped ? 0.34 : 0.22 * grit);
       ctx.fillRect(x, y, 1, 1);
     }
   }
