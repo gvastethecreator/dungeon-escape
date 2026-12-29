@@ -1,3 +1,4 @@
+import { buildFloorStair } from "./FloorStair";
 import { gateCurrent } from "./GateCurrent";
 import { cliffPath, valleySky } from "./Daybreak";
 import { biomeScreenArtSrc } from "../systems/BiomeScreenArt";
@@ -74,6 +75,52 @@ function passageMaterial(
     }
   };
   return material;
+}
+
+// The inter-floor gate looks through the same arch onto the actual first
+// flight. Only the preview fits into a wall recess. The player walks on the
+// full-sized geometry in the next room, with the shutter directly ahead.
+export function createFloorPassage() {
+  const projection = new THREE.Matrix4();
+  const aperture = new THREE.Vector4();
+  const light = new THREE.Color();
+  const eye = new THREE.Vector3();
+  const make = () => passageMaterial({ vertexColors: true, fog: false }, aperture, projection);
+  const stone = make(),
+    paving = make();
+  const { root } = buildFloorStair(stone, paving, true);
+  for (const mesh of root.children) mesh.frustumCulled = false;
+  return {
+    root,
+    light,
+    configure(
+      _id: BiomeId,
+      _final: boolean,
+      wall: THREE.Texture,
+      floor: THREE.Texture,
+      tint: number,
+    ) {
+      light.setHex(tint);
+      stone.map = wall;
+      paving.map = floor;
+    },
+    project(position: THREE.Vector3, gate: THREE.Group) {
+      gate.worldToLocal(eye.copy(position));
+      const gap = gate.userData.opening;
+      aperture.set(eye.x, eye.y, eye.z, gate.userData.keyCharge > 0 ? 3.19 : gap);
+      root.visible = aperture.w > 0 && eye.z > 0;
+      if (!root.visible) return;
+      stone.color.setScalar(0.03 + 0.97 * THREE.MathUtils.smoothstep(gap, 0, 2.7));
+      paving.color.copy(stone.color);
+      projectIntoGate(eye, projection);
+    },
+  };
+}
+
+function projectIntoGate(eye: THREE.Vector3, projection: THREE.Matrix4) {
+  // Compress depth without changing any sightline through the arch.
+  const k = 1 / (eye.z + 0.94);
+  projection.set(1, 0, -eye.x * k, 0, 0, 1, -eye.y * k, 0, 0, 0, 1 - eye.z * k, 0, 0, 0, -k, 1);
 }
 
 // An enclosed stair with its own spill and shadow baked into the vertices.
@@ -534,10 +581,7 @@ export function createPassage(materials: DungeonMaterials) {
           ? 1
           : THREE.MathUtils.lerp(dim, 1 + 2.4 * arrival, THREE.MathUtils.smoothstep(gap, 0, 2.7)),
       );
-      // Keep the stair inside the recess in depth only. Each vertex remains on
-      // its original sightline from this eye, including on oblique approaches.
-      const k = 1 / (eye.z + 0.94);
-      projection.set(1, 0, -eye.x * k, 0, 0, 1, -eye.y * k, 0, 0, 0, 1 - eye.z * k, 0, 0, 0, -k, 1);
+      projectIntoGate(eye, projection);
     },
   };
 }

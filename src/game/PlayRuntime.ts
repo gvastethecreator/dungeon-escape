@@ -222,6 +222,18 @@ export class PlayRuntime<TDungeon, TMood, TPlayer, TWorldUpdate extends PlayWorl
     return this.state();
   }
 
+  /** Each gate spends four keys. Keep the session and its active clock. */
+  enterFloor(): void {
+    this.assertActive();
+    if (!this.quest.gateOpen || this.session.runMode !== "playing")
+      throw new Error("A closed gate cannot lead to the next floor");
+    this.quest.restore(
+      { foundIds: [], escaped: false, running: true, runSeconds: this.runSeconds() },
+      this.gameplayClockMs,
+    );
+    this.cachedState = null;
+  }
+
   /** Restores an existing world without rebuilding its dungeon. */
   restore(
     persisted: PersistedRunSession,

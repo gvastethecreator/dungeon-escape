@@ -6,6 +6,7 @@ import { ItemModels } from "./ui/ItemModels";
 import { ItemBreaks } from "./ui/ItemBreaks";
 import { recordMapBest } from "./game/MapBest";
 import { mapResults, showMapResults } from "./ui/MapResults";
+import { hasLowerFloor } from "./world/FloorStair";
 import { GATE_STRIKE } from "./world/GateKit";
 import { GateWalk } from "./player/GateWalk";
 import { runMetal, showMetal } from "./ui/Patina";
@@ -915,6 +916,20 @@ function persistCurrentRun(): boolean {
   if (resume && (walk.active || mapResults.open)) {
     resume.player.x = walk.gate.x - walk.forward.x;
     resume.player.z = walk.gate.z - walk.forward.z;
+  } else if (resume && world.isGateOpen && hasLowerFloor(dungeon)) {
+    // On reload the grille must rise again. Move only a save inside its
+    // collision volume back to the lip, retaining lateral offset and aim.
+    const p = resume.player,
+      gate = world.gatePosition;
+    const s = Math.sin(world.gateYaw),
+      c = Math.cos(world.gateYaw);
+    const dx = p.x - gate.x,
+      dz = p.z - gate.z,
+      distance = dx * s + dz * c;
+    if (distance >= -1.02 && distance < 0.94 && Math.abs(dx * c - dz * s) < 1) {
+      p.x += (0.94 - distance) * s;
+      p.z += (0.94 - distance) * c;
+    }
   }
   return writeLocalRunSave(
     currentDomainSave(),
@@ -1608,10 +1623,10 @@ async function prepareWaterAndLava() {
 }
 
 // Submit decoded material maps in small batches after shaders link.
-async function uploadVisibleMaps(current: () => boolean) {
+async function uploadVisibleMaps(current: () => boolean, root: THREE.Object3D = scene) {
   const maps = new Set<THREE.Texture>();
   const seen = new Set<THREE.Material>();
-  scene.traverseVisible((object) => {
+  root.traverseVisible((object) => {
     if (!(object instanceof THREE.Mesh || object instanceof THREE.Sprite)) return;
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
       if (seen.has(material)) continue;
@@ -2491,6 +2506,20 @@ function supersedeActiveDungeonLoadTrace(detail: string): void {
   if (trace) finishDungeonLoadTrace(trace, "superseded", detail);
 }
 
+function captureDungeon(nextDungeon: DungeonData, params: DungeonParams) {
+  const captured = domainBridge.captureBuild({
+    ...params,
+    seed: nextDungeon.seed,
+    topologySignature: nextDungeon.topologySignature,
+    floor: nextDungeon.floor?.number ?? 1,
+  });
+  if (!captured.ok) {
+    const error = new Error(`Dungeon build rejected: ${captured.error.message}`);
+    setStatus(error.message);
+    throw error;
+  }
+}
+
 async function activateDungeon(
   nextDungeon: DungeonData,
   message: string,
@@ -2503,19 +2532,7 @@ async function activateDungeon(
 ): Promise<DungeonRuntimeState> {
   if (trace && !dungeonLoadTraces.isActive(trace)) return getRuntimeState();
   const persistBuild = options.persistBuild ?? true;
-  if (persistBuild) {
-    const captured = domainBridge.captureBuild({
-      seed: nextDungeon.seed,
-      topologySignature: nextDungeon.topologySignature,
-      floor: nextDungeon.floor?.number ?? 1,
-      ...params,
-    });
-    if (!captured.ok) {
-      const error = new Error(`Dungeon build rejected: ${captured.error.message}`);
-      setStatus(error.message);
-      throw error;
-    }
-  }
+  if (persistBuild) captureDungeon(nextDungeon, params);
   // Parent covers (intro and rebuildDungeonCovered) own reveal.
   // Never self-own a cover-and-wait here: that deadlocked first-map loads when
   // the warmup rAF and the waiter both stalled behind the same fade.
@@ -2593,9 +2610,7 @@ async function activateDungeon(
   await yieldIfCovered();
   if (trace && !dungeonLoadTraces.isActive(trace)) return getRuntimeState();
   controller.setDungeon(dungeon, arrival.approach(dungeon, world));
-  world.setDestination(openGateLeadsToEscape(), destinationMood());
-  if (!openGateLeadsToEscape()) menuCorridor.stage(destinationMood());
-  audio.prepareGate(openGateLeadsToEscape() ? null : destinationMood());
+  configureGate();
   controller.setBlockedCells([]);
   trace?.begin("colliderIndex");
   try {
@@ -2843,9 +2858,7 @@ function selectEditorSpawn(cell: { x: number; y: number }): void {
   runHud.resetTimer();
   atmosphere.setDungeon(dungeon, mood);
   controller.setDungeon(dungeon);
-  world.setDestination(openGateLeadsToEscape(), destinationMood());
-  if (!openGateLeadsToEscape()) menuCorridor.stage(destinationMood());
-  audio.prepareGate(openGateLeadsToEscape() ? null : destinationMood());
+  configureGate();
   controller.setBlockedCells([]);
   controller.setSolidColliders(world.getSolidColliders());
   editorView.setDungeon(dungeon, mood);
@@ -3587,9 +3600,91 @@ function openGateLeadsToEscape(): boolean {
   return runSource !== "campaign" || !nextBiomeId(resolveActiveMood(dungeon).id);
 }
 
-function destinationMood() {
-  const mood = resolveActiveMood(dungeon!).id;
-  const floor = dungeon!.floor;
+let preparingFloor: DungeonData | undefined;
+async function prepareFloor(source: DungeonData) {
+  const floor = source.floor!;
+  preparingFloor = source;
+  try {
+    const { dungeon: next } = await generateDungeonBuildWithYield(
+      {
+        seed: floor.rootSeed,
+        params: generationParams,
+        floorCount: floor.count,
+        activeFloor: floor.index + 1,
+      },
+      yieldMapLoadFrame,
+    );
+    if (source !== dungeon || appDisposed) return;
+    world.prepareDestination(destinationMood(next));
+    await world.prepareFloor(next, yieldMapLoadFrame, async (floor, current) => {
+      await uploadEnemyAtlas(renderer, floor.enemyRuntime, current, yieldMapLoadFrame);
+      if (current()) await uploadVisibleMaps(current, floor.root);
+      if (
+        current() &&
+        (!webGlRenderer || (renderCaps.canCompileAsync && renderCaps.allowAsyncShaderWarmup))
+      )
+        await povPost.compileFloor(renderer, scene, camera, floor.root, {
+          current,
+          nextFrame: yieldMapLoadFrame,
+        });
+    });
+    if (preparingFloor === source) preparingFloor = undefined;
+  } catch (error) {
+    if (source !== dungeon || appDisposed) return;
+    console.error("Could not prepare the next floor", error);
+    localRunSave.flush();
+    offerReload("floor");
+  }
+}
+
+function configureGate() {
+  const final = openGateLeadsToEscape(),
+    destination = destinationMood();
+  world.setDestination(final, destination);
+  if (!final && dungeon && !hasLowerFloor(dungeon)) menuCorridor.stage(destination);
+  audio.prepareGate(final ? null : destination);
+}
+
+// Commit in a single simulation step, before combat, the listener or the
+// renderer observes this frame. There is no second run or arrival sequence.
+function enterFloor(next: DungeonData) {
+  localRunSave.flush();
+  const progress = currentMapProgress();
+  const { gate, yaw, landing } = world.enterFloor();
+  playRuntime.enterFloor();
+  dungeon = next;
+  mapProgress = progress;
+  controller.crossFloor(next, gate, yaw, landing, movementOrigin);
+  controller.setSolidColliders(world.getSolidColliders());
+  floorExploration.start(next, controller.getState().cell ?? next.spawn);
+  captureDungeon(next, generationParams);
+  domainBridge.syncSession(playRuntime.snapshot());
+  syncDomainExplore();
+  flushDomainExplore();
+  elements.seed.value = next.seed;
+  launchHistory.replace({ seed: next.seed });
+  rendererInspector.invalidate();
+  const mood = resolveActiveMood(next);
+  atmosphere.setDungeon(next, mood);
+  atmosphere.setFogClearPulse(world.isFogClearActive ? 1 : 0);
+  clearThreat();
+  lastAudioFrameSync = Number.NEGATIVE_INFINITY;
+  announcedGate = false;
+  configureGate();
+  // Both the HUD models and the key camera borrow the current floor's meshes.
+  itemModels.reset();
+  keyCamera.warm(renderer, scene, world, camera);
+  runHud.resetQuest(false);
+  hideObjectiveBanner();
+  syncQuestHud();
+  setActiveBiomeMusic();
+  updateObjective();
+  localRunSave.flush();
+}
+
+function destinationMood(map = dungeon!) {
+  const mood = resolveActiveMood(map).id;
+  const floor = map.floor;
   return floor && floor.index + 1 < floor.count ? mood : (nextBiomeId(mood) ?? mood);
 }
 
@@ -3640,10 +3735,9 @@ function crossed(final: boolean) {
   const source = dungeon!;
   const current = resolveActiveMood(source).id;
   const mood = destinationMood();
-  const changingBiome = mood !== current;
   const floor = source.floor?.index ?? 0;
-  const activeFloor = changingBiome ? 0 : floor + 1;
-  if (changingBiome && !mapProgress.biomeCleared) {
+  const activeFloor = 0;
+  if (!mapProgress.biomeCleared) {
     recordCampaignBiomeClear(current);
     mapProgress = { ...mapProgress, biomeCleared: true };
   }
@@ -3653,7 +3747,7 @@ function crossed(final: boolean) {
     { current, floor, mood, activeFloor, resume, quest: playRuntime.state().quest },
     showMapScore,
     () => {
-      const rootSeed = changingBiome ? makeSeed() : (source.floor?.rootSeed ?? source.seed);
+      const rootSeed = makeSeed();
       const restore = planGateDescentRestore(session, resume, {
         rootSeed,
         activeFloor,
@@ -3713,7 +3807,7 @@ window.__BLACK_FLAG_PROTOTYPE__ = api;
 window.__THREE_GAME_DIAGNOSTICS__ = {
   getState: getRuntimeState,
   getDungeon: () => dungeon,
-  getResidentFloorCount: () => (dungeon ? 1 : 0),
+  getResidentFloorCount: () => (dungeon ? world.residentFloorCount : 0),
   getRenderer: rendererInspector.snapshot,
   getScene: () => scene,
   getCamera: () => camera,
@@ -3868,7 +3962,10 @@ function stepRun(
     slideDepth: player.slideDepth,
     gateDelta,
     jumpHeight: player.jumpHeight,
-    forwardFrom: player.intents.includes("forward") ? movementOrigin : undefined,
+    forwardFrom:
+      dungeon && !hasLowerFloor(dungeon) && player.intents.includes("forward")
+        ? movementOrigin
+        : undefined,
   });
   camera.getWorldDirection(audioForward);
   aimScratch.x = audioForward.x;
@@ -4321,6 +4418,24 @@ function frame(now: number): void {
   movementOrigin.copy(controller.position);
   const motion = simulationActive ? inputFrame : null;
   const result = controller.update(delta, tools?.sandbox.view ? null : motion);
+  if (simulationActive && dungeon && hasLowerFloor(dungeon)) {
+    if (world.keysFound && !world.hasAdjacentFloor && preparingFloor !== dungeon)
+      void prepareFloor(dungeon);
+    const next = world.floorAtThreshold(movementOrigin, controller.position);
+    if (next) {
+      try {
+        enterFloor(next);
+      } catch (error) {
+        // Never replace a valid checkpoint with partially switched state.
+        runHasStarted = false;
+        console.error("Could not enter the next floor", error);
+        offerReload("floor");
+        return;
+      }
+      result.atExit = false;
+      result.changedCell = true;
+    }
+  }
   const flightView = tools?.sandbox.view;
   if (flightView && tools) {
     tools.sandbox.move(motion, delta);
@@ -4772,6 +4887,7 @@ function consumeShellIntent(): void {
               playRuntime.loadFixture("won");
               return showEndOverlay("won");
             case "transition":
+              if (dungeon && hasLowerFloor(dungeon)) return;
               const player = controller.getState();
               walk.begin(
                 camera,

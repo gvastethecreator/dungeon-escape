@@ -65,7 +65,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
       distanceM: Math.max(0, Math.round(distance)),
       stonesFound: playRuntime.state().quest.keysFound,
       biome: run.mood ? getBiomeIdentity(run.mood.id).scoreKey : "Unknown",
-      seed: run.dungeon?.seed ?? "Unknown",
+      seed: run.dungeon?.floor?.rootSeed ?? run.dungeon?.seed ?? "Unknown",
       difficultyValue: run.difficulty,
       roomCount: run.dungeon?.stats.roomCount ?? 28,
       runSource: "campaign" as const,

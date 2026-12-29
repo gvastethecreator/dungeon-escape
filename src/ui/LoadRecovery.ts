@@ -1,7 +1,8 @@
 import { mapLanguage } from "../systems/BiomeIdentity";
 
-type Problem = "files" | "graphics" | "stalled";
+type Problem = "files" | "graphics" | "stalled" | "floor";
 const reasons = {
+  floor: ["No se pudo cargar el siguiente piso.", "The next floor could not load."],
   files: ["Faltan archivos del juego.", "Some game files are missing."],
   graphics: ["Se perdió la conexión con la tarjeta gráfica.", "The graphics device disconnected."],
   stalled: [

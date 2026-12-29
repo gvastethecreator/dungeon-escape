@@ -68,6 +68,8 @@ import {
 import { PACE } from "../game/PaceTuning";
 import type { HazardSurfaceEffect } from "./HazardTileSystem";
 import { updatePropGaze } from "./PropGaze";
+import { hasLowerFloor, stairDrop } from "./FloorStair";
+import { PLAYER_COMBAT_EYE_HEIGHT } from "../player/CombatPose";
 import { facesGate, entersGate } from "./GatePassage";
 import { roomLight } from "../systems/LivingLight";
 import { tintVolumetricBeamColor } from "./VolumetricBeam";
@@ -306,7 +308,9 @@ function nearestEnemyDistance(enemies: readonly EnemyActor[], player: THREE.Vect
 }
 
 export class DungeonWorld {
-  readonly stats: StaticDungeonSceneStats;
+  get stats(): StaticDungeonSceneStats {
+    return this.staticScene.stats;
+  }
   private readonly scene: THREE.Scene;
   private readonly tileSize: number;
   private readonly wallHeight: number;
@@ -322,7 +326,13 @@ export class DungeonWorld {
   private readonly surfaceMaterials: ReturnType<typeof createRoomSurfaceMaterials>;
   private readonly textureLifecycle: DungeonWorldTextureLifecycle;
   private readonly staticResourceCatalog = new StaticResourceCatalog();
-  private readonly staticScene: StaticDungeonScene;
+  private staticScene: StaticDungeonScene;
+  private nextFloor?: {
+    scene: StaticDungeonScene;
+    map: DungeonData;
+    enemies?: ResidentEnemyRuntimeOwner;
+    phoenix: boolean;
+  };
   private disposed = false;
   private staticHandles: StaticDungeonSceneHandles = StaticDungeonScene.emptyHandles();
   private activeFloorRuntime: ResidentFloorRuntime | null = null;
@@ -585,8 +595,13 @@ export class DungeonWorld {
     this.enemyShadowMaterial = createEnemyContactShadowMaterial(textureRegistry);
     this.group.name = "Dungeon Escape world";
     this.scene.add(this.group);
-    this.staticScene = new StaticDungeonScene({
-      group: this.group,
+    this.staticScene = this.makeStaticScene(this.group);
+    this.staticHandles = this.staticScene.currentHandles;
+  }
+
+  private makeStaticScene(group: THREE.Group) {
+    return new StaticDungeonScene({
+      group,
       assets: this.assets,
       materials: this.materials,
       surfaceMaterials: this.surfaceMaterials,
@@ -594,10 +609,8 @@ export class DungeonWorld {
       tileSize: this.tileSize,
       wallHeight: this.wallHeight,
       resourceCatalog: this.staticResourceCatalog,
-      textureSink: textureRegistry,
+      textureSink: this.textureLifecycle.textureSink,
     });
-    this.staticHandles = this.staticScene.currentHandles;
-    this.stats = this.staticScene.stats;
   }
 
   private borrowStaticHandles(handles: StaticDungeonSceneHandles): void {
@@ -722,6 +735,126 @@ export class DungeonWorld {
 
   private invalidateInteractAnchor(object: THREE.Object3D): void {
     this.interactAnchorCache.delete(object);
+  }
+
+  get residentFloorCount() {
+    return (this.dungeon ? 1 : 0) + (this.nextFloor ? 1 : 0);
+  }
+
+  get hasAdjacentFloor() {
+    return this.nextFloor !== undefined;
+  }
+
+  private cancelFloor() {
+    const stage = this.nextFloor;
+    this.nextFloor = undefined;
+    // A suspended builder owns its partial scene until it unwinds.
+    if (stage?.enemies) stage.scene.dispose();
+  }
+
+  /** One detached slab shares the active biome's textures, never its actors. */
+  async prepareFloor(
+    map: DungeonData,
+    yieldFrame: () => Promise<void>,
+    warm?: (floor: ResidentFloorRuntime, current: () => boolean) => Promise<void>,
+  ) {
+    const source = this.dungeon?.floor;
+    if (
+      !source ||
+      map.floor?.rootSeed !== source.rootSeed ||
+      map.floor.index !== source.index + 1 ||
+      map.floor.count !== source.count ||
+      this.nextFloor
+    ) {
+      throw new Error("Expected the adjacent floor of the active dungeon");
+    }
+    const scene = this.makeStaticScene(new THREE.Group());
+    const stage: NonNullable<DungeonWorld["nextFloor"]> = {
+      scene,
+      map,
+      phoenix: this.isPhoenixArmed,
+    };
+    this.nextFloor = stage;
+    const slice = async () => {
+      await yieldFrame();
+      if (this.nextFloor !== stage) throw new Error("Superseded floor build");
+    };
+    try {
+      scene.setPhoenixArmedForNextBuild(stage.phoenix);
+      const handles = await scene.buildWithYield(map, this.activeMood, this.decorDensity, slice);
+      await slice();
+      if (!handles.stair) throw new Error("Missing stair landing");
+      const floor = handles.residentFloors[0]! as ResidentFloorRuntimeOwner;
+      const enemies = this.buildResidentEnemyRuntime(map, floor);
+      if (warm) {
+        // LocalLightGrid.bind replaces the authored lights with the same
+        // pool on each slab. Warm against that pool, not every torch.
+        floor.setPointLightsActive(false);
+        const { anchor, yaw } = handles.stair.landing;
+        const view = new THREE.PerspectiveCamera(90, 2);
+        view.position.set(anchor.x, PLAYER_COMBAT_EYE_HEIGHT + stairDrop, anchor.z);
+        view.rotation.y = yaw;
+        scene.sight.update(map, view, this.tileSize, enemies);
+        await warm(floor, () => this.nextFloor === stage);
+        scene.sight.restore();
+        await slice();
+      }
+      stage.enemies = enemies;
+    } catch (error) {
+      scene.dispose();
+      if (this.nextFloor !== stage) return;
+      this.nextFloor = undefined;
+      throw error;
+    }
+  }
+
+  /** A step must actually cross the open plane. Stopping or reversing before
+   * it leaves simulation, controls, saves and the four keys on this side. */
+  floorAtThreshold(from: THREE.Vector3Like, to: THREE.Vector3Like) {
+    const stage = this.nextFloor;
+    if (!stage?.enemies || !this.gateOpen || this.getLockedGateCollider()) return;
+    const gate = this.exitPosition;
+    const s = Math.round(Math.sin(this.gateYaw)),
+      c = Math.round(Math.cos(this.gateYaw));
+    const dx = to.x - gate.x,
+      dz = to.z - gate.z;
+    if (
+      dx * s + dz * c > 0 ||
+      (from.x - gate.x) * s + (from.z - gate.z) * c <= 0 ||
+      Math.abs(dx * c - dz * s) > 0.9
+    )
+      return;
+    return stage.map;
+  }
+
+  enterFloor() {
+    const stage = this.nextFloor;
+    if (!stage?.enemies) throw new Error("The next floor is not ready");
+    const gate = this.exitPosition.clone(),
+      yaw = this.gateYaw;
+    const difficulty = this.getDifficultyState().elapsedSeconds;
+    const seen = this.itemMotion.snapshot().seen;
+    this.nextFloor = undefined;
+    this.clear(true);
+    this.staticScene.dispose();
+    this.staticScene = stage.scene;
+    this.staticScene.mount(this.group);
+    this.dungeon = stage.map;
+    this.borrowStaticHandles(stage.scene.currentHandles);
+    this.previousEye = undefined;
+    this.lockedExitCooldown = 0;
+    this.powers.mapRevealed = false;
+    this.powers.swarmCurseActive = false;
+    const steps = this.finishDungeonPopulation(stage.map, undefined, stage.enemies);
+    while (!steps.next().done) {
+      /* only active bindings remain */
+    }
+    this.itemMotion.restoreSeen(seen);
+    stage.enemies.restoreDifficultyElapsed(difficulty);
+    this.refreshDifficultyState();
+    const landing = this.staticHandles.stair!.landing;
+    this.activateEnemiesToTarget(landing.anchor, "resume");
+    return { gate, yaw, landing };
   }
 
   /**
@@ -854,6 +987,7 @@ export class DungeonWorld {
   private *finishDungeonPopulation(
     dungeon: DungeonData,
     loadTrace?: DungeonLoadPhaseObserver,
+    prepared?: ResidentEnemyRuntimeOwner,
   ): Generator<void> {
     loadTrace?.begin("actors");
     try {
@@ -862,7 +996,10 @@ export class DungeonWorld {
         this.floorWear.bake(dungeon, this.activeFloorRuntime, this.tileSize, this.activeMood.id);
       }
       yield;
-      yield* this.buildResidentEnemyRuntime(dungeon);
+      this.activeEnemyRuntime =
+        prepared ?? this.buildResidentEnemyRuntime(dungeon, this.activeFloorRuntime);
+      yield;
+      this.createEnemyPresentation(this.activeEnemyRuntime);
       yield;
       this.itemMotion.clear();
       this.itemMotion.keys.prepare(this.shotRoom!, this.exitPosition, this.gateYaw);
@@ -901,9 +1038,8 @@ export class DungeonWorld {
     this.stats.pickups = this.pickups.length;
   }
 
-  private *buildResidentEnemyRuntime(floor: DungeonData) {
+  private buildResidentEnemyRuntime(floor: DungeonData, floorRuntime: ResidentFloorRuntime | null) {
     const floorIndex = floor.floor?.index ?? 0;
-    const floorRuntime = this.activeFloorRuntime;
     if (!floorRuntime) {
       throw new Error(`Enemy actor build requires resident floor ${floorIndex + 1}.`);
     }
@@ -921,12 +1057,10 @@ export class DungeonWorld {
       wallHeight: this.wallHeight,
       difficulty: this.difficulty,
     });
-    this.activeEnemyRuntime = runtime;
     (floorRuntime as ResidentFloorRuntimeOwner).attachEnemyRuntime(runtime);
     runtime.build();
     runtime.setActive(true);
-    yield;
-    this.createEnemyPresentation(runtime);
+    return runtime;
   }
 
   private detachVfxPointLights(root: THREE.Object3D): void {
@@ -1087,6 +1221,13 @@ export class DungeonWorld {
     aim?: { x: number; y: number; z: number },
     resolve = 100,
   ): WorldUpdate {
+    const stair = this.staticHandles.stair;
+    if (stair?.door.visible) {
+      const lift = THREE.MathUtils.smoothstep(stair.landing.depth(player), 0, 1.46);
+      stair.door.position.y = Math.max(stair.door.position.y, lift * 3.1);
+      if (lift >= 1) stair.door.visible = false;
+    }
+    if (this.nextFloor && this.nextFloor.phoenix !== this.isPhoenixArmed) this.cancelFloor();
     const gateDescent = !!(
       this.gateOpen &&
       this.gateRoot &&
@@ -1668,7 +1809,7 @@ export class DungeonWorld {
       );
       this.gateDelta = undefined;
       if (this.gateRoot.visible && this.gateOpen)
-        this.gateRoot.userData.tunnel.advance(this.elapsed, this.reducedMotion);
+        this.gateRoot.userData.tunnel.advance?.(this.elapsed, this.reducedMotion);
       this.gateDraft = this.reducedMotion
         ? 0
         : Math.max(0, 1 - Math.abs(this.gateTime - 1.99) * 2.1);
@@ -2640,10 +2781,19 @@ export class DungeonWorld {
 
   getLockedGateCollider(): WorldCollider | null {
     const gate = this.gateRoot;
-    if (!gate || gate.userData.access >= PACE.gateOpen) return null;
+    if (
+      !gate ||
+      (gate.userData.access >= PACE.gateOpen &&
+        (!this.dungeon || !hasLowerFloor(this.dungeon) || this.nextFloor?.enemies))
+    )
+      return null;
+    // Once the grille has risen, wait inside the jambs. A slightly oblique
+    // held step must not slide sideways along the entire closed gate while
+    // the last resources arrive.
+    const depth = gate.userData.access >= PACE.gateOpen ? 0.04 : 0.49;
     const sideways = Math.abs(Math.sin(gate.rotation.y)) > 0.5;
-    const halfX = sideways ? 0.49 : 1.77;
-    const halfZ = sideways ? 1.77 : 0.49;
+    const halfX = sideways ? depth : 1.77;
+    const halfZ = sideways ? 1.77 : depth;
     const bounds = this.gateBounds;
     bounds.minX = this.exitPosition.x - halfX;
     bounds.maxX = this.exitPosition.x + halfX;
@@ -2821,11 +2971,11 @@ export class DungeonWorld {
     if (this.gateRoot) setGateOpen(this.gateRoot, open);
   }
 
-  private clear(): void {
+  private clear(continuing = false): void {
+    this.cancelFloor();
     this.audioFrame.space = undefined;
     this.interactAnchorCache = new WeakMap();
-    // Floor transitions restore phoenix via restoreRuntimeProgress after clear.
-    resetRunPowerRuntime(this.powers);
+    if (!continuing) resetRunPowerRuntime(this.powers);
     this.playerAirborne = false;
     this.activeEnemyRuntime = null;
     this.activeMinimapProjection = null;

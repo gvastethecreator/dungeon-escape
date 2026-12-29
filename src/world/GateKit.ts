@@ -1,7 +1,7 @@
 import { GateRhythm } from "./GateRhythm";
 import { livingEyes, part } from "./LivingEye";
 import * as THREE from "three";
-import { createPassage } from "./GateTunnel";
+import { createFloorPassage, createPassage } from "./GateTunnel";
 import { KEY_ORDER, type KeyId } from "../ui/copy";
 
 import type { BiomeId } from "../systems/BiomeIdentity";
@@ -101,11 +101,12 @@ export function createGate(
   m: DungeonMaterials,
   wall?: THREE.MeshStandardMaterial,
   seed = 0,
+  betweenFloors = false,
 ) {
   const root = new THREE.Group(),
     stone: THREE.BufferGeometry[] = [];
   const lightColor = inlay[biome];
-  const tunnel = createPassage(m);
+  const tunnel = betweenFloors ? createFloorPassage() : createPassage(m);
   root.name = "Descent gate";
   root.add(tunnel.root);
   root.userData.tunnel = tunnel;

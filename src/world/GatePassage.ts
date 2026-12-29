@@ -31,7 +31,7 @@ export function gateRoute(d: DungeonData) {
   return { front, grid, distances: floodFill(grid, front).distances };
 }
 
-export function gateMasonry(p: Point, yaw: number): WorldCollider[] {
+export function gateMasonry(p: Point, yaw: number, through = false): WorldCollider[] {
   const s = Math.round(Math.sin(yaw)),
     c = Math.round(Math.cos(yaw));
   function block(left: number, right: number, depth: number) {
@@ -46,7 +46,11 @@ export function gateMasonry(p: Point, yaw: number): WorldCollider[] {
       maxZ: Math.max(z1, z2),
     };
   }
-  return [block(-1.92, 1.92, 0.09), block(-1.92, -1.12, 0.5), block(1.12, 1.92, 0.5)];
+  return [
+    block(-1.92, 1.92, through ? -1.02 : 0.09),
+    block(-1.92, -1.12, 0.5),
+    block(1.12, 1.92, 0.5),
+  ];
 }
 
 export function facesGate(gate: Point, yaw: number, p: Point, aim: Point) {

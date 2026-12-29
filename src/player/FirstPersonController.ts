@@ -1,4 +1,5 @@
 import { inBreach, wallSide, wallDepth, BREACH_DEPTH } from "../dungeon/Breach";
+import { stairLanding, type StairLanding } from "../world/FloorStair";
 import { motionPreference } from "../game/MotionPreference";
 import * as THREE from "three";
 
@@ -461,8 +462,11 @@ export class FirstPersonController {
     document.addEventListener("pointerlockerror", this.handlePointerLockError);
   }
 
+  private stair?: StairLanding;
+
   setDungeon(dungeon: DungeonData, entranceYaw?: number): void {
     this.dungeon = dungeon;
+    this.stair = dungeon.floor?.index ? stairLanding(dungeon) : undefined;
     const spawn = gridToWorld(dungeon, dungeon.spawn, this.tileSize);
     const exit = gridToWorld(dungeon, dungeon.exit, this.tileSize);
     this.position.set(spawn.x, this.eyeHeight, spawn.z);
@@ -505,6 +509,45 @@ export class FirstPersonController {
     this.syncCameraPosition();
   }
 
+  /** Change the local coordinate frame at the sill. Preserve the actual step,
+   * including its overshoot, camera offsets, look target and momentum. */
+  crossFloor(
+    dungeon: DungeonData,
+    gate: THREE.Vector3Like,
+    yaw: number,
+    landing: StairLanding,
+    from: THREE.Vector3,
+  ) {
+    this.dungeon = dungeon;
+    this.stair = landing;
+    const angle = landing.yaw - yaw;
+    const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), angle);
+    const rebase = (v: THREE.Vector3) => {
+      v.sub(gate).applyQuaternion(turn);
+      v.x += landing.anchor.x;
+      v.z += landing.anchor.z;
+    };
+    rebase(this.position);
+    rebase(this.camera.position);
+    rebase(from);
+    const height = landing.elevation(this.position);
+    this.position.y += height;
+    this.camera.position.y += height;
+    from.y += landing.elevation(from);
+    this.camera.quaternion.premultiply(turn);
+    this.lookYaw += angle;
+    this.targetYaw += angle;
+    const zero = new THREE.Vector2();
+    this.velocity.rotateAround(zero, -angle);
+    this.knockVel.rotateAround(zero, -angle);
+    this.slideDirection.applyQuaternion(turn);
+    this.dashDirection.applyQuaternion(turn);
+    this.wallJumpContact.touching = false;
+    this.wallJumpContact.climbable = false;
+    worldToGridInto(dungeon, this.position, this.tileSize, this.currentCell);
+    this.hasLastCell = false;
+  }
+
   /**
    * Place the player at a saved pose after setDungeon. Keeps dungeon collision
    * bindings; only body, look, and distance resume.
@@ -535,7 +578,11 @@ export class FirstPersonController {
     this.velocity.set(0, 0);
     this.knockVel.set(0, 0);
     this.vaultedColliderIds.clear();
-    resetVerticalMotion(this.verticalState, restored.y, this.verticalConfig.maxAirJumps);
+    resetVerticalMotion(
+      this.verticalState,
+      restored.y - (this.stair?.elevation(restored) ?? 0),
+      this.verticalConfig.maxAirJumps,
+    );
     resetWallJumpState(this.wallJumpState);
     this.wallJumpContact.touching = false;
     this.wallJumpContact.climbable = false;
@@ -1150,6 +1197,7 @@ export class FirstPersonController {
       bc.dashStarted = dashStarted;
       bc.wallTight = blockedX || blockedZ || this.wallJumpContact.touching;
     }
+    if (this.stair) this.position.y += this.stair.elevation(this.position);
     this.syncCameraTransform(delta, movedDistance > 0.0001, sprinting);
 
     const cell = worldToGridInto(this.dungeon, this.position, this.tileSize, this.currentCell);

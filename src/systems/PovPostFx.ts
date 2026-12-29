@@ -918,6 +918,56 @@ export class PovPostFx {
     this.primePickup = true;
   }
 
+  /** Warm incoming buffers in slices, using an isolated one-pixel target.
+   * Never sample the live composite or alter its history during play. */
+  async compileFloor(
+    renderer: DungeonRenderer,
+    scene: THREE.Scene,
+    camera: THREE.Camera,
+    root: THREE.Group,
+    load: { current(): boolean; nextFrame(): Promise<void> },
+  ) {
+    const target = createPostTarget(true);
+    const submit = <T>(draw: () => T): T => {
+      const previous = renderer.getRenderTarget();
+      const parent = root.parent;
+      try {
+        scene.add(root);
+        renderer.setRenderTarget(target);
+        return draw();
+      } finally {
+        root.removeFromParent();
+        parent?.add(root);
+        renderer.setRenderTarget(previous);
+      }
+    };
+    try {
+      // GL can link ahead of the draw. WebGPU compilation shares renderer
+      // state across awaits, so only submit synchronous batches there.
+      if (!this.tslPipeline && renderer.compileAsync) {
+        const compile = renderer.compileAsync.bind(renderer);
+        await warmWebGlMaterials(
+          scene,
+          camera,
+          (batch) => submit(() => compile(batch, camera, scene)),
+          load,
+          root,
+        );
+      }
+      if (load.current())
+        await warmGeometry(
+          root,
+          camera,
+          () => submit(() => renderer.render(scene, camera)),
+          load.current,
+          load.nextFrame,
+          false,
+        );
+    } finally {
+      target.dispose();
+    }
+  }
+
   /** Compile the scene for the same output target used by the live post pass. */
   async compileAsync(
     renderer: DungeonRenderer,

@@ -8,9 +8,10 @@ export async function warmWebGlMaterials(
   camera: THREE.Camera,
   compile: (objects: THREE.Object3D, camera: THREE.Camera, target: THREE.Scene) => Promise<unknown>,
   load: { current(): boolean; nextFrame(): Promise<void> },
+  root: THREE.Object3D = scene,
 ) {
   const objects: (THREE.Mesh | THREE.Sprite | THREE.Line | THREE.Points)[] = [];
-  scene.traverse((item) => {
+  const collect = (item: THREE.Object3D) => {
     if (
       item instanceof THREE.Mesh ||
       item instanceof THREE.Sprite ||
@@ -18,7 +19,9 @@ export async function warmWebGlMaterials(
       item instanceof THREE.Points
     )
       objects.push(item);
-  });
+  };
+  if (root === scene) scene.traverse(collect);
+  else root.traverseVisible(collect);
   const group = new THREE.Group();
   let start = 0;
   let end = 0;
@@ -63,7 +66,7 @@ export async function warmWebGlMaterials(
 // the first draw. Submit slices of the actual scene to the play target.
 // Keep every light in place and restore masks before yielding to a new load.
 export async function warmGeometry(
-  scene: THREE.Scene,
+  scene: THREE.Object3D,
   camera: THREE.Camera,
   draw: () => void,
   current: () => boolean,

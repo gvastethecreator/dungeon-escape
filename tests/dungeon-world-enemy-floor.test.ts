@@ -9,6 +9,7 @@ import type { DungeonData } from "../src/dungeon/types";
 import { biomeCampaignParams } from "../src/systems/BiomeCampaign";
 import { getDungeonMood } from "../src/systems/DungeonMood";
 import { DungeonLoadTrace } from "../src/systems/DungeonLoadTrace";
+import { PlayRuntime } from "../src/game/PlayRuntime";
 import { DungeonWorld } from "../src/world/DungeonWorld";
 import {
   StaticDungeonScene,
@@ -189,7 +190,7 @@ function createWorld(): DungeonWorld {
 
 /** Hydrate every resident slab so interactives exist for cross-floor assertions. */
 describe("DungeonWorld per-floor enemy occupancy", () => {
-  test("records the pure resident plan before the Three.js scene commit", () => {
+  test("plans before scene commit and exchanges one prepared floor at the open sill", async () => {
     const restoreDocument = installCanvasDocument();
     const world = createWorld();
     try {
@@ -204,6 +205,94 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
       expect(snapshot?.plan?.startedAtMs).toBeLessThanOrEqual(
         snapshot?.sceneCommit?.startedAtMs ?? Number.POSITIVE_INFINITY,
       );
+
+      const runtime = new PlayRuntime(world);
+      const next = floorSet.floors[1]!;
+      const active = world.getActiveFloorRuntime()!;
+      const gate = new THREE.Vector3().copy(world.gatePosition);
+      const axis = new THREE.Vector3(Math.sin(world.gateYaw), 0, Math.cos(world.gateYaw));
+      const before = gate.clone().addScaledVector(axis, 0.2);
+      const after = gate.clone().addScaledVector(axis, -0.15);
+      runtime.restore({
+        resolve: 60,
+        maxHearts: 7,
+        foundKeyIds: ["bone", "iron", "eye", "crown"],
+        gateOpen: true,
+        runMode: "playing",
+        exitReached: false,
+        runSeconds: 47,
+      });
+      world.update(3, before, false);
+      const failure = new Error("suspended build");
+      await expect(
+        world.prepareFloor(next, async () => {
+          throw failure;
+        }),
+      ).rejects.toThrow(failure);
+      expect(world.getActiveFloorRuntime()).toBe(active);
+      expect(world.getLockedGateCollider()).not.toBeNull();
+      expect(world.residentFloorCount).toBe(1);
+
+      await world.prepareFloor(
+        next,
+        async () => {},
+        async (floor) => {
+          expect(world.floorAtThreshold(before, after)).toBeUndefined();
+          expect(world.getActiveFloorRuntime()).toBe(active);
+          expect(world.getActiveEnemyRuntime()).toBe(active.enemyRuntime);
+          let extraLights = 0;
+          floor.root.traverseVisible((object) => {
+            if (object instanceof THREE.PointLight && object.layers.isEnabled(0)) extraLights++;
+          });
+          expect(extraLights).toBe(0);
+        },
+      );
+      expect(world.residentFloorCount).toBe(2);
+      expect(world.floorAtThreshold(after, before)).toBeUndefined();
+      expect(world.floorAtThreshold(before, before)).toBeUndefined();
+      expect(world.floorAtThreshold(before, after)).toBe(next);
+      Object.assign(world.powers.shotgun, {
+        armed: true,
+        shells: 4,
+        fireLoaded: 2,
+        spare: 4,
+        fireSpare: 1,
+      });
+      const spawn = gridToWorld(floorSet.floors[0]!, floorSet.floors[0]!.spawn, WORLD_TILE_SIZE);
+      const eye = new THREE.Vector3(spawn.x, 1.54, spawn.z);
+      const shot = world.update(0, eye, false, false, true, { x: 0, y: -1, z: 0 });
+      expect(shot.shotgunFire?.fireShell).toBe(true);
+      expect(world.activeFirePatchCount).toBeGreaterThan(0);
+      world.powers.shotgun.pumpSeconds = 0.27;
+      world.powers.luminousWardSeconds = 3.75;
+      world.powers.mapRevealed = true;
+      const elapsed = world.getDifficultyState().elapsedSeconds;
+      world.enterFloor();
+      runtime.enterFloor();
+      expect(world.getActiveFloorRuntime()?.floorIndex).toBe(1);
+      expect(active.root.parent).toBeNull();
+      expect(world.residentFloorCount).toBe(1);
+      expect(world.floorAtThreshold(before, after)).toBeUndefined();
+      expect(world.getDifficultyState().elapsedSeconds).toBeCloseTo(elapsed);
+      expect(world.getActiveEnemyRuntime()?.floorIndex).toBe(1);
+      expect(world.getActiveFloorRuntime()?.enemyRuntime).toBe(world.getActiveEnemyRuntime());
+      expect(world.activeFirePatchCount).toBe(0);
+      expect(world.shotgunShells).toBe(3);
+      expect(world.shotgunFireShells).toBe(1);
+      expect(world.spareShells).toBe(4);
+      expect(world.fireSpareShells).toBe(1);
+      expect(world.shotgunPumpRemaining).toBe(0.27);
+      expect(world.luminousWardRemaining).toBe(3.75);
+      expect(world.isMapRevealed).toBe(false);
+      expect(world.keysTotal).toBe(4);
+      expect(runtime.snapshot()).toMatchObject({
+        runMode: "playing",
+        runSeconds: 47,
+        resolve: 60,
+        maxHearts: 7,
+        gateOpen: false,
+        foundKeyIds: [],
+      });
     } finally {
       world.dispose();
       restoreDocument();

@@ -204,6 +204,13 @@ import { createKey } from "./KeyKit";
 import { placeWatchers } from "./WatchingStone";
 import { inferno } from "./Inferno";
 import { createEntryHatch, createGate } from "./GateKit";
+import {
+  buildFloorStair,
+  hasLowerFloor,
+  stairLanding,
+  stairDrop,
+  type StairLanding,
+} from "./FloorStair";
 import { gateMasonry, gateApproach } from "./GatePassage";
 import {
   hasValidKeyPlacementContract,
@@ -334,6 +341,7 @@ export interface StaticDungeonSceneHandles {
   wallSpriteOccupiedCells: Set<string>;
   exitPosition: THREE.Vector3;
   entryHatch: ReturnType<typeof createEntryHatch> | null;
+  stair?: { landing: StairLanding; door: THREE.Mesh };
   gateRoot: THREE.Group | null;
   gateBeam: THREE.Mesh | null;
   keyBeams: THREE.Mesh[];
@@ -428,7 +436,12 @@ export class StaticDungeonScene {
     props: 0,
   };
 
-  private readonly group: THREE.Group;
+  private group: THREE.Group;
+
+  mount(group: THREE.Group) {
+    this.group = group;
+    for (const floor of this.handles.residentFloors) group.add(floor.root);
+  }
   private readonly assets: AssetLibrary;
   private readonly materials: DungeonMaterials;
   private readonly lightGrid?: LocalLightGrid;
@@ -781,6 +794,19 @@ export class StaticDungeonScene {
       for (const cell of keyClearanceCells(dungeon, keyPlacements))
         this.reserveObjectiveClearanceCell(cell);
       if (dungeon.shotgunSeat) this.reserveObjectiveClearanceCell(dungeon.shotgunSeat);
+      if (dungeon.floor?.index) {
+        const landing = stairLanding(dungeon);
+        this.reserveObjectiveClearanceCell(landing.cell, FloorOccupancyBit.Object);
+        const maps = this.assets.getPassageMaps(mood.id);
+        const material = (map: THREE.Texture) =>
+          new THREE.MeshBasicMaterial({ map, vertexColors: true, fog: false });
+        const stair = buildFloorStair(material(maps.wall), material(maps.floor));
+        stair.root.position.set(landing.anchor.x, stairDrop, landing.anchor.z);
+        stair.root.rotation.y = landing.yaw;
+        this.add(stair.root);
+        this.addSolidColliders(...landing.colliders);
+        this.handles.stair = { landing, door: stair.door };
+      }
       // Keep both axes of the circuit clear of chests, hazards and props.
       if (dungeon.options.circuit) {
         for (const room of dungeon.rooms) {
@@ -1140,6 +1166,7 @@ export class StaticDungeonScene {
     expired.wallSpriteOccupiedCells.clear();
     expired.exitPosition.set(0, 0, 0);
     expired.entryHatch = null;
+    expired.stair = undefined;
     expired.gateRoot = null;
     expired.gateBeam = null;
     expired.keyBeams.length = 0;
@@ -4232,11 +4259,12 @@ export class StaticDungeonScene {
       this.materials,
       this.surfaceMaterials.corridor.wall,
       dungeon.seedHash,
+      hasLowerFloor(dungeon),
     );
     const gate = gateVisual.root;
     gate.position.set(exit.x, 0, exit.z);
     gate.rotation.y = gateApproach(dungeon).yaw;
-    this.addSolidColliders(...gateMasonry(exit, gate.rotation.y));
+    this.addSolidColliders(...gateMasonry(exit, gate.rotation.y, hasLowerFloor(dungeon)));
     gate.userData.catalogKey = floorPlan?.gate.catalogKey ?? "gate/v2:runtime";
     this.gateRoot = gate;
     for (const side of [-1, 1]) {
