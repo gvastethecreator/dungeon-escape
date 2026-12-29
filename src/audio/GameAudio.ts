@@ -9,7 +9,9 @@ import type { RoomSize } from "./RoomField";
 import { BiomeScore } from "./BiomeScore";
 import { biomeFloor, type FootstepSurface } from "./FootstepSurface";
 import type { MusicTrack } from "./AudioMusicPolicy";
-import { SHOTGUN_PUMP_SOUND_DELAY } from "../game/Shotgun";
+import { SHOTGUN_PELLET_TRAVEL_SECONDS, SHOTGUN_PUMP_SOUND_DELAY } from "../game/Shotgun";
+import { PACE } from "../game/PaceTuning";
+import { WORLD_TILE_SIZE } from "../world/WorldMetrics";
 import {
   audioAssetCount,
   audioAssetForBiomeAccent,
@@ -69,22 +71,37 @@ type TimedPower = Extract<
   | "hand-torch"
 >;
 
-// Each mono bank is seven triplets, padded to keep Opus pre-echo outside the cut.
+// Padded cuts keep Opus pre-echo outside the take.
 interface Take {
   duration: number;
   offset: number;
-  action: Action;
-  heavy: boolean;
+  action?: Action;
+  heavy?: boolean;
+  rate?: number;
+  pan?: number;
 }
+
+// Four 200 ms slots per material. Even beats plant the left boot.
+const bootBank: Record<FootstepSurface, number> = {
+  stone: 0,
+  water: 1,
+  ice: 2,
+  metal: 3,
+  sand: 4,
+  moss: 5,
+  carpet: 6,
+};
 
 interface Voice {
   warning?: boolean;
+  startedAt: number;
   id: AudioAssetId;
   source: AudioBufferSourceNode;
   gain: GainNode;
   point?: AudioPosition;
   owner?: string;
   panner?: PannerNode;
+  balance?: StereoPannerNode;
   filter?: BiquadFilterNode;
   dry?: GainNode;
   wet?: GainNode;
@@ -172,6 +189,7 @@ const SUN_SOUNDS = ["sun-charge", "sun-fall", "sun-strike"] as const;
  * They stay out of the blocking unlock set and enter the throttled route queue.
  */
 const PLAY_AUDIO_PREFETCH_ASSETS: readonly AudioAssetId[] = [
+  "player-boots",
   ...SUN_SOUNDS,
   "chest-open",
   "chest-reward",
@@ -448,6 +466,17 @@ export class GameAudio {
     hard: boolean;
   }) {
     if (!this.context || this.muted || this.paused) return;
+    // Solar spray can land nearly four metres from the victim. Give the wave
+    // priority over generic splashes in the first two tiles of the sweep.
+    for (const voice of this.voices) {
+      if (
+        voice.id === "sun-strike" &&
+        voice.point &&
+        this.context.currentTime - voice.startedAt < 0.4 &&
+        Math.hypot(position.x - voice.point.x, position.z - voice.point.z) < 2 * WORLD_TILE_SIZE
+      )
+        return;
+    }
     const id = hard ? "ice-tick" : "hurt-slime";
     if (this.buffers.has(id)) {
       const impact = this.playAsset(id, position, wall ? 0.71 : 0.44);
@@ -643,6 +672,9 @@ export class GameAudio {
   private torchTimer = 1.4;
   private biomeAccentTimer = 8;
   private stepVariant = 0;
+  private bootBeat = 0;
+  private footing?: Voice;
+  private nextPlant = 0;
 
   private frame: DungeonAudioFrame = {
     fires: [],
@@ -800,6 +832,44 @@ export class GameAudio {
     this.playAsset(asset, undefined, gainScale);
   }
 
+  /** Only controller contacts and scripted stair contacts enter the player bank.
+   * Pickups, reloads and creatures can never change the lead foot. */
+  plantBoot(
+    surface: FootstepSurface,
+    speed: number,
+    weight: number,
+    phase?: number,
+    landing = false,
+  ) {
+    const ctx = this.context;
+    if (!ctx || speed <= 0 || this.paused || this.muted) return;
+    const beat = phase === undefined ? this.bootBeat + 1 : Math.floor(phase / Math.PI);
+    this.bootBeat = beat;
+    // A landing can fall just before the next stride crossing. Keep the landing.
+    if (!landing && ctx.currentTime < this.nextPlant) return;
+    if (this.footing) this.fade(this.footing);
+    const effort = clamp(speed / PACE.moveSpeed, 0, 1.5);
+    const right = beat % 2 === 1;
+    const level = landing ? 1.1 + 0.48 * effort : weight * (0.55 + 0.45 * effort);
+    const rate = landing ? 0.84 : 0.92 + 0.07 * effort + (right ? 0.017 : -0.017);
+    const source = this.playAsset("player-boots", undefined, level, 0, {
+      offset: (bootBank[surface] * 4 + (beat % 4)) * 0.2,
+      duration: 0.18,
+      rate,
+      pan: landing ? 0 : right ? 0.105 : -0.105,
+    });
+    if (source) this.nextPlant = ctx.currentTime + 0.18 / rate;
+  }
+
+  syncFooting(grounded: boolean, sliding: boolean, slideStarted: boolean): void {
+    if (this.footing && (!grounded || slideStarted || (!sliding && this.footing.id === "dash"))) {
+      this.fade(this.footing);
+      this.footing = undefined;
+    }
+    if (grounded && sliding && slideStarted)
+      this.playAsset("dash", undefined, 0.78, 0, { offset: 0, duration: 0.46, rate: 1.24 });
+  }
+
   playDoor(kind: "open" | "close", position: AudioPosition): void {
     this.playAsset(kind === "open" ? "door-open" : "door-close", position);
   }
@@ -870,8 +940,12 @@ export class GameAudio {
         this.sustained.add(kind);
         void this.ensureAsset(`release-${kind}`);
       }
-    } else if (this.sustained.delete(kind) && seconds > 0) {
-      this.playAsset(`release-${kind}`, undefined, 0.76);
+    } else if (this.sustained.has(kind)) {
+      // Keep the expiry bell out of the descent and the evaporation.
+      if (kind === "luminous-ward" && seconds > 0)
+        for (const voice of this.voices) if (voice.id.startsWith("sun-")) return;
+      this.sustained.delete(kind);
+      if (seconds > 0) this.playAsset(`release-${kind}`, undefined, 0.76);
     }
   }
 
@@ -897,11 +971,30 @@ export class GameAudio {
     this.playAsset("power-cull-brand-kill", position);
   }
 
-  playShotgunFire(position: AudioPosition, options: { pump?: boolean; last?: boolean } = {}): void {
+  playShotgunFire(
+    position: AudioPosition,
+    options: { pump?: boolean; last?: boolean; fireShell?: boolean } = {},
+  ): void {
     this.cancelFirstPump();
     // Leave the low thump intact. Only pull back the report and action over a spoken line.
     const overLine = this.frame.moodId === "inferno" && this.speaking;
     this.playAsset("shotgun-fire", undefined, overLine ? 0.16 : 1);
+    if (options.fireShell) {
+      // One ignition per volley. The ground catches when the pellets arrive.
+      const level = overLine ? 0.16 : 1;
+      this.playAsset("hurt-fire", undefined, level, 0, { offset: 0, duration: 0.7, rate: 1.22 });
+      this.playAsset(
+        "release-hand-torch",
+        {
+          x: position.x + this.forward.x * 2.2,
+          y: this.frame.space?.floorY ?? position.y - 1.3,
+          z: position.z + this.forward.z * 2.2,
+        },
+        level * 2.3,
+        SHOTGUN_PELLET_TRAVEL_SECONDS,
+        { offset: 0, duration: 1.11, rate: 1.32 },
+      );
+    }
     if (this.context && !this.muted && !this.paused)
       this.rescueTone(this.context.currentTime, 112, 37, 0.27, 0.18);
     if (!options.pump) return;
@@ -1185,7 +1278,10 @@ export class GameAudio {
   }
 
   setMuted(muted: boolean): void {
-    if (muted) this.stopLine();
+    if (muted) {
+      this.stopLine();
+      this.syncFooting(false, false, false);
+    }
     this.muted = muted;
     this.room?.audible(!this.paused && !muted);
     this.applyMix();
@@ -1213,6 +1309,8 @@ export class GameAudio {
 
   setPaused(paused: boolean): void {
     if (paused) {
+      this.syncFooting(false, false, false);
+      this.nextPlant = 0;
       this.stopLine();
       this.endPhoenixMix();
       for (const voice of this.voices) if (voice.id.startsWith("sun-")) this.fade(voice);
@@ -1298,6 +1396,8 @@ export class GameAudio {
     this.secondLayer = null;
     this.loadingBed = null;
     this.strides.clear();
+    this.syncFooting(false, false, false);
+    this.nextPlant = 0;
     for (const voice of this.voices)
       if (voice.point || voice.id.startsWith("sun-")) this.fade(voice);
     this.pendingPlayback.clear();
@@ -1945,7 +2045,16 @@ export class GameAudio {
       // The fluid system owns the later wall impact and drip.
       if (!spectral) this.playAsset("land", sound, 0.65, 0.027);
     }
-    if (sound.kind === "sunlight") this.playAsset("sun-strike", sound);
+    if (sound.kind === "sunlight") {
+      // The wave stays on the stone after the victim disappears. Its hiss
+      // replaces the ordinary death cry and must never follow a reused actor.
+      this.playAsset("sun-strike", {
+        x: sound.x,
+        y: this.frame.space?.floorY ?? sound.y,
+        z: sound.z,
+      });
+      return;
+    }
     if (sound.kind === "warning") {
       this.playAsset("pursuer", sound);
       return;
@@ -1956,7 +2065,7 @@ export class GameAudio {
     }
     this.playTake(
       sound.voice,
-      sound.kind === "death" || sound.kind === "sunlight" ? "death" : "hurt",
+      sound.kind === "death" ? "death" : "hurt",
       sound,
       sound.pursuing,
       0.52,
@@ -2151,7 +2260,7 @@ export class GameAudio {
     }
     if (!buffer) {
       // A late decode could play after cancellation or over the next phase.
-      if (id.startsWith("sun-")) {
+      if (id.startsWith("sun-") || (take && !take.action)) {
         void this.ensureAsset(id);
         return;
       }
@@ -2226,10 +2335,14 @@ export class GameAudio {
       const actor = position as EnemyAudioAnchor;
       source.playbackRate.value *= actor.pursuing ? 0.73 : gait[actor.voice].rate;
     }
-    if (take) source.playbackRate.value = (take.heavy ? 0.88 : 1) * (0.98 + Math.random() * 0.04);
+    if (take)
+      source.playbackRate.value =
+        take.rate ?? (take.heavy ? 0.88 : 1) * (0.98 + Math.random() * 0.04);
     gain.gain.value = asset.gain * gainScale;
     source.connect(gain);
+    const when = context.currentTime + Math.max(0, delaySeconds);
     const voice: Voice = {
+      startedAt: when,
       id,
       source,
       gain,
@@ -2247,7 +2360,6 @@ export class GameAudio {
     const room = this.worldActive && this.frame.space ? this.room : undefined;
     const field = this.frame.space?.field;
     const gun = id === "shotgun-fire";
-    const when = context.currentTime + Math.max(0, delaySeconds);
     if (gun) {
       // Preserve the entire pressure transient, remove the recorded room
       // and the second mechanical noise well after the report.
@@ -2255,6 +2367,7 @@ export class GameAudio {
       gain.gain.linearRampToValueAtTime(0, when + 0.245);
     }
     this.voices.add(voice);
+    if (id === "player-boots" || (id === "dash" && take)) this.footing = voice;
     if (position) {
       const spatial =
         take?.action === "attack"
@@ -2282,6 +2395,11 @@ export class GameAudio {
       panner.connect(voice.dry).connect(this.spatialOutput(destination));
       if (room)
         panner.connect(voice.wet).connect(room.send(asset.group, this.outputLevel(asset.group)));
+    } else if (take?.pan !== undefined) {
+      // The close boot already contains the strap and buckle. No long room return.
+      voice.balance = context.createStereoPanner();
+      voice.balance.pan.value = take.pan;
+      gain.connect(voice.balance).connect(destination);
     } else {
       gain.connect(destination);
       // Keep first-person actions centred. Only their reflections spread.
@@ -2348,11 +2466,13 @@ export class GameAudio {
     else source.start(when);
     source.onended = () => {
       if (this.speaking === source) this.speaking = undefined;
+      if (this.footing === voice) this.footing = undefined;
       this.voices.delete(voice);
       source.disconnect();
       gain.disconnect();
       voice.filter?.disconnect();
       voice.panner?.disconnect();
+      voice.balance?.disconnect();
       voice.dry?.disconnect();
       voice.wet?.disconnect();
     };

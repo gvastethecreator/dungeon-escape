@@ -4205,12 +4205,17 @@ function frame(now: number): void {
     heart.mount.mesh.visible = false;
     if (walk.t === 0 && dt > 0) itemBreaks.cross(world);
     const outside = walk.final && dungeon !== null && resolveActiveMood(dungeon).id === "inferno";
+    movementOrigin.copy(walk.camera.position);
     walk.step(dt, reducedMotion, running && skip, outside);
     const { t, cover, stepSound, shut } = walk;
     if (t - dt < 0.45) world.finishGateSparks(dt, walk.camera.position);
     const held = world.isShotgunEquipped ? "empty" : world.heldItem;
-    if (stepSound && !shut)
-      audio.playFootstep(walk.final || !passage ? slideFloor : biomeFloor(destinationMood()), 0.81);
+    if (stepSound && !shut && dt > 0)
+      audio.plantBoot(
+        walk.final || !passage ? slideFloor : biomeFloor(destinationMood()),
+        walk.camera.position.distanceTo(movementOrigin) / dt,
+        0.81,
+      );
     if (shut) audio.playDoor("close", walk.gate);
     if (!passage && (walk.final && !outside ? t >= 0.2 : walk.depth >= -0.08)) {
       passage = world.enterPassage();
@@ -4411,12 +4416,13 @@ function frame(now: number): void {
   }
   if (simulationActive) {
     world.contactEffects(player, result, slideFloor);
-    if (result.slideStarted || result.dashStarted) audio.play("dash");
+    audio.syncFooting(player.grounded, player.sliding && result.moved, !!result.slideStarted);
+    if (result.dashStarted) audio.play("dash");
     if (player.sliding && !reducedMotion)
       world.slideTrail(playerPosition, player.lookYaw, slideFloor, delta);
     if (result.jumped) audio.play(result.wallJumped ? "wallJump" : "jump");
     if (result.landed && player.landingSpeed > 2) {
-      audio.play("land");
+      audio.plantBoot(slideFloor, player.landingSpeed, 1, player.stridePhase, true);
       world.footfall(
         playerPosition,
         player.lookYaw,
@@ -4437,7 +4443,12 @@ function frame(now: number): void {
             ? 1.22
             : 1;
     playView.feedback.footstep(weight);
-    audio.playFootstep(slideFloor, weight);
+    const travel = Math.hypot(
+      playerPosition.x - movementOrigin.x,
+      playerPosition.z - movementOrigin.z,
+    );
+    if (result.moved && player.grounded && !player.sliding && !player.dashing && delta > 0)
+      audio.plantBoot(slideFloor, travel / delta, weight, player.stridePhase);
     world.footfall(
       playerPosition,
       player.lookYaw,

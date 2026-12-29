@@ -19,8 +19,8 @@ pwsh -File scripts/build-audio-pack.ps1
 | sfx (pickups)   |                            0.84 | -21 to -19 LUFS |            ~-26 LUFS | Keys and powers         |
 | sfx (world)     |                            0.84 | -24 to -22 LUFS |     ~-31 to -30 LUFS | Doors and chests        |
 | sfx (hits/ends) |                            0.84 | -25 to -18 LUFS |     ~-27 to -24 LUFS | Damage, win, lose, gate |
-| stone footsteps | 0.84 group; 0.10–0.11 per asset |        -21 LUFS |             soft bed | Dry floors (left soft)  |
-| wet footsteps   | 0.84 group; 0.14–0.16 per asset |        -22 LUFS |             soft bed | Water masks (left soft) |
+| player boots    |      0.84 group, 0.26 per asset |   -22 LUFS bank |      varies by speed | Seven materials         |
+| world steps     | 0.84 group, 0.10–0.16 per asset | -22 to -20 LUFS |             soft bed | Creatures and props     |
 | threat          |                            0.66 | -24 to -18 LUFS |     ~-30 to -27 LUFS | Enemy voices            |
 | ui              |                            0.28 |        -32 LUFS |             soft bed | Soft menu clicks/ticks  |
 | music           |                           0.288 |        -17 LUFS |            under SFX | Scene and biome beds    |
@@ -37,6 +37,7 @@ A compressor at -12 dB / 12:1 limits overlap. The exporter measures each signal,
 | `dash`, `jump`, `land`                                                                       | Movement onset and landing impacts                     |
 | `pickup-hand-torch-v2`                                                                       | Unused wall pickup recording                           |
 | `torch-crackle`                                                                              | Nearby fire one-shot                                   |
+| `player-boots`                                                                               | Player contacts and landings, four cuts per material   |
 | `step-stone-a/b`                                                                             | Dry footstep variants                                  |
 | `step-water-a/b`                                                                             | Wet footstep variants                                  |
 | `ui-metal`                                                                                   | Heavy UI confirm                                       |
@@ -135,6 +136,12 @@ All cues share a 12-second cooldown. Shotgun kills, rebirths and bites can quali
 
 ## Timing
 
-The sun blessing uses three mono ElevenLabs Sound Effects v3 takes. The map queue preloads them and pickup requests any missing takes. Target lock starts `sun-charge` and the descent starts `sun-fall` at 195 ms. Only a confirmed `sunlight` event plays the spatial `sun-strike` at 330 ms. Losing the target fades the active cue. The first two cues lower music and ambience while preserving the master and effects settings. The Foley script leaves these recordings intact.
+The player bank packs stone, water, ice, metal, sand, moss and carpet in that order. Each set has four 200 ms slots with 180 ms of close boot, strap and buckle. Odd multiples of π in the controller stride plant the right foot. Travel speed sets weight and pitch. Stairs follow the passage contact signal. A landing takes priority over the next close step. Sliding has one short onset that stops when contact or travel ends. Missed contacts never play after a late decode.
+
+The sun blessing uses one continuous edit of two ElevenLabs Sound Effects v3 recordings. The map queue preloads three cuts. Target lock starts `sun-charge`, then `sun-fall` takes over at 195 ms. Only confirmed `sunlight` starts `sun-strike` at 330 ms. It sweeps along the floor at the victim's position and evaporates over 1.42 seconds. Losing the target fades the approach. The first two cues lower music and ambience while preserving master and effects settings. The Foley script leaves the player bank and solar recordings intact.
+
+The expiry bell waits for the active wave to finish while the blessing is still running. The mixer suppresses generic fluid sounds within two tiles of the sear for its first 400 ms. Fluid contacts carry no source ID. Weapon cues keep their own timing.
+
+Fire Shells add one `hurt-fire` ignition at the muzzle and one `release-hand-torch` crackle at pellet arrival (100 ms). Both follow the voice attenuation in Inferno. The pump starts at 220 ms and the casing lands at 1130 ms. The ground effect has no audio loop.
 
 The first shotgun pump starts 390 ms after pickup. An earlier shot cancels it, including during decode. The 780 ms pump cycle includes a casing bounce. A 460 ms reload uses cloth, a brass rattle and the receiver click for each shell. The hand torch crackles at 5, 3.5 and 1.45 seconds remaining. Each crackle is softer than the last. The release cue plays as the flame goes out. The four keys add a material contact over the common lock recording. The freeze clock drives two fracture warnings and the final break. Other timed effects use a single quiet release when their simulation clock crosses two seconds remaining (1.8 for the pulse). Renewing a power rearms its release. Triggered impacts such as a phoenix rescue or a pulse use the game event directly.
