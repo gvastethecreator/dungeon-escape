@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { Box3, Mesh } from "three";
 import { shouldStartDeathScreen } from "../src/game/PlayStepPresentation";
 
 import {
@@ -17,6 +18,8 @@ import { applyWorldUpdate, createRunSession } from "../src/game/RunSession";
 import { QuestState } from "../src/game/QuestState";
 import { projectPickupFeedback } from "../src/ui/PickupFeedback";
 import { COPY } from "../src/ui/copy";
+import { ancientItemModel } from "../src/world/AncientItems";
+import { ThreeResourceDisposer } from "../src/world/ThreeResourceDisposer";
 
 describe("biome loot plan", () => {
   test("harder biomes get more health and free support", () => {
@@ -149,14 +152,30 @@ describe("host wiring smoke", () => {
     expect(scene).toContain("selectShotgunFloorSeats");
     expect(scene).toContain('source === "shotgun"');
     expect(scene).toContain("selectPhoenixEggSeat");
-    expect(scene).toContain("phoenix-egg");
+    expect(scene).toMatch(/placeFloor\(\s*"phoenix-egg",\s*seat \?\? undefined,/);
     expect(scene).not.toContain('placePowerChest("phoenix-egg"');
     expect(main).toContain("applyPhoenixRevive");
     expect(main).toContain("syncPhoenixHud");
-    expect(html).toContain('id="phoenix-status"');
-    expect(html).toContain("phoenix-egg.webp");
-    expect(html).toContain("cull-brand.webp");
-    expect(html).toContain("mirror-curse.webp");
-    expect(html).toContain("spin-curse.webp");
+
+    const egg = ancientItemModel("phoenix-egg");
+    try {
+      expect(egg.getObjectByName("phoenix-egg")).toBeInstanceOf(Mesh);
+      expect(new Box3().setFromObject(egg).isEmpty()).toBe(false);
+    } finally {
+      new ThreeResourceDisposer().dispose(egg);
+    }
+
+    // ItemModels draws each reward into the canvas owned by its status chip.
+    for (const status of ["phoenix", "cull-brand", "mirror-curse", "spin-curse"]) {
+      const items: (string | null)[] = [];
+      new HTMLRewriter()
+        .on(`#${status}-status > canvas.status-chip__icon`, {
+          element(canvas) {
+            items.push(canvas.getAttribute("data-item"));
+          },
+        })
+        .transform(html);
+      expect(items).toEqual([status === "phoenix" ? "phoenix-egg" : status]);
+    }
   });
 });

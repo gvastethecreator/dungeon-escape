@@ -16,10 +16,11 @@ describe("map load cover and yields", () => {
       /if \(!isMapLoadCovered\(\) \|\| performance\.now\(\) - sliceStarted < \(arrival\.active \? 6 : 12\)\) return;\s*await yieldMapLoadFrame\(\);/,
     );
     expect(main).toContain("COPY.status.preparingDungeon");
-    expect(world).toContain("this.buildResidentEnemyRuntime(dungeon)");
+    expect(world).toContain("prepared?.enemies ?? this.buildResidentEnemyRuntime(dungeon, floor)");
     expect(world).toMatch(
       /this\.finishDungeonPopulation\(dungeon, loadTrace\);\s*await yieldToMain\(\);/,
     );
+    expect(world).toContain("while (!steps.next().done) await yieldToMain();");
     expect(scene).toMatch(/yield;\s*yield\* this\.addArchitecture\(/);
   });
 

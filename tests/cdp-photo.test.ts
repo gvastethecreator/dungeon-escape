@@ -111,19 +111,25 @@ describe("CDP live-scene photo tool", () => {
     expect(source).toContain("failurePhase: g0FailurePhase");
   });
 
-  test("reports one resident map while playing and none before load", async () => {
+  test("reports resident floors and requires one at the start of G0 Backrooms", async () => {
     const [source, mainSource, runtimeTypes] = await Promise.all([
       Bun.file(new URL("../scripts/cdp-photo.ts", import.meta.url)).text(),
       Bun.file(new URL("../src/main.ts", import.meta.url)).text(),
       Bun.file(new URL("../src/types/runtime.d.ts", import.meta.url)).text(),
     ]);
 
-    expect(source).toContain("diag?.getResidentFloorCount?.()");
-    expect(source).toContain("Number.isInteger(residentFloorCount)");
-    expect(source).toContain("residentFloorCount > 0");
+    expect(source).toContain("const residentFloorCount = diag?.getResidentFloorCount?.()");
+    expect(source).toMatch(
+      /floorCount:\s*Number\.isInteger\(residentFloorCount\) && residentFloorCount > 0\s*\? residentFloorCount\s*: null/,
+    );
     expect(source).not.toContain("runtime?.stats?.floorCount");
-    expect(source).toContain("g0Diagnostics.floorCount !== 1");
-    expect(mainSource).toContain("getResidentFloorCount: () => (dungeon ? 1 : 0)");
+    expect(source).toMatch(
+      /g0\.workload === "backrooms" &&\s*g0Diagnostics\.floorCount !== null &&\s*g0Diagnostics\.floorCount !== 1/,
+    );
+    // The adjacent floor becomes resident only after the first key triggers preparation.
+    expect(mainSource).toContain(
+      "getResidentFloorCount: () => (dungeon ? world.residentFloorCount : 0)",
+    );
     expect(runtimeTypes).toContain("getResidentFloorCount(): number;");
   });
 });
