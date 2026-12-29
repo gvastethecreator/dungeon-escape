@@ -212,6 +212,8 @@ export class PovPostFx {
         uCrtPhosphor: { value: DEFAULT_DISPLAY_POST_FX_TUNING.phosphorMask },
         uCrtBrightness: { value: DEFAULT_DISPLAY_POST_FX_TUNING.brightness },
         uCurvature: { value: 0.032 },
+        uBodycamPanini: { value: 0 },
+        uBodycamBarrel: { value: 0 },
         uChromatic: { value: 0 },
         uFilm: { value: this.power.hurt.texture },
         uHurt: { value: this.power.hurt.params },
@@ -252,6 +254,8 @@ export class PovPostFx {
         uniform float uCrtPhosphor;
         uniform float uCrtBrightness;
         uniform float uCurvature;
+        uniform float uBodycamPanini;
+        uniform float uBodycamBarrel;
         uniform float uChromatic;
         uniform vec4 uHurt; uniform sampler2D uFilm;
         uniform float uCriticalRed;
@@ -308,12 +312,24 @@ export class PovPostFx {
         }
 
         // Pincushion warp (edges pull outward): opposite of inward barrel.
-        // Positive k → sample closer to center at the frame edge so the scene
-        // bows the other way from classic “fisheye” barrel.
+        // Optional bodycam wide-lens remap (Panini + subtle normalized barrel)
+        // stays strictly inside [0, 1]^2 for a clean full-bleed frame.
         vec2 pincushion(vec2 uv, float k) {
           vec2 c = uv * 2.0 - 1.0;
           // Mild aspect correction so wide screens don't stretch the warp.
           float aspect = min(16.0 / 9.0, uResolution.x / max(uResolution.y, 1.0));
+          if (uBodycamPanini + uBodycamBarrel > 0.0) {
+            float x2 = c.x * c.x;
+            c = vec2(
+              c.x * (1.0 + uBodycamPanini * (x2 - 1.0)),
+              c.y * (1.0 + uBodycamPanini * (0.55 * x2 - 1.0))
+            );
+            if (uBodycamBarrel > 0.0) {
+              float a2 = aspect * aspect;
+              float rn2 = (c.x * c.x * a2 + c.y * c.y) / (a2 + 1.0);
+              c *= 1.0 + uBodycamBarrel * (rn2 - 1.0);
+            }
+          }
           c.x *= aspect;
           float r2 = dot(c, c);
           c *= 1.0 - k * r2;
@@ -483,7 +499,8 @@ export class PovPostFx {
             vec3 bands = floor(encoded*68.0+dither)/68.0;
             gradedColor = mix(gradedColor,bands*bands,0.44);
           }
-          vec3 historyColor = texture2D(tHistory, clamp(uvG, 0.0, 1.0)).rgb;
+          vec2 historyUv = mix(uvG, vUv, step(0.0005, uBodycamPanini + uBodycamBarrel));
+          vec3 historyColor = texture2D(tHistory, clamp(historyUv, 0.0, 1.0)).rgb;
           vec3 decayedHistory = historyColor * vec3(0.93, 0.95, 0.92);
           float historyDelta = max(luma(decayedHistory) - luma(gradedColor), 0.0);
           float persistence = smoothstep(0.012, 0.24, historyDelta) *
@@ -567,6 +584,36 @@ export class PovPostFx {
     return this.material?.uniforms.uCurvature.value ?? this.tslUniforms!.uCurvature.value;
   }
 
+  get bodycamPanini(): number {
+    if (!this.enabled) return 0;
+    return this.material?.uniforms.uBodycamPanini.value ?? this.tslUniforms!.uBodycamPanini.value;
+  }
+
+  get bodycamBarrel(): number {
+    if (!this.enabled) return 0;
+    return this.material?.uniforms.uBodycamBarrel.value ?? this.tslUniforms!.uBodycamBarrel.value;
+  }
+
+  setBodycamLens(panini: number, barrel: number): void {
+    const p = THREE.MathUtils.clamp(Number.isFinite(panini) ? panini : 0, 0, 0.45);
+    const b = THREE.MathUtils.clamp(Number.isFinite(barrel) ? barrel : 0, 0, 0.25);
+    const prevP =
+      this.material?.uniforms.uBodycamPanini.value ?? this.tslUniforms?.uBodycamPanini.value ?? 0;
+    const prevB =
+      this.material?.uniforms.uBodycamBarrel.value ?? this.tslUniforms?.uBodycamBarrel.value ?? 0;
+    if (this.material) {
+      this.material.uniforms.uBodycamPanini.value = p;
+      this.material.uniforms.uBodycamBarrel.value = b;
+    }
+    if (this.tslUniforms) {
+      this.tslUniforms.uBodycamPanini.value = p;
+      this.tslUniforms.uBodycamBarrel.value = b;
+    }
+    if (Math.abs(p - prevP) > 0.02 || Math.abs(b - prevB) > 0.02) {
+      this.resetCrtHistory();
+    }
+  }
+
   isEnabled(): boolean {
     return this.enabled;
   }
@@ -596,7 +643,9 @@ export class PovPostFx {
         u.uWaterWarp.value > 0 ||
         u.uToxinGreen.value > 0 ||
         u.uIceBlue.value > 0 ||
-        u.uSpikeEdge.value > 0)
+        u.uSpikeEdge.value > 0 ||
+        u.uBodycamPanini.value > 0 ||
+        u.uBodycamBarrel.value > 0)
     );
   }
 

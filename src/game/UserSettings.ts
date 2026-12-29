@@ -1,3 +1,5 @@
+import { BODYCAM_LENS_DEFAULT } from "../systems/BodycamOptics";
+
 export const USER_SETTINGS_KEY = "dungeon-escape:user-settings-v1";
 
 export interface UserSettings {
@@ -24,6 +26,8 @@ export interface UserSettings {
   readonly textureSmoothing: boolean;
   readonly audioMuted: boolean;
   readonly crtEnabled: boolean | null;
+  readonly bodycam: boolean;
+  readonly bodycamLens: number;
 }
 
 export const DEFAULT_USER_SETTINGS: UserSettings = Object.freeze({
@@ -50,6 +54,8 @@ export const DEFAULT_USER_SETTINGS: UserSettings = Object.freeze({
   textureSmoothing: false,
   audioMuted: false,
   crtEnabled: null,
+  bodycam: false,
+  bodycamLens: BODYCAM_LENS_DEFAULT,
 });
 
 type SettingsStorage = Pick<Storage, "getItem" | "setItem">;
@@ -96,6 +102,8 @@ export function readUserSettings(storage?: SettingsStorage): UserSettings {
           : DEFAULT_USER_SETTINGS.textureSmoothing,
       audioMuted: typeof value.audioMuted === "boolean" ? value.audioMuted : false,
       crtEnabled: typeof value.crtEnabled === "boolean" ? value.crtEnabled : null,
+      bodycam: value.bodycam === true,
+      bodycamLens: bounded(value.bodycamLens, 0, 1, BODYCAM_LENS_DEFAULT),
     };
   } catch {
     return { ...DEFAULT_USER_SETTINGS };

@@ -1,6 +1,7 @@
 import { ROW_HEIGHT, ROW_WIDTH } from "./HeartArt";
 import * as THREE from "three";
 import type { FirstPersonMotion } from "../player/FirstPersonMotion";
+import { applyPovLensNdc } from "../systems/BodycamOptics";
 import type { HurtState } from "../systems/HurtState";
 
 // The map overlay and the lit in-world row share one pixel canvas.
@@ -8,7 +9,10 @@ export class HeartMount {
   readonly mesh;
   readonly texture;
   private readonly grid = new THREE.Vector4();
+  private readonly lensScratch = { x: 0, y: 0 };
   private lens = -1;
+  private panini = -1;
+  private barrel = -1;
   private readonly compact = matchMedia("(max-width: 760px), (pointer: coarse)");
 
   private onPaper = this.compact.matches;
@@ -48,6 +52,8 @@ export class HeartMount {
     lantern: number,
     spill: THREE.Color,
     flash: number,
+    panini = 0,
+    barrel = 0,
   ) {
     const mesh = this.mesh;
     mesh.visible = visible && !this.onPaper;
@@ -97,19 +103,30 @@ export class HeartMount {
       grid.y === bottom &&
       grid.z === width &&
       grid.w === height &&
-      this.lens === curvature
+      this.lens === curvature &&
+      this.panini === panini &&
+      this.barrel === barrel
     )
       return;
     grid.set(origin, bottom, width, height);
     this.lens = curvature;
-    const aspect = Math.min(16 / 9, camera.aspect);
+    this.panini = panini;
+    this.barrel = barrel;
     const position = mesh.geometry.getAttribute("position");
     const uv = mesh.geometry.getAttribute("uv");
     for (let i = 0; i < position.count; i++) {
       const x = (origin + uv.getX(i) * ROW_WIDTH * pixel) * (2 / width) - 1;
       const y = (bottom + (uv.getY(i) * ROW_HEIGHT - 20) * pixel) * (2 / height) - 1;
-      const lens = 1 - curvature * (x * x * aspect * aspect + y * y);
-      position.setXY(i, x * lens, y * lens);
+      const mapped = applyPovLensNdc(
+        x,
+        y,
+        curvature,
+        panini,
+        barrel,
+        camera.aspect,
+        this.lensScratch,
+      );
+      position.setXY(i, mapped.x, mapped.y);
     }
     position.needsUpdate = true;
   }

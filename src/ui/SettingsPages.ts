@@ -106,6 +106,7 @@ export function bindSettingsPages() {
     ["brightness", "brightness", 1],
     ["scale", "scale", 1],
     ["fov", "fov", 1],
+    ["bodycam-lens", "bodycamLens", 100],
     ["camera-bob", "cameraMotion", 100],
     ["shake", "shake", 100],
   ] as const;
@@ -114,6 +115,7 @@ export function bindSettingsPages() {
     ["texture-smoothing-toggle", "textureSmoothing"],
     ["detailed-light-toggle", "detailedLight"],
     ["key-camera-toggle", "keyCamera"],
+    ["bodycam-toggle", "bodycam"],
     ["large", "largeText"],
     ["contrast", "highContrast"],
     ["reduce", "reducedMotion"],

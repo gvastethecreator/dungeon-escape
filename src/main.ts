@@ -82,6 +82,7 @@ import { KeyCamera } from "./world/KeyCamera";
 import { noteLoadBatch, offerReload, recordLoad, watchLoading } from "./ui/LoadRecovery";
 import { prepareWelcomeAssets, takeWelcomeGraphics } from "./systems/WelcomeGraphics";
 import { PovPostFx } from "./systems/PovPostFx";
+import { computeBodycamLens } from "./systems/BodycamOptics";
 import { computeCriticalHealthFeel, CRITICAL_HEALTH_THRESHOLD } from "./systems/CriticalHealthFeel";
 import {
   DUNGEON_LOAD_TIMED_PHASES,
@@ -681,6 +682,8 @@ const playView = new PlayView({
   scene,
   maxSpeed: PLAYER_MOVE_SPEED * PLAYER_SPRINT_MULT,
   povPost,
+  onBodycamRecoil: (side, reduced) => controller.kickBodycamRecoil(side, reduced),
+  onBodycamReload: (reduced) => controller.nudgeBodycamReload(reduced),
 });
 // The shell starts accepting preferences before it releases the prepared renderer.
 connectSettings(applyPreferences);
@@ -3478,6 +3481,18 @@ function applyPreferences(next: UserSettings, old?: UserSettings) {
     povPost.setSize(width, height, sizeRenderer(width, height, true));
   }
   if (old && next.fov !== old.fov) controller.setFieldOfView(next.fov);
+  if (
+    !old ||
+    next.bodycam !== old.bodycam ||
+    next.bodycamLens !== old.bodycamLens ||
+    next.reducedMotion !== old.reducedMotion ||
+    next.fov !== old.fov
+  ) {
+    const reduced = next.reducedMotion || REDUCED_MOTION_QUERY.matches;
+    controller.setBodycam(next.bodycam, next.bodycamLens, reduced);
+    const lens = computeBodycamLens(next.bodycam, next.bodycamLens, next.fov, reduced);
+    povPost.setBodycamLens(lens.panini, lens.barrel);
+  }
   if (next.cameraMotion !== old?.cameraMotion) {
     elements.cameraMotion.value = String(Math.round(next.cameraMotion * 100));
     applyCameraSettings();
@@ -4539,6 +4554,9 @@ function frame(now: number): void {
     hurt,
     redTint: hurt.vital * (0.34 + 0.42 * hurt.pulse + criticalHealth.redTint * 0.4),
     moodId: simulationActive && dungeon ? resolveActiveMood(dungeon).id : null,
+    bodycam: userSettings.bodycam,
+    bodycamLens: userSettings.bodycamLens,
+    bodycamPose: controller.bodycamPose,
   });
   headMotion.update(delta, playView.handMotion, hurt, world.shotgunFlash, handsActive);
   headMotion.moveHud(movingHud, viewHeight, mapExpanded);
@@ -4551,7 +4569,15 @@ function frame(now: number): void {
       reflected,
       reducedMotion ? 0 : frameDelta,
     );
-  prompt.sync(inWorld ? steppedUpdate : null, camera, viewHeight, reflected);
+  prompt.sync(
+    inWorld ? steppedUpdate : null,
+    camera,
+    viewHeight,
+    reflected,
+    povPost.curvature,
+    povPost.bodycamPanini,
+    povPost.bodycamBarrel,
+  );
   playView.runner.update(
     player,
     camera,
@@ -4600,6 +4626,8 @@ function frame(now: number): void {
     lanternMul,
     spill,
     world.shotgunFlash,
+    povPost.bodycamPanini,
+    povPost.bodycamBarrel,
   );
   if (tools?.sandbox.view) tools.sandbox.camera();
   if (userSettings.keyCamera && inWorld && !mapExpanded && !crossing)

@@ -92,6 +92,8 @@ export interface PovPostFxTslUniformState {
   uCrtPhosphor: any;
   uCrtBrightness: any;
   uCurvature: any;
+  uBodycamPanini: any;
+  uBodycamBarrel: any;
   uChromatic: any;
   uCriticalRed: any;
   uHeatwave: any;
@@ -146,6 +148,8 @@ export function createPovPostFxTslUniforms(p: PovPostFx["power"]): PovPostFxTslU
     uCrtPhosphor: uniform(DEFAULT_DISPLAY_POST_FX_TUNING.phosphorMask),
     uCrtBrightness: uniform(DEFAULT_DISPLAY_POST_FX_TUNING.brightness),
     uCurvature: uniform(0.032),
+    uBodycamPanini: uniform(0),
+    uBodycamBarrel: uniform(0),
     uChromatic: uniform(0),
     uCriticalRed: uniform(0),
     uHeatwave: uniform(0),
@@ -175,15 +179,28 @@ const random21 = /*@__PURE__*/ Fn(([seed]: [any]) => {
  * Aspect-corrected so wide screens don't stretch the warp.
  * Do not import barrel helpers from three/addons/tsl/display/CRT.js.
  */
-const pincushion = /*@__PURE__*/ Fn(([uvCoord, k, resolution]: [any, any, any]) => {
-  const c = uvCoord.mul(2).sub(1).toVar();
-  const aspect = min(float(16 / 9), resolution.x.div(max(resolution.y, float(1))));
-  c.x.mulAssign(aspect);
-  const r2 = dot(c, c);
-  c.mulAssign(float(1).sub(k.mul(r2)));
-  c.x.divAssign(aspect);
-  return c.mul(0.5).add(0.5);
-});
+const pincushion = /*@__PURE__*/ Fn(
+  ([uvCoord, k, panini, barrel, resolution]: [any, any, any, any, any]) => {
+    const c = uvCoord.mul(2).sub(1).toVar();
+    const aspect = min(float(16 / 9), resolution.x.div(max(resolution.y, float(1))));
+    If(panini.add(barrel).greaterThan(0), () => {
+      const x2 = c.x.mul(c.x);
+      const qx = c.x.mul(float(1).add(panini.mul(x2.sub(1))));
+      const qy = c.y.mul(float(1).add(panini.mul(x2.mul(0.55).sub(1))));
+      c.assign(vec2(qx, qy));
+      If(barrel.greaterThan(0), () => {
+        const a2 = aspect.mul(aspect);
+        const rn2 = c.x.mul(c.x).mul(a2).add(c.y.mul(c.y)).div(a2.add(1));
+        c.mulAssign(float(1).add(barrel.mul(rn2.sub(1))));
+      });
+    });
+    c.x.mulAssign(aspect);
+    const r2 = dot(c, c);
+    c.mulAssign(float(1).sub(k.mul(r2)));
+    c.x.divAssign(aspect);
+    return c.mul(0.5).add(0.5);
+  },
+);
 
 const heatwaveOffset = /*@__PURE__*/ Fn(([uvCoord, amount, time]: [any, any, any]) => {
   const wave = sin(uvCoord.y.mul(34).add(time.mul(7.2)))
@@ -302,12 +319,24 @@ function buildCompositeNode(
     const cell = floor(vec2(warped.mul(grid)));
     const sampleUv: any = mix(warped, cell.add(0.5).div(grid), gradeWeight);
 
-    const uvG = pincushion(sampleUv, k, u.uResolution).toVar();
+    const uvG = pincushion(sampleUv, k, u.uBodycamPanini, u.uBodycamBarrel, u.uResolution).toVar();
     const centered = vUv.mul(2).sub(1).toVar();
     const len = length(centered);
     const radial = select(len.greaterThan(1e-4), centered.div(len), vec2(0, 0));
-    const uvR = pincushion(sampleUv.add(radial.mul(ca)), k, u.uResolution);
-    const uvB = pincushion(sampleUv.sub(radial.mul(ca)), k, u.uResolution);
+    const uvR = pincushion(
+      sampleUv.add(radial.mul(ca)),
+      k,
+      u.uBodycamPanini,
+      u.uBodycamBarrel,
+      u.uResolution,
+    );
+    const uvB = pincushion(
+      sampleUv.sub(radial.mul(ca)),
+      k,
+      u.uBodycamPanini,
+      u.uBodycamBarrel,
+      u.uResolution,
+    );
 
     const maskR = step(0, uvR.x).mul(step(uvR.x, 1)).mul(step(0, uvR.y)).mul(step(uvR.y, 1));
     const maskG = step(0, uvG.x).mul(step(uvG.x, 1)).mul(step(0, uvG.y)).mul(step(uvG.y, 1));
@@ -456,7 +485,8 @@ function buildCompositeNode(
     const bands = floor(max(fogged, vec3(0)).sqrt().mul(68).add(dither)).div(68);
     gradedColor.assign(mix(gradedColor, mix(fogged, bands.mul(bands), 0.44), gradeWeight));
     if (historyTexture) {
-      const historyColor = historyTexture.sample(clamp(uvG, 0, 1)).rgb;
+      const historyUv = mix(uvG, vUv, step(0.0005, u.uBodycamPanini.add(u.uBodycamBarrel)));
+      const historyColor = historyTexture.sample(clamp(historyUv, 0, 1)).rgb;
       const decayedHistory = historyColor.mul(vec3(0.93, 0.95, 0.92));
       const historyDelta = max(rec601Luma(decayedHistory).sub(rec601Luma(gradedColor)), 0);
       const persistence = smoothstep(0.012, 0.24, historyDelta)

@@ -195,6 +195,7 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
   grip.rotation.copy(restEuler);
   const bob = { x: 0, y: 0, z: 0, roll: 0 };
   const inertia = { yaw: 0, pitch: 0, landing: 0 };
+  const bodycam = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 };
   let motionScale = 1;
   const lean = { pitch: 0, roll: 0, tipPitch: 0, tipRoll: 0, lift: 0 };
   const worldVelocity = new THREE.Vector3();
@@ -253,15 +254,15 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
     const compression = grip.scale.x / FIRST_PERSON_TORCH_SCALE;
     localPos
       .set(
-        restPosition.x + bob.x * motionScale,
-        restPosition.y + bob.y * motionScale - inertia.landing - crouch,
-        restPosition.z + bob.z * motionScale,
+        restPosition.x + bob.x * motionScale + bodycam.x,
+        restPosition.y + bob.y * motionScale - inertia.landing - crouch + bodycam.y,
+        restPosition.z + bob.z * motionScale + bodycam.z,
       )
       .multiplyScalar(compression);
     localEuler.set(
-      restEuler.x + inertia.pitch,
-      restEuler.y + inertia.yaw,
-      restEuler.z + bob.roll * motionScale,
+      restEuler.x + inertia.pitch + bodycam.pitch,
+      restEuler.y + inertia.yaw + bodycam.yaw,
+      restEuler.z + bob.roll * motionScale + bodycam.roll,
       "YXZ",
     );
     localQuat.setFromEuler(localEuler);
@@ -366,6 +367,17 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       inertia.yaw = motion.swayYaw * motionScale;
       inertia.pitch = motion.swayPitch * motionScale;
       inertia.landing = motion.landingDip * motionScale;
+      if (motion.bodycam) {
+        const wallClear = 1 - Math.min(1, tuck) * 0.85;
+        bodycam.x = (-0.018 + (motion.weaponX ?? 0)) * wallClear;
+        bodycam.y = (0.024 + (motion.weaponY ?? 0)) * wallClear;
+        bodycam.z = (0.02 + (motion.weaponZ ?? 0)) * wallClear;
+        bodycam.yaw = (motion.weaponYaw ?? 0) * wallClear;
+        bodycam.pitch = (motion.weaponPitch ?? 0) * wallClear;
+        bodycam.roll = (motion.weaponRoll ?? 0) * wallClear;
+      } else {
+        bodycam.x = bodycam.y = bodycam.z = bodycam.yaw = bodycam.pitch = bodycam.roll = 0;
+      }
       const stepping = motion.grounded && motion.moving && !rush;
       const pace = stepping
         ? (motion.sprinting ? 1.42 : 1) * (1 - (motion.slideDepth ?? 0) * 0.52)
@@ -417,13 +429,14 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       // and the arm's vertical speed compress or stretch the rising column.
       const pitch = limitLean(
         -localVelocity.z * (motion.sprinting ? 0.072 : 0.05) -
-          inertia.pitch * 2.4 +
+          (inertia.pitch + bodycam.pitch * 0.65) * 2.4 +
           gust * motionScale * 0.2,
       );
       const roll = limitLean(
         localVelocity.x * 0.059 +
-          inertia.yaw * 4.6 -
-          bob.roll * motionScale +
+          (inertia.yaw + bodycam.yaw * 0.55) * 4.6 -
+          bob.roll * motionScale -
+          bodycam.roll * 0.5 +
           gust * motionScale * 0.4,
       );
       const liftForce = THREE.MathUtils.clamp(
@@ -472,9 +485,9 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
       const drop = THREE.MathUtils.lerp(swing * motionScale, 1, lowering);
       lightPose.setFromEuler(
         localEuler.set(
-          -0.11 + inertia.pitch,
-          -0.4 + inertia.yaw,
-          0.21 + bob.roll * motionScale,
+          -0.11 + inertia.pitch + bodycam.pitch,
+          -0.4 + inertia.yaw + bodycam.yaw,
+          0.21 + bob.roll * motionScale + bodycam.roll,
           "YXZ",
         ),
       );
@@ -487,9 +500,15 @@ export function createFirstPersonTorch(materials?: DungeonMaterials): FirstPerso
         .add(assembly.root.position)
         .multiply(grip.scale)
         .applyQuaternion(lightPose);
-      lightOffset.x += 0.39 + bob.x * motionScale - 0.2 * tuck;
-      lightOffset.y += -0.302 + bob.y * motionScale - inertia.landing + 0.125 * tuck - crouch;
-      lightOffset.z += -0.62 + 0.31 * tuck + bob.z * motionScale;
+      lightOffset.x += 0.39 + bob.x * motionScale + bodycam.x * compression - 0.2 * tuck;
+      lightOffset.y +=
+        -0.302 +
+        bob.y * motionScale +
+        bodycam.y * compression -
+        inertia.landing +
+        0.125 * tuck -
+        crouch;
+      lightOffset.z += -0.62 + 0.31 * tuck + bob.z * motionScale + bodycam.z * compression;
       lightOffset.x += across;
       lightOffset.y += lift;
       lightOffset.lerp(lowLight, drop);

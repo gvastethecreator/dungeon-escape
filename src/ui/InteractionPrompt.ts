@@ -1,10 +1,12 @@
 import { Vector3, type PerspectiveCamera } from "three";
+import { invertPovLensNdc } from "../systems/BodycamOptics";
 import type { WorldUpdate } from "../world/DungeonWorld";
 import { COPY } from "./copy";
 
 /** Project the selected object's foot. CSS clamps the whole button, including long labels. */
 export class InteractionPrompt {
   private readonly point = new Vector3();
+  private readonly lensScratch = { x: 0, y: 0 };
   private action: WorldUpdate["interactionPrompt"] = null;
   private x = NaN;
   private y = NaN;
@@ -14,7 +16,15 @@ export class InteractionPrompt {
     private readonly label: HTMLSpanElement,
   ) {}
 
-  sync(update: WorldUpdate | null, camera: PerspectiveCamera, height: number, mirror: boolean) {
+  sync(
+    update: WorldUpdate | null,
+    camera: PerspectiveCamera,
+    height: number,
+    mirror: boolean,
+    curvature = 0,
+    panini = 0,
+    barrel = 0,
+  ) {
     const action = update?.interactionPrompt;
     const anchor = update?.interactionAnchor;
     if (!action || !anchor) {
@@ -34,8 +44,20 @@ export class InteractionPrompt {
     // Looking up at a nearby gate can put its foot behind the eye.
     point.z = Math.min(point.z, -camera.near);
     point.applyMatrix4(camera.projectionMatrix);
-    const x = (mirror ? -1 : 1) * point.x * camera.aspect * height * 0.5;
-    let y = -point.y * height * 0.5 + 8;
+    const screen =
+      panini > 0 || barrel > 0
+        ? invertPovLensNdc(
+            point.x,
+            point.y,
+            curvature,
+            panini,
+            barrel,
+            camera.aspect,
+            this.lensScratch,
+          )
+        : point;
+    const x = (mirror ? -1 : 1) * screen.x * camera.aspect * height * 0.5;
+    let y = -screen.y * height * 0.5 + 8;
     // Keep a clear centre while aiming. Hysteresis stops bobbing across the boundary.
     const clearance = this.y === 20 ? 90 : 72;
     if (Math.abs(x) < height * 0.24 && y > -clearance && y < 20) y = 20;

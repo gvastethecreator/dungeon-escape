@@ -173,7 +173,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       const kick =
         impact * (1 - ease(t, 0.075, 0.39)) - 0.106 * Math.sin(Math.PI * ease(t, 0.334, 0.5));
       const shoulder = impact * (1 - ease(t, 0.053, 0.535));
-      if (camera && shoulder !== 0 && motion > 0) {
+      if (camera && shoulder !== 0 && motion > 0 && !m.bodycam) {
         offset.setFromEuler(
           pose.set(
             0.159 * shoulder * motion,
@@ -225,39 +225,66 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       const dip = (drop * 0.051 + tuck * 0.046) * motion + m.landingDip * 0.24;
       const tap = Math.sin(Math.PI * ease(dry, 0, 0.115));
       const lean = motion * tuck * (1 - 0.63 * (m.slideDepth ?? 0));
+      const bodycam = !!m.bodycam;
+      // Attenuate chest-view framing and independent arm inertia near stone and while loading shells.
+      const wallClear = 1 - Math.min(1, wall) * 0.85;
+      const reloadClear = 1 - Math.min(1, cant) * 0.65;
+      const inertiaScale = bodycam ? wallClear * reloadClear : 0;
+      const bcBaseX = bodycam ? -0.014 * wallClear : 0;
+      const bcBaseY = bodycam ? 0.022 * wallClear : 0;
+      const bcBaseZ = bodycam ? 0.024 * wallClear : 0;
+      const bcPitch = bodycam ? (m.weaponPitch ?? 0) * inertiaScale : 0;
+      const bcYaw = bodycam ? (m.weaponYaw ?? 0) * inertiaScale : 0;
+      const bcRoll = bodycam ? (m.weaponRoll ?? 0) * inertiaScale : 0;
+      // Shoulder-stock recoil pivot: muzzle climbs cleanly while stock drives straight into the shoulder.
+      const stockClimb = bodycam ? 0.022 * recoil : 0;
+      const stockKickZ = bodycam ? 0.018 * recoil : 0;
+      const stockPitch = bodycam ? 0.032 * recoil : 0;
       // Compress about the eye as stone approaches. This preserves the screen
       // pose and keeps the slide and its hand on the same side of the wall.
       root.scale.setScalar(THREE.MathUtils.lerp(viewScale, 0.215, ease(wall, 0.4, 0.95)));
       poseGun(
-        0.176 -
+        0.176 +
+          bcBaseX +
+          (m.weaponX ?? 0) * inertiaScale -
           0.104 * down +
           0.039 * Math.sin(step - 0.49) * slide +
           m.swayYaw * 0.38 * motion -
           0.054 * fold -
           0.025 * inspect * rackWeight +
           0.038 * cant,
-        -0.227 -
+        -0.227 +
+          bcBaseY +
+          (m.weaponY ?? 0) * inertiaScale -
           0.042 * down +
           bob -
           0.38 * lower -
           dip +
           0.026 * fold +
-          0.018 * recoil -
+          (0.018 * recoil + stockClimb) -
           0.022 * rack.dip * rackWeight +
           0.006 * inspect * rackWeight +
           m.swayPitch * 0.4 * motion +
           0.063 * cant,
-        -0.591 -
+        -0.591 +
+          bcBaseZ +
+          (m.weaponZ ?? 0) * inertiaScale -
           0.065 * reach +
-          0.153 * recoil +
+          (0.153 * recoil + stockKickZ) +
           0.046 * fold +
           0.063 * lean -
           0.018 * inspect * rackWeight +
           0.006 * tap -
           0.047 * cant,
-        0.204 * recoil + 0.105 * cant - 0.31 * lower - 0.018 * tap + rack.pitch * rackWeight,
-        0.09 * reach + 0.021 * inspect * rackWeight + 0.023 * side * recoil + 0.63 * cant,
-        -0.67 * cant - 0.063 * recoil * motion,
+        0.204 * recoil +
+          stockPitch +
+          bcPitch +
+          0.105 * cant -
+          0.31 * lower -
+          0.018 * tap +
+          rack.pitch * rackWeight,
+        0.09 * reach + bcYaw + 0.021 * inspect * rackWeight + 0.023 * side * recoil + 0.63 * cant,
+        -0.67 * cant - 0.063 * recoil * motion + bcRoll,
       );
       age += dt;
       dry += dt;

@@ -61,6 +61,8 @@ describe("persistent user settings", () => {
           textureSmoothing: true,
           audioMuted: true,
           crtEnabled: false,
+          bodycam: true,
+          bodycamLens: 0.75,
         },
         storage,
       ),
@@ -76,10 +78,18 @@ describe("persistent user settings", () => {
       textureSmoothing: true,
       audioMuted: true,
       crtEnabled: false,
+      bodycam: true,
+      bodycamLens: 0.75,
     });
     storage.setItem(
       USER_SETTINGS_KEY,
-      JSON.stringify({ musicVolume: 4, effectsVolume: -2, textureSmoothing: "yes" }),
+      JSON.stringify({
+        musicVolume: 4,
+        effectsVolume: -2,
+        textureSmoothing: "yes",
+        bodycam: "yes",
+        bodycamLens: 5,
+      }),
     );
     expect(readUserSettings(storage)).toEqual({
       ...DEFAULT_USER_SETTINGS,
@@ -91,6 +101,8 @@ describe("persistent user settings", () => {
       textureSmoothing: false,
       audioMuted: false,
       crtEnabled: null,
+      bodycam: false,
+      bodycamLens: 1,
     });
   });
 

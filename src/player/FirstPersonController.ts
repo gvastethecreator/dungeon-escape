@@ -20,6 +20,14 @@ import {
   type CameraMotionInput,
   type CameraMotionProjection,
 } from "./CameraMotionProjection";
+import {
+  BODYCAM_CHEST_FORWARD_RADIUS,
+  BodycamCameraRig,
+  bodycamChestDrop,
+  type BodycamCameraInput,
+  type BodycamCameraPose,
+} from "./BodycamRig";
+import { BODYCAM_LENS_DEFAULT, computeBodycamLens } from "../systems/BodycamOptics";
 import { DISCRETE_ACTIONS, type InputFrame, type DiscreteAction } from "../input";
 import { PACE } from "../game/PaceTuning";
 import { advanceStride, footPlanted } from "./WalkCycle";
@@ -340,6 +348,39 @@ export class FirstPersonController {
     roll: 0,
     fov: 0,
   };
+  private bodycamEnabled = false;
+  private bodycamLensStrength = BODYCAM_LENS_DEFAULT;
+  private readonly bodycamRig = new BodycamCameraRig();
+  private readonly bodycamInput: BodycamCameraInput = {
+    delta: 0,
+    moved: false,
+    grounded: true,
+    sprinting: false,
+    sliding: false,
+    dashing: false,
+    slideDepth: 0,
+    reducedMotion: false,
+    motionScale: 0,
+    stepWeight: 0,
+    stridePhase: 0,
+    limp: 0,
+    lookYaw: 0,
+    lookPitch: 0,
+    turnRate: 0,
+    velocityX: 0,
+    velocityZ: 0,
+    maxSpeed: 1,
+    footstep: false,
+    landed: false,
+    landingSpeed: 0,
+    jumped: false,
+    wallJumped: false,
+    wallJumpSide: 0,
+    slideStarted: false,
+    dashStarted: false,
+    wallTight: false,
+    mobilityBoost: false,
+  };
   private locked = false;
   private enabled = true;
   private distanceTravelled = 0;
@@ -458,6 +499,7 @@ export class FirstPersonController {
     this.stepWeight = 0;
     this.elapsed = 0;
     this.strafeLean = 0;
+    this.bodycamRig.resetHistory();
     this.euler.set(this.lookPitch, this.lookYaw, 0, "YXZ");
     this.camera.quaternion.setFromEuler(this.euler);
     this.syncCameraPosition();
@@ -506,6 +548,7 @@ export class FirstPersonController {
     this.stridePhase = 0;
     this.stepWeight = 0;
     this.strafeLean = 0;
+    this.bodycamRig.resetHistory();
     worldToGridInto(this.dungeon, this.position, this.tileSize, this.currentCell);
     this.lastCell.x = this.currentCell.x;
     this.lastCell.y = this.currentCell.y;
@@ -530,6 +573,7 @@ export class FirstPersonController {
 
   continueStride(phase: number) {
     this.stridePhase = phase;
+    this.bodycamRig.resetHistory();
   }
 
   setEnabled(enabled: boolean): void {
@@ -573,8 +617,67 @@ export class FirstPersonController {
 
   setFieldOfView(degrees: number) {
     this.baseFov = degrees;
-    this.camera.fov = degrees;
+    this.camera.fov = this.resolveBaseFov();
     this.camera.updateProjectionMatrix();
+  }
+
+  get bodycam(): boolean {
+    return this.bodycamEnabled;
+  }
+
+  get bodycamPose(): Readonly<BodycamCameraPose> {
+    return this.bodycamRig.pose;
+  }
+
+  setBodycam(
+    enabled: boolean,
+    lensStrength = this.bodycamLensStrength,
+    reducedMotion?: boolean,
+  ): void {
+    const nextEnabled = enabled === true;
+    const nextLens = Number.isFinite(lensStrength)
+      ? THREE.MathUtils.clamp(lensStrength, 0, 1)
+      : BODYCAM_LENS_DEFAULT;
+    const reduced = reducedMotion ?? this.reducedMotionQuery.matches;
+    const nextFov = computeBodycamLens(nextEnabled, nextLens, this.baseFov, reduced).renderFov;
+    const changed =
+      nextEnabled !== this.bodycamEnabled ||
+      nextLens !== this.bodycamLensStrength ||
+      Math.abs(nextFov - this.camera.fov) > 0.001;
+    this.bodycamEnabled = nextEnabled;
+    this.bodycamLensStrength = nextLens;
+    if (!nextEnabled || reduced) this.bodycamRig.resetHistory();
+    if (changed) {
+      this.camera.fov = nextFov;
+      this.camera.updateProjectionMatrix();
+      this.euler.set(
+        this.lookPitch,
+        this.lookYaw,
+        nextEnabled && !reduced ? this.bodycamRig.pose.roll : 0,
+        "YXZ",
+      );
+      this.camera.quaternion.setFromEuler(this.euler);
+      this.syncCameraPosition(reduced);
+    }
+  }
+
+  kickBodycamRecoil(side: number, reducedMotion: boolean): void {
+    if (!this.bodycamEnabled) return;
+    this.bodycamRig.kickRecoil(side, this.cameraMotion, reducedMotion);
+  }
+
+  nudgeBodycamReload(reducedMotion: boolean): void {
+    if (!this.bodycamEnabled) return;
+    this.bodycamRig.nudgeReload(this.cameraMotion, reducedMotion);
+  }
+
+  private resolveBaseFov(): number {
+    return computeBodycamLens(
+      this.bodycamEnabled,
+      this.bodycamLensStrength,
+      this.baseFov,
+      this.reducedMotionQuery.matches,
+    ).renderFov;
   }
 
   setCameraMotion(value: number): void {
@@ -706,7 +809,13 @@ export class FirstPersonController {
       }
     }
     this.lookPitch = this.targetPitch;
-    this.cameraMotionInput.turnRate = (this.lookYaw - previousYaw) / Math.max(0.001, delta);
+    const rawYawStep = Math.atan2(
+      Math.sin(this.lookYaw - previousYaw),
+      Math.cos(this.lookYaw - previousYaw),
+    );
+    // Ignore sudden crossing reorientations so they never create a turn-rate spike.
+    this.cameraMotionInput.turnRate =
+      Math.abs(rawYawStep) > 0.7 ? 0 : rawYawStep / Math.max(0.001, delta);
 
     const hasIntent = moveY !== 0 || moveX !== 0;
     this.dashCooldown = Math.max(0, this.dashCooldown - delta);
@@ -1026,6 +1135,21 @@ export class FirstPersonController {
     this.stepWeight = THREE.MathUtils.damp(this.stepWeight, weight, weight ? 14 : 11, delta);
     this.cameraMotionInput.stepWeight = this.stepWeight;
     this.cameraMotionInput.limp = this.limp;
+    if (this.bodycamEnabled) {
+      const bc = this.bodycamInput;
+      bc.footstep = footstep;
+      bc.landed = landed;
+      bc.landingSpeed = this.verticalState.landingSpeed;
+      bc.jumped = jumped;
+      bc.wallJumped = wallJump.jumped;
+      bc.wallJumpSide = wallJump.jumped
+        ? this.wallJumpState.usedNormalX * Math.cos(this.lookYaw) -
+          this.wallJumpState.usedNormalZ * Math.sin(this.lookYaw)
+        : 0;
+      bc.slideStarted = slideStarted;
+      bc.dashStarted = dashStarted;
+      bc.wallTight = blockedX || blockedZ || this.wallJumpContact.touching;
+    }
     this.syncCameraTransform(delta, movedDistance > 0.0001, sprinting);
 
     const cell = worldToGridInto(this.dungeon, this.position, this.tileSize, this.currentCell);
@@ -1183,12 +1307,92 @@ export class FirstPersonController {
 
   private readonly handlePointerLockError = (): void =>
     this.onLockChange(false, "The browser blocked the pointer. Click the scene to retry.");
-  private syncCameraPosition(): void {
+  private syncCameraPosition(reducedMotion?: boolean): void {
     this.camera.position.copy(this.position);
     this.camera.position.y -= PACE.slide.crouch * this.slideDepth;
+    if (this.bodycamEnabled) {
+      const drop = bodycamChestDrop(this.slideDepth);
+      const forward = BODYCAM_CHEST_FORWARD_RADIUS * 0.35;
+      this.camera.position.x -= Math.sin(this.lookYaw) * forward;
+      this.camera.position.z -= Math.cos(this.lookYaw) * forward;
+      this.camera.position.y -= drop;
+      const fov = computeBodycamLens(
+        this.bodycamEnabled,
+        this.bodycamLensStrength,
+        this.baseFov,
+        reducedMotion ?? this.reducedMotionQuery.matches,
+      ).renderFov;
+      if (Math.abs(fov - this.camera.fov) > 0.001) {
+        this.camera.fov = fov;
+        this.camera.updateProjectionMatrix();
+      }
+    }
   }
 
   private syncCameraTransform(delta: number, moved: boolean, sprinting: boolean): void {
+    if (this.bodycamEnabled) {
+      const reduced = this.reducedMotionQuery.matches;
+      const maxSpeed = this.moveSpeed * this.sprintMultiplier;
+      const bc = this.bodycamInput;
+      bc.delta = delta;
+      bc.moved = moved;
+      bc.grounded = this.verticalState.grounded;
+      bc.sprinting = sprinting;
+      bc.sliding = this.slideSpeed > 0;
+      bc.dashing =
+        this.dashDirection.lengthSq() > 0 &&
+        this.dashCooldown > PACE.dash.cooldown - PACE.dash.duration;
+      bc.slideDepth = this.slideDepth;
+      bc.reducedMotion = reduced;
+      bc.motionScale = this.cameraMotion;
+      bc.stepWeight = this.stepWeight;
+      bc.stridePhase = this.stridePhase;
+      bc.limp = this.limp;
+      bc.lookYaw = this.lookYaw;
+      bc.lookPitch = this.lookPitch;
+      bc.turnRate = this.cameraMotionInput.turnRate ?? 0;
+      bc.velocityX = this.velocity.x;
+      bc.velocityZ = this.velocity.y;
+      bc.maxSpeed = maxSpeed;
+      bc.mobilityBoost = this.mobilityBoostActive;
+      const pose = this.bodycamRig.step(bc);
+      this.landingDip = THREE.MathUtils.damp(this.landingDip, 0, 13, delta);
+      this.strafeLean = pose.roll;
+      this.camera.position
+        .copy(this.position)
+        .addScaledVector(this.right, pose.rightOffset)
+        .addScaledVector(this.forward, pose.forwardOffset);
+      this.camera.position.y += pose.verticalOffset - PACE.slide.crouch * this.slideDepth;
+      // Only Z roll is written before stepRun; aim direction stays strictly on (lookYaw, lookPitch).
+      this.euler.set(this.lookPitch, this.lookYaw, pose.roll, "YXZ");
+      this.camera.quaternion.setFromEuler(this.euler);
+      const effectiveBaseFov = this.resolveBaseFov();
+      const speedRatio = THREE.MathUtils.clamp(
+        this.velocity.length() / Math.max(0.001, maxSpeed),
+        0,
+        1,
+      );
+      const stride = moved ? speedRatio : 0;
+      const boostKick = this.mobilityBoostActive ? (sprinting ? 6 : 3.5) * stride : 0;
+      const targetFov =
+        reduced || this.cameraMotion <= 0
+          ? effectiveBaseFov
+          : Math.min(
+              110,
+              effectiveBaseFov +
+                ((sprinting ? 2.2 * stride : stride * 0.5) + boostKick) * this.cameraMotion,
+            );
+      const nextFov =
+        reduced || this.cameraMotion <= 0
+          ? effectiveBaseFov
+          : THREE.MathUtils.damp(this.camera.fov, targetFov, sprinting ? 18 : 10, delta);
+      if (reduced ? nextFov !== this.camera.fov : Math.abs(nextFov - this.camera.fov) > 0.001) {
+        this.camera.fov = nextFov;
+        this.camera.updateProjectionMatrix();
+      }
+      return;
+    }
+
     const input = this.cameraMotionInput;
     input.delta = delta;
     input.moved = moved;

@@ -325,4 +325,22 @@ describe("POV CRT post effect", () => {
     expect((post as unknown as PovPostFxInternals).material).toBeInstanceOf(THREE.ShaderMaterial);
     post.dispose();
   });
+
+  test("bodycam wide-lens uniforms default to zero, engage TSL gameplay grade, and revert cleanly", () => {
+    for (const mode of ["glsl", "tsl"] as const) {
+      const post = new PovPostFx({ programMode: mode });
+      expect(post.bodycamPanini).toBe(0);
+      expect(post.bodycamBarrel).toBe(0);
+      if (mode === "tsl") expect(post.hasGameplayGrade()).toBe(false);
+      post.setBodycamLens(0.14, 0.05);
+      expect(post.bodycamPanini).toBeCloseTo(0.14, 5);
+      expect(post.bodycamBarrel).toBeCloseTo(0.05, 5);
+      if (mode === "tsl") expect(post.hasGameplayGrade()).toBe(true);
+      post.setBodycamLens(0, 0);
+      expect(post.bodycamPanini).toBe(0);
+      expect(post.bodycamBarrel).toBe(0);
+      if (mode === "tsl") expect(post.hasGameplayGrade()).toBe(false);
+      post.dispose();
+    }
+  });
 });

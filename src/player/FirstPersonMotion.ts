@@ -1,3 +1,5 @@
+import { BodycamWeaponInertia } from "./BodycamRig";
+
 export interface FirstPersonMotionInput {
   readonly moving: boolean;
   readonly sprinting: boolean;
@@ -29,6 +31,13 @@ export interface ViewmodelMotion {
   readonly swayYaw: number;
   readonly swayPitch: number;
   readonly landingDip: number;
+  readonly bodycam?: boolean;
+  readonly weaponYaw?: number;
+  readonly weaponPitch?: number;
+  readonly weaponRoll?: number;
+  readonly weaponX?: number;
+  readonly weaponY?: number;
+  readonly weaponZ?: number;
 }
 
 /** One frame of cosmetic motion, sampled before either hand consumes it. */
@@ -47,6 +56,14 @@ export class FirstPersonMotion implements ViewmodelMotion {
   swayYaw = 0;
   swayPitch = 0;
   landingDip = 0;
+  bodycam = false;
+  weaponYaw = 0;
+  weaponPitch = 0;
+  weaponRoll = 0;
+  weaponX = 0;
+  weaponY = 0;
+  weaponZ = 0;
+  private readonly bodycamInertia = new BodycamWeaponInertia();
   private momentum = 0;
   private lateralMomentum = 0;
   private yaw = 0;
@@ -58,6 +75,7 @@ export class FirstPersonMotion implements ViewmodelMotion {
     delta: number,
     reducedMotion: boolean,
     active: boolean,
+    bodycam = false,
   ): void {
     const dt = Math.max(0, Math.min(delta, 0.05));
     this.moving = input.moving;
@@ -70,11 +88,56 @@ export class FirstPersonMotion implements ViewmodelMotion {
     this.velocityX = input.velocityX;
     this.velocityZ = input.velocityZ;
     this.motionScale = reducedMotion || !active ? 0 : Math.max(0, Math.min(1, input.cameraMotion));
+    this.bodycam = bodycam;
+    if (bodycam) {
+      const inertia = this.bodycamInertia.update({
+        delta,
+        active,
+        reducedMotion,
+        motionScale: input.cameraMotion,
+        moving: input.moving,
+        grounded: input.grounded,
+        sprinting: input.sprinting,
+        sliding: !!input.sliding,
+        dashing: !!input.dashing,
+        slideDepth: input.slideDepth ?? 0,
+        stridePhase: input.stridePhase,
+        lookYaw: input.lookYaw,
+        lookPitch: input.lookPitch,
+        velocityX: input.velocityX,
+        velocityZ: input.velocityZ,
+        landingSpeed: input.landingSpeed,
+      });
+      this.weaponYaw = inertia.yaw;
+      this.weaponPitch = inertia.pitch;
+      this.weaponRoll = inertia.roll;
+      this.weaponX = inertia.x;
+      this.weaponY = inertia.y;
+      this.weaponZ = inertia.z;
+    } else {
+      if (
+        this.weaponYaw !== 0 ||
+        this.weaponPitch !== 0 ||
+        this.weaponRoll !== 0 ||
+        this.weaponX !== 0 ||
+        this.weaponY !== 0 ||
+        this.weaponZ !== 0
+      ) {
+        this.bodycamInertia.reset();
+        this.weaponYaw = 0;
+        this.weaponPitch = 0;
+        this.weaponRoll = 0;
+        this.weaponX = 0;
+        this.weaponY = 0;
+        this.weaponZ = 0;
+      }
+    }
     if (active && this.active && this.motionScale > 0 && dt > 0) {
-      const yawDelta = Math.atan2(
+      const rawYawDelta = Math.atan2(
         Math.sin(input.lookYaw - this.yaw),
         Math.cos(input.lookYaw - this.yaw),
       );
+      const yawDelta = Math.abs(rawYawDelta) > 0.7 ? 0 : rawYawDelta;
       const targetYaw = Math.max(-0.07, Math.min(0.07, (-yawDelta / dt) * 0.018));
       const targetPitch = Math.max(
         -0.055,

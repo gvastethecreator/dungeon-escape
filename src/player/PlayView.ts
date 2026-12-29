@@ -11,6 +11,8 @@ import type { DungeonMood, DungeonMoodId } from "../systems/DungeonMood";
 import { computeBiomeLensFeel } from "../systems/BiomeLensFeel";
 import { computeHazardFeel, decayHazardHitBoost } from "../systems/HazardFeel";
 import type { PovPostFx } from "../systems/PovPostFx";
+import { BODYCAM_LENS_DEFAULT, computeBodycamLens } from "../systems/BodycamOptics";
+import type { BodycamCameraPose } from "./BodycamRig";
 import {
   computePovFeel,
   decayExhaustionTrauma,
@@ -27,7 +29,12 @@ export interface PlayViewPorts {
   scene: THREE.Object3D;
   /** Sprint speed in metres per second. */
   maxSpeed: number;
-  povPost: Pick<PovPostFx, "setParams" | "setHazardFeel" | "setBiomeLensFeel" | "power">;
+  povPost: Pick<
+    PovPostFx,
+    "setParams" | "setHazardFeel" | "setBiomeLensFeel" | "setBodycamLens" | "power"
+  >;
+  onBodycamRecoil?: (side: number, reducedMotion: boolean) => void;
+  onBodycamReload?: (reducedMotion: boolean) => void;
 }
 
 export interface PlayViewFrame {
@@ -62,6 +69,9 @@ export interface PlayViewFrame {
   hurt: HurtState;
   redTint: number;
   moodId: DungeonMoodId | null;
+  bodycam?: boolean;
+  bodycamLens?: number;
+  bodycamPose?: Readonly<BodycamCameraPose>;
 }
 
 function recoil(age: number) {
@@ -80,6 +90,11 @@ export class PlayView {
   private readonly motion = new FirstPersonMotion();
   private readonly feel = new PovFeelState();
   private readonly shakeEuler = new THREE.Euler(0, 0, 0, "YXZ");
+  private readonly bodycamEuler = new THREE.Euler(0, 0, 0, "YXZ");
+  private readonly bodycamQuat = new THREE.Quaternion();
+  private bodycamShotIndex = 0;
+  private prevShotgunLoad = 0;
+  private lastReducedMotion = false;
   /** Brief boost for the hazard lens right after a surface damage tick (0..1). */
   private hazardHitBoost = 0;
   /** Residual camera trauma after a hit (0..1); keeps shaking for a few seconds. */
@@ -129,6 +144,8 @@ export class PlayView {
   kickShotgun(): void {
     this.torchGrab = 1;
     this.shotgun.kick();
+    this.bodycamShotIndex += 1;
+    this.ports.onBodycamRecoil?.(Math.sin(this.bodycamShotIndex * 2.38), this.lastReducedMotion);
   }
 
   placeTorchLight(target: THREE.Vector3): void {
@@ -160,6 +177,7 @@ export class PlayView {
     this.hideEquipment();
     this.releaseAge = 1;
     this.torchHeld = false;
+    this.prevShotgunLoad = 0;
     this.feedback.reset();
     this.feel.reset();
   }
@@ -170,6 +188,16 @@ export class PlayView {
 
   update(frame: PlayViewFrame): void {
     const { active, delta } = frame;
+    this.lastReducedMotion = frame.reducedMotion;
+    if (
+      active &&
+      frame.bodycam &&
+      this.prevShotgunLoad > 0 &&
+      (frame.shotgunLoadRemaining === 0 || frame.shotgunLoadRemaining > this.prevShotgunLoad + 0.05)
+    ) {
+      this.ports.onBodycamReload?.(frame.reducedMotion);
+    }
+    this.prevShotgunLoad = frame.shotgunLoadRemaining;
     this.hazardHitBoost = active ? decayHazardHitBoost(this.hazardHitBoost, delta) : 0;
     this.hitTrauma = active ? decayHitTrauma(this.hitTrauma, delta) : 0;
     if (active && frame.justExhausted) this.exhaustionTrauma = 1;
@@ -180,7 +208,16 @@ export class PlayView {
 
   private updateHands(frame: PlayViewFrame): void {
     const { delta, seconds, handsActive, torchBurn } = frame;
-    this.motion.update(frame.player, delta, frame.reducedMotion, handsActive);
+    this.motion.update(frame.player, delta, frame.reducedMotion, handsActive, !!frame.bodycam);
+    if (frame.bodycam && frame.itemReach > 0) {
+      const reachScale = 1 - Math.min(1, frame.itemReach) * 0.65;
+      this.motion.weaponX *= reachScale;
+      this.motion.weaponY *= reachScale;
+      this.motion.weaponZ *= reachScale;
+      this.motion.weaponYaw *= reachScale;
+      this.motion.weaponPitch *= reachScale;
+      this.motion.weaponRoll *= reachScale;
+    }
     const { x: ice, y: fire } = this.ports.povPost.power.clock;
     const freeze = ice >= 0 && ice < 10;
     this.flameTime += delta * (freeze ? 0.35 : 1);
@@ -308,6 +345,21 @@ export class PlayView {
       reducedMotion,
     });
     const feel = this.feel.apply(target, frame.delta);
+    const lens = computeBodycamLens(
+      !!frame.bodycam,
+      frame.bodycamLens ?? BODYCAM_LENS_DEFAULT,
+      camera.fov,
+      reducedMotion,
+    );
+    povPost.setBodycamLens(lens.panini, lens.barrel);
+    if (active && frame.bodycam && !reducedMotion && frame.bodycamPose) {
+      const { cosmeticPitch, cosmeticYaw } = frame.bodycamPose;
+      if (Math.abs(cosmeticPitch) > 1e-6 || Math.abs(cosmeticYaw) > 1e-6) {
+        this.bodycamEuler.set(cosmeticPitch, cosmeticYaw, 0, "YXZ");
+        this.bodycamQuat.setFromEuler(this.bodycamEuler);
+        camera.quaternion.multiply(this.bodycamQuat);
+      }
+    }
     if (active && !reducedMotion && this.feedback.dip) {
       camera.position.y -= this.feedback.dip * 0.091 * frame.player.cameraMotion;
       camera.rotateZ(this.feedback.bank * 0.046 * frame.player.cameraMotion);
@@ -344,7 +396,7 @@ export class PlayView {
       );
     }
     povPost.setParams(
-      feel.curvature,
+      feel.curvature * lens.curvatureScale,
       povPost.power.clock.y >= 0
         ? 0
         : feel.chromatic * (frame.mobilityBoostRemaining > 0 ? 0.36 : 1),
