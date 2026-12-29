@@ -166,6 +166,11 @@ function district(
     }
   }
   const keyRooms = shrines.split(" ").map((group) => at(rng.pick([...group])));
+  // Leave a cut through the southern spoke on an all-corner Inferno roll.
+  // Moving O to P keeps the same quadrant and consumes no extra random draw.
+  if (biome === "inferno" && [..."AETO"].every((c, i) => keyRooms[i] === at(c))) {
+    keyRooms[3] = at("P");
+  }
   assignKeyDistances(rooms, links, keyRooms, at("S"));
   if (biome === "backrooms" || biome === "ash") {
     for (const axis of ["x", "y"] as const) {

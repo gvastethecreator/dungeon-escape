@@ -45,7 +45,10 @@ describe("biome screen particles", () => {
     expect(css).toMatch(/\.end-overlay\[data-end="won"\]\s+\.end-stage\s*\{[\s\S]*display:\s*flex/);
     expect(main).not.toContain("welcomeScreenParticles");
     expect(endScreen).toContain("endScreenParticles.setBiome(endingBiomeId)");
-    expect(endScreen).toContain('endScreenParticles.setActive(mode === "won")');
+    expect(endScreen).toContain(
+      'const escaped = mode === "won" && run.source === "campaign" && endingBiomeId === "inferno"',
+    );
+    expect(endScreen).toContain('endScreenParticles.setActive(mode === "won" && !escaped)');
     expect(particles).toContain("(prefers-reduced-motion: reduce)");
     expect(particles).toContain("FRAME_INTERVAL_MS = 1000 / 30");
     expect(particles).toContain("MAX_PIXEL_RATIO = 1.5");

@@ -114,11 +114,12 @@ describe("dungeon play completeness", () => {
         const floor = createResidentDungeonPlan([d], seed, { moodId: biome }).floors[0]!;
         const { slots, freePickups } = floor.rewards;
         expect(slots.filter((s) => s.catalogKey.startsWith("reward/v2:cache:"))).toHaveLength(2);
-        expect(freePickups.filter((s) => s.source === "cache" && s.kind === "shell")).toHaveLength(
-          3,
+        // Inferno starts with an unlimited reserve. The cache still holds both powers.
+        expect(freePickups.filter((s) => s.source === "cache").map((s) => s.kind)).toEqual(
+          biome === "inferno" ? [] : ["shell", "shell", "shell"],
         );
         expect(freePickups.filter((s) => s.source === "supply").map((s) => s.kind)).toEqual(
-          planSupplies(seed, biome === "ancient"),
+          biome === "inferno" ? [] : planSupplies(seed, biome === "ancient"),
         );
         const contents = [...h.chests, ...h.shells];
         const at = (c: { x: number; y: number }) => c.y * d.width + c.x;

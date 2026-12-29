@@ -52,12 +52,24 @@ export function loadLeaderboard(limit = 8): Promise<LeaderboardListResponse> {
   return fetchLeaderboardJson(`${LEADERBOARD_ENDPOINT}?limit=${encodeURIComponent(limit)}`);
 }
 
-export function submitLeaderboardEntry(
+export async function submitLeaderboardEntry(
   submission: LeaderboardSubmissionInput,
 ): Promise<LeaderboardCreateResponse> {
-  return fetchLeaderboardJson(LEADERBOARD_ENDPOINT, {
+  const result = await fetchLeaderboardJson<LeaderboardCreateResponse>(LEADERBOARD_ENDPOINT, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(submission),
   });
+  // A list response cannot acknowledge a saved run. Keep it queued for retry.
+  const entry = result?.entry;
+  if (
+    entry?.runId !== submission.runId ||
+    !Number.isSafeInteger(entry.rank) ||
+    entry.rank < 1 ||
+    !Number.isSafeInteger(entry.score) ||
+    entry.score < 1
+  ) {
+    throw new Error("Leaderboard did not confirm the submitted run.");
+  }
+  return result;
 }

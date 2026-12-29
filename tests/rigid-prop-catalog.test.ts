@@ -590,9 +590,9 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
   solid: 33,
   wallSprite: 67,
   colliders: 38,
-  reservationsFingerprint: "fnv1a-06fd6719",
-  // Carved Ash pillars and four batches of relief wall art.
-  fingerprint: "fnv1a-f90af2c3",
+  // The four stone plinths now stand 0.974 m high and cast wider contact shadows.
+  reservationsFingerprint: "fnv1a-ac157171",
+  fingerprint: "fnv1a-12aa0323",
 });
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",

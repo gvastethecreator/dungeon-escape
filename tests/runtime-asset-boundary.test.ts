@@ -33,7 +33,9 @@ describe("runtime asset boundary", () => {
 
   test("ships the active enemy family as lossless WebP outputs", () => {
     const sources = listEnemyAtlasSources();
-    expect(sources).toHaveLength(12);
+    expect(sources).toHaveLength(13);
+    expect(new Set(sources).size).toBe(13);
+    expect(sources).toContain("/assets/sprites/enemies-v8/biomes/inferno-enemies.webp");
     expect(sources.every((source) => source.endsWith(".webp"))).toBe(true);
   });
 });

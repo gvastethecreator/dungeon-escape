@@ -93,12 +93,20 @@ describe("professional world kit", () => {
     }
   });
 
-  test("every biome resolves a dedicated enemy atlas with shared frame layout", () => {
+  test("every biome resolves its dedicated enemy atlas and exact frame layout", () => {
     for (const moodId of listDungeonMoodIds()) {
       const animations = enemyAnimationsForMood(moodId);
       expect(animations.goblin.src).toBe(enemyAtlasSrcForMood(moodId));
       for (const [index, kind] of ENEMY_ROSTER.entries()) {
         const frames = animations[kind].frames;
+        if (moodId === "inferno" && kind === "carrion-stalker") {
+          // The trimmed Ancient poses occupy the strip below the ten painted rows.
+          expect(animations[kind].size).toEqual([4096, 4096]);
+          expect(frames).toEqual(
+            Array.from({ length: 6 }, (_, i) => ({ x: i * 88, y: 3456, w: 88, h: 112 })),
+          );
+          continue;
+        }
         if (moodId === "ancient") {
           expect(animations[kind].size).toEqual([4096, 4096]);
           expect(frames).toEqual(
