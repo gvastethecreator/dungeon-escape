@@ -86,9 +86,6 @@
   .folding-plan {
     padding-inline: min(24%, calc(164px / var(--relic-scale)));
   }
-  .app-shell:has(.map-panel.is-expanded) .touch-controls {
-    zoom: min(1, tan(atan2(100vw, 770px)));
-  }
   .play-hud:has(.map-panel.is-expanded) {
     & .inventory,
     & .play-vitals {
@@ -96,6 +93,32 @@
     }
     & .play-keys {
       bottom: calc(var(--over-shells, 64px) + min(108px, 15vw) / var(--relic-scale));
+    }
+    & .play-progress {
+      transform: none;
+    }
+  }
+}
+
+/* On a phone the pads keep their size and place. The hearts stay on their row over them,
+   the warnings share the head of the sheet and the drawing gets the whole width between. */
+@media (max-width: 769px) {
+  .map-panel.is-expanded,
+  .folding-plan {
+    padding: calc(130px / var(--relic-scale)) 44px calc((246px - 6dvh) / var(--relic-scale));
+  }
+  .play-hud:has(.map-panel.is-expanded) {
+    --over-pads: calc((212px - 6dvh) / var(--relic-scale));
+    & .inventory,
+    & .play-vitals {
+      bottom: var(--over-pads);
+    }
+    & .play-keys {
+      bottom: calc(var(--over-shells, 64px) + var(--over-pads));
+    }
+    & .play-progress {
+      grid-template-columns: repeat(3, 105px);
+      gap: 12px 15px;
     }
   }
 }
@@ -105,10 +128,49 @@
   --over-shells: 78px;
 }
 
-/* Sideways, the plan reaches under the right pad. Its shells and keys stop before it. */
+/* Sideways, the hearts take the lane between the two pads. Shells and keys stop before the
+   right one, warnings keep the left edge and the drawing gets the rest, so nothing covers it. */
 @media (pointer: coarse) and (max-height: 500px) {
-  .play-hud:has(.map-panel.is-expanded) :is(.inventory, .play-keys) {
-    right: calc(88px / var(--relic-scale));
+  .play-hud {
+    --pad: calc((175px - var(--hud-inset)) / var(--relic-scale));
+  }
+  .map-panel.is-expanded,
+  .folding-plan {
+    padding: 36px calc(var(--pad) + 124px / var(--relic-scale)) calc(86px / var(--relic-scale))
+      calc(110px / var(--relic-scale));
+  }
+  .play-hud:has(.map-panel.is-expanded) {
+    & .inventory,
+    & .play-keys {
+      right: var(--pad);
+    }
+    & .inventory {
+      bottom: calc(min(108px, 15vw) / var(--relic-scale));
+    }
+    & .play-keys {
+      bottom: calc(var(--over-shells, 64px) + min(108px, 15vw) / var(--relic-scale));
+    }
+    & .play-vitals {
+      left: var(--pad);
+      bottom: calc(20px / var(--relic-scale));
+      width: min(728px, 56%, calc((100vw - 350px) / var(--relic-scale)));
+    }
+    & .play-progress:has(.status-chip) {
+      grid: repeat(6, auto) / auto-flow;
+      gap: 8px 15px;
+    }
+  }
+}
+
+/* A power without a clock is only its icon here, like the ones with time to spare. */
+@media (max-width: 769px), (pointer: coarse) and (max-height: 500px) {
+  .play-hud:has(.map-panel.is-expanded) .status-chip:not([data-spent], .shotgun-status) {
+    width: fit-content;
+    padding: 0;
+    & .status-chip__copy {
+      position: absolute;
+      clip-path: inset(50%);
+    }
   }
 }
 

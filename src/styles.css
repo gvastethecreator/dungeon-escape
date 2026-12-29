@@ -1197,6 +1197,9 @@ textarea:disabled {
   .touch-controls .touch-pause {
     font-size: 12px;
   }
+  .touch-look [data-move="dash"]:lang(es) {
+    font-size: 12px;
+  }
 }
 .display-post-fx-layer {
   position: fixed;
@@ -2158,8 +2161,10 @@ body {
   }
 }
 .play-hud:has(.map-panel.is-expanded) .play-progress:has(:nth-child(6 of :not([hidden]))) {
-  grid-template-columns: repeat(3, 105px);
-  gap: 12px 15px;
+  @media not ((pointer: coarse) and (max-height: 500px)) {
+    grid-template-columns: repeat(3, 105px);
+    gap: 12px 15px;
+  }
   & .status-chip {
     padding: 0 10px 0 0;
     width: 105px;

@@ -45,6 +45,18 @@ body:has(.play-vitals.is-tall) {
   padding: 0;
   list-style: none;
 }
+/* The total stands before its four marks. */
+.play-hud .play-keys {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.play-hud #key-count {
+  order: -1;
+  color: var(--ink);
+  font: var(--readable) / 1 var(--font-pixel);
+  text-shadow: var(--readout);
+}
 .play-hud .key-slot {
   position: relative;
   width: 26px;
@@ -306,6 +318,11 @@ body:has(.play-vitals.is-tall) {
   font-size: var(--type-action);
 }
 
+/* The hint belongs to the sight. On the plan the keys take its place. */
+.play-hud:has(.map-panel.is-expanded) .reload-hint {
+  display: none;
+}
+
 /* The sight is thin iron with its own dark edge, so it reads on snow and on black. */
 .play-hud ~ .reticle {
   opacity: 0.82;
@@ -424,13 +441,27 @@ body:has(.play-vitals.is-wide) .break-pieces {
   .play-hud:not(:has(.map-panel.is-expanded)) #gate-compass {
     left: calc(42.5% - 22px);
   }
+  /* The total drops under the marks, clear of the needle. */
+  .play-hud:not(:has(.map-panel.is-expanded)) #key-count {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+  }
 }
 /* On a phone held sideways the space between the two hands is free. */
 @media (pointer: coarse) and (max-height: 500px) {
   body,
-  body:has(.play-vitals.is-tall) {
+  body:has(.play-vitals.is-tall),
+  body:has(.play-vitals.is-wide):has(#shotgun-status:not([hidden])) {
     --row-top: 8dvh;
     --ammo-lane: 0px;
+  }
+  /* A hazard is named over the hearts, never under a thumb. */
+  .hazard-status[data-hazard] {
+    bottom: 154px;
+  }
+  body:has(.play-vitals.is-tall) .hazard-status[data-hazard] {
+    bottom: 188px;
   }
   /* Hearts rest on the left pad. Shells rest on the taller right one. */
   .play-hud:not(:has(.map-panel.is-expanded)) {

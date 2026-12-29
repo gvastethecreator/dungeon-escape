@@ -4,6 +4,8 @@ import { motionPreference } from "../game/MotionPreference";
    from where it is. Only what is new enters and only what is over leaves. */
 
 const GLIDE = "cubic-bezier(0.22, 0.8, 0.24, 1)";
+const ID = "piece";
+const JOURNEY = { id: ID, duration: 260, easing: GLIDE, fill: "backwards" } as const;
 const running = new WeakMap<Element, Animation[]>();
 
 export interface Way {
@@ -26,56 +28,60 @@ const GOES: Record<Turn, Way> = {
   back: { zoom: 0.94 },
 };
 
+/** Asking for less motion ends what is moving where it was going. */
+motionPreference.addEventListener("change", () => {
+  if (!motionPreference.matches) return;
+  for (const animation of document.getAnimations()) if (animation.id === ID) animation.finish();
+});
+
 const seen = (el: Element) => el.checkVisibility({ checkVisibilityCSS: true });
 
 /** Moves add up, so a new one starts where the last one is and never jumps. */
-function slip(el: Element, x: number, y: number, duration = 260, pseudoElement?: string): void {
+function slip(el: Element, x: number, y: number, timing: KeyframeAnimationOptions = {}): void {
   if (Math.abs(x) + Math.abs(y) < 0.5) return;
   el.animate([{ translate: `${x}px ${y}px` }, { translate: "0px" }], {
-    duration,
-    easing: GLIDE,
+    ...JOURNEY,
     composite: "add",
-    pseudoElement,
+    ...timing,
   });
 }
 
-function stop(el: Element): string | undefined {
+function stop(el: Element) {
   const old = running.get(el);
   if (!old) return;
-  const { opacity } = getComputedStyle(el);
+  const { opacity, translate, scale } = getComputedStyle(el);
   for (const animation of old) animation.cancel();
   running.delete(el);
-  return opacity;
+  return { opacity, translate, scale };
 }
 
-/** A piece turned around midway comes back from the opacity it had. */
+/** A piece turned around midway comes back from the pose it had. */
 export function enter(el: Element, { x = 0, y = 0, zoom = 1 }: Way = {}, delay = 0): void {
-  const opacity = stop(el) ?? "0";
+  const { opacity, ...pose } = stop(el) ?? {
+    opacity: "0",
+    translate: `${x}px ${y}px`,
+    scale: String(zoom),
+  };
   if (motionPreference.matches) return;
-  const timing = { duration: 180, delay, easing: GLIDE, fill: "backwards" } as const;
-  const parts = [el.animate([{ opacity }, {}], timing)];
-  if (x || y)
-    parts.push(
-      el.animate([{ translate: `${x}px ${y}px` }, { translate: "0px" }], {
-        ...timing,
-        duration: 240,
-        composite: "add",
-      }),
-    );
-  if (zoom !== 1) parts.push(el.animate([{ scale: zoom }, {}], { ...timing, duration: 240 }));
+  const timing = { id: ID, duration: 180, delay, easing: GLIDE, fill: "backwards" } as const;
+  const parts = [
+    el.animate([{ opacity }, {}], timing),
+    el.animate([pose, {}], { ...timing, duration: 240 }),
+  ];
   running.set(el, parts);
   void Promise.allSettled(parts.map((part) => part.finished)).then(() => {
     if (running.get(el) === parts) running.delete(el);
   });
 }
 
-const LEAVE = 100;
+const LEAVE = 80;
 function leave(el: Element, { x = 0, y = 0, zoom = 1 }: Way = {}): void {
-  const opacity = stop(el) ?? getComputedStyle(el).opacity;
+  const { opacity, ...pose } = stop(el) ?? { opacity: getComputedStyle(el).opacity };
   if (motionPreference.matches) return;
   const parts = [
-    el.animate([{ opacity }, { opacity: 0 }], { duration: LEAVE, fill: "forwards" }),
-    el.animate([{}, { translate: `${x}px ${y}px`, scale: zoom }], {
+    el.animate([{ opacity }, { opacity: 0 }], { id: ID, duration: LEAVE, fill: "forwards" }),
+    el.animate([pose, { translate: `${x}px ${y}px`, scale: zoom }], {
+      id: ID,
       duration: LEAVE,
       easing: "ease-in",
     }),
@@ -89,7 +95,7 @@ function leave(el: Element, { x = 0, y = 0, zoom = 1 }: Way = {}): void {
 
 /** The pieces a surface is made of, in reading order. A button is one piece. */
 const PIECES =
-  "button, label, h1, h2, h3, p, strong, li, i.relic-crest, .map-crest, .end-treasure, dl > div, .hall-columns, #play-bindings > div";
+  "button, label, h1, h2, h3, p, strong, li, i.relic-crest, .light-reference, .map-crest, .end-treasure, dl > div, .hall-columns, #play-bindings > div";
 function pieces(box: Element): Element[] {
   const found: Element[] = [];
   for (const el of [box, ...box.querySelectorAll(PIECES)]) {
@@ -124,11 +130,16 @@ const inkOf = (el: HTMLElement) => parseFloat(getComputedStyle(el).fontSize) * e
 
 /** Runs a change of layout. Each element travels from its old place and, if its letters
     change size, grows from the old one. Answers whether anything had to travel. */
-export function settle(els: HTMLElement[], change: () => void): boolean {
+export function settle(
+  els: HTMLElement[],
+  change: () => void,
+  wait: () => number = () => 0,
+): boolean {
   const before = motionPreference.matches
     ? []
     : els.filter(seen).map((el) => [el, box(el), inkOf(el)] as const);
   change();
+  const delay = wait();
   let travels = false;
   for (const [el, was, ink] of before) {
     if (!seen(el)) continue;
@@ -139,9 +150,9 @@ export function settle(els: HTMLElement[], change: () => void): boolean {
     const middle = grows ? 0.5 : 0;
     const x = was.left + was.width * middle - now.left - now.width * middle;
     const y = was.top + was.height * middle - now.top - now.height * middle;
-    slip(el, x / zoom, y / zoom);
+    slip(el, x / zoom, y / zoom, { delay });
     if (Math.abs(x) + Math.abs(y) > 4) travels = true;
-    if (grows) el.animate([{ scale: size }, {}], { duration: 260, easing: GLIDE });
+    if (grows) el.animate([{ scale: size }, {}], { ...JOURNEY, delay });
   }
   return travels;
 }
@@ -163,8 +174,9 @@ function pin(el: HTMLElement, host: HTMLElement): () => void {
     const inline = el.getAttribute("style");
     for (const [name, value] of sizes) el.style.setProperty(name, value);
     el.style.zoom = String(zoom / host.currentCSSZoom);
+    // [hidden] is important in this game, so the part that leaves has to be too.
+    el.style.setProperty("display", display, "important");
     Object.assign(el.style, {
-      display,
       position: "absolute",
       margin: "0",
       boxSizing: "border-box",
@@ -207,9 +219,14 @@ export function turnPane(
   const old = panes.filter(seen);
   const pins = old.map((el) => pin(el, host));
   const foot = box(host).bottom;
-  const travels = settle(stay, change);
+  // First what is over leaves, then the ones that stay travel, then what is new enters.
+  const delay = () => (old.some((el) => !seen(el)) ? LEAVE : 0);
+  const travels = settle(stay, change, delay);
   // The clasp that closes a panel hangs from its lower edge.
-  slip(host, 0, (foot - box(host).bottom) / host.currentCSSZoom, 260, "::after");
+  slip(host, 0, (foot - box(host).bottom) / host.currentCSSZoom, {
+    delay: delay(),
+    pseudoElement: "::after",
+  });
   const over = old.map((el) => !seen(el));
   pins.forEach((hold, index) => {
     if (!over[index]) return;
@@ -219,8 +236,7 @@ export function turnPane(
   enterPieces(
     panes.filter((el) => seen(el) && !old.includes(el)),
     turn,
-    // What is new waits until the ones that travel have left its place.
-    travels ? 80 : 0,
+    travels ? delay() + 60 : 0,
   );
 }
 
@@ -277,12 +293,12 @@ export function say(el: HTMLElement, text: string): void {
     if (!(word instanceof HTMLElement)) continue;
     const index = left.findIndex((other) => other.text === word.textContent);
     if (index < 0) {
-      word.animate([{ opacity: 0 }, {}], { duration: 160, delay: 40, fill: "backwards" });
+      word.animate([{ opacity: 0 }, {}], { id: ID, duration: 160, delay: 40, fill: "backwards" });
       continue;
     }
     const [{ rect }] = left.splice(index, 1);
     const now = box(word);
-    slip(word, (rect.left - now.left) / zoom, (rect.top - now.top) / zoom, 200);
+    slip(word, (rect.left - now.left) / zoom, (rect.top - now.top) / zoom, { duration: 200 });
   }
   const origin = box(line);
   for (const { text: gone, rect } of left) {
@@ -292,7 +308,7 @@ export function say(el: HTMLElement, text: string): void {
     ghost.textContent = gone;
     ghost.style.cssText = `position:absolute;white-space:nowrap;left:${(rect.left - origin.left) / zoom}px;top:${(rect.top - origin.top) / zoom}px`;
     line.append(ghost);
-    ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 90, fill: "forwards" });
+    ghost.animate([{ opacity: 1 }, { opacity: 0 }], { id: ID, duration: 90, fill: "forwards" });
   }
   // Plain text again once it rests.
   const timer = setTimeout(() => {

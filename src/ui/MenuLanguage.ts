@@ -79,6 +79,17 @@ export function bindMenuLanguage(welcome: HTMLElement) {
       [".settings-pages", "Settings pages", "Secciones de ajustes"],
       [".control-profiles", "Control profile", "Perfil de control"],
       [".options-session", "Run actions", "Opciones de partida"],
+      [".touch-controls", "Touch controls", "Controles táctiles"],
+      ["[data-move=forward]", "Move forward", "Avanzar"],
+      ["[data-move=left]", "Move left", "Ir a la izquierda"],
+      ["[data-move=backward]", "Move back", "Retroceder"],
+      ["[data-move=right]", "Move right", "Ir a la derecha"],
+      ["[data-move=turnLeft]", "Turn left", "Girar a la izquierda"],
+      ["[data-move=turnRight]", "Turn right", "Girar a la derecha"],
+      ["#touch-pause", "Pause game", "Pausar"],
+      ["[data-move=interact]", "Interact", "Interactuar"],
+      ["[data-move=fire]", "Fire shotgun", "Disparar"],
+      ["[data-move=jump]", "Jump", "Saltar"],
     ])
       document.querySelector(selector)?.setAttribute("aria-label", es ? spanish : en);
     const columns = es

@@ -240,8 +240,7 @@ export class ItemBreaks {
   private advance(delta: number) {
     if (this.left > 0) {
       this.left -= delta;
-      // Two powers can end together. The next one takes over once this has been read.
-      if (this.left > (this.pending.length ? 0.75 : 0)) return;
+      if (this.left > 0) return;
       this.left = 0;
       this.line.textContent = "";
       this.draw();

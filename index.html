@@ -269,7 +269,7 @@
             <li class="key-slot" data-key="eye" aria-label="Eye key, missing"></li>
             <li class="key-slot" data-key="crown" aria-label="Crown key, missing"></li>
           </ul>
-          <strong id="key-count" class="visually-hidden">0/4</strong>
+          <strong id="key-count">0/4</strong>
         </section>
 
         <canvas
@@ -1406,15 +1406,23 @@
         <div class="touch-look">
           <button type="button" data-move="turnLeft" aria-label="Turn left">↶</button>
           <button id="touch-pause" class="touch-pause" type="button" aria-label="Pause game">
-            PAUSE
+            <span data-es="PAUSA">PAUSE</span>
           </button>
           <button type="button" data-move="turnRight" aria-label="Turn right">↷</button>
-          <button type="button" data-move="interact" aria-label="Interact">USE</button>
-          <button type="button" class="touch-fire" data-move="fire" aria-label="Fire shotgun">
+          <button type="button" data-move="interact" data-es="USAR" aria-label="Interact">
+            USE
+          </button>
+          <button
+            type="button"
+            class="touch-fire"
+            data-move="fire"
+            data-es="TIRO"
+            aria-label="Fire shotgun"
+          >
             FIRE
           </button>
-          <button type="button" data-move="jump" aria-label="Jump">SPACE</button>
-          <button type="button" data-move="dash"></button>
+          <button type="button" data-move="jump" data-es="SALTO" aria-label="Jump">SPACE</button>
+          <button type="button" data-move="dash" data-es="IMPULSO">Dash</button>
         </div>
       </nav>
 

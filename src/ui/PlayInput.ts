@@ -1,6 +1,5 @@
 import { leavePrompt } from "./LeaveRun";
 import { mapLanguage } from "../systems/BiomeIdentity";
-import { actionNames } from "../input/actionNames";
 import { bindDomInput, type InputFrame, type Shortcut, type TouchAction } from "../input";
 import { controls, input } from "./Controls";
 import { closeNamePad } from "./NamePad";
@@ -192,8 +191,6 @@ export function bindPlayInput(ports: PlayInputPorts) {
 }
 
 export function syncControlLabels(mapExpanded: boolean): void {
-  document.querySelector<HTMLElement>(".touch-look [data-move=dash]")!.textContent =
-    actionNames.dash;
   const map = controls.actionLabel("map")!;
   elements.mapToggle.textContent = map;
   const es = mapLanguage === "es";
