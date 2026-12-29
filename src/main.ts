@@ -863,6 +863,7 @@ function captureLocalRunResume(): LocalRunResumeState | undefined {
       cullBrandRemaining: world.cullBrandRemaining,
       items: world.itemProgress,
       shotgunShells: world.shotgunShells,
+      shotgunFireShells: world.shotgunFireShells,
       shotgunPumpRemaining: world.shotgunPumpRemaining,
       handTorchRemaining: world.handTorchRemaining,
       mirrorCurseRemaining: world.mirrorCurseRemaining,
@@ -3745,7 +3746,7 @@ const playStepPresentationEvents: PlayStepPresentationEvent[] = [];
 const playStepPresentationHost: PlayStepPresentationHost = {
   setStatus,
   playPickup: (pickup) => {
-    if (pickup.kind === "shell" || pickup.kind === "shell-box")
+    if (pickup.kind === "shell" || pickup.kind === "shell-box" || pickup.kind === "fire-shell")
       audio.play("metal", pickup.position);
     else audio.playPickup({ ...pickup, kind: pickup.kind });
   },
@@ -3755,16 +3756,17 @@ const playStepPresentationHost: PlayStepPresentationHost = {
   },
   playAnnihilationPulse: (position) => audio.playAnnihilationPulse(position),
   playCullBrandKill: (position) => audio.playCullBrandKill(position),
-  playShotgunFire: (position, pump) =>
+  playShotgunFire: (position, pump, fireShell) =>
     audio.playShotgunFire(position, {
       pump,
-      last: world.shotgunShells === 0 && world.spareShells === 0,
+      last: world.shotgunShells === 0 && world.spareShells === 0 && world.fireSpareShells === 0,
+      ...(fireShell ? { fireShell: true } : {}),
     }),
   playShotgunDry: (position) => {
     playView.dryShotgun();
     audio.playShotgunDry(position);
   },
-  kickShotgun: () => playView.kickShotgun(),
+  kickShotgun: (fireShell) => playView.kickShotgun(fireShell),
   confirmShotHit: (hits) => {
     runHud.status.confirmShotHit(hits);
     playView.feedback.stop(world.closeShot ? 0.068 : hits > 1 ? 0.052 : 0.037);
@@ -3909,7 +3911,7 @@ function stepRun(
       audio.playFootstep(
         kind === "time-freeze"
           ? "ice"
-          : kind === "key" || kind === "shotgun" || kind === "shell"
+          : kind === "key" || kind === "shotgun" || kind === "shell" || kind === "fire-shell"
             ? "metal"
             : kind === "resolve"
               ? "moss"
@@ -3954,7 +3956,11 @@ function stepRun(
     const shot = worldUpdate.shotgunFire;
     if (shot?.hits && world.shotSpray) hurt.splash(world.shotSpray);
     if (shot?.hits)
-      audio.shotgunKill(shot.hits, shot.bigKill, shot.shells === 0 && world.spareShells === 0);
+      audio.shotgunKill(
+        shot.hits,
+        shot.bigKill,
+        shot.shells === 0 && world.spareShells === 0 && world.fireSpareShells === 0,
+      );
     audio.syncSun(world.sunPhase);
     for (const sound of worldUpdate.enemySounds) {
       audio.playEnemySound(sound);
@@ -4551,6 +4557,8 @@ function frame(now: number): void {
     lantern: lanternMul,
     shotgunEquipped: world.isShotgunEquipped,
     shotgunLoadRemaining: world.shotgunLoadRemaining,
+    shotgunFireLoaded: world.shotgunFireShells,
+    shotgunLoadingFire: world.shotgunLoadingFire,
     shotgunWarmth: world.isShotgunEquipped ? world.shotgunWarmth(playerPosition) : 0,
     shotgunWall: world.isShotgunEquipped
       ? world.shotgunWall(player.slideDepth ? camera.position : playerPosition, lanternForward)

@@ -618,6 +618,7 @@ export class LocalLightGrid {
     camera?: THREE.PerspectiveCamera,
     sun?: { light: THREE.Vector3; radiance: number } | null,
     aura?: HeroAura,
+    firePatches?: readonly { x: number; y: number; z: number; strength: number }[],
   ): void {
     if (!this.enabled) return;
     // Keep the same lit cells resident for every yaw, even on a half-turn.
@@ -1086,6 +1087,22 @@ export class LocalLightGrid {
           true,
           fire.takeable ? fire.root.position : undefined,
         );
+      }
+    }
+    if (firePatches && firePatches.length > 0) {
+      this.color.setHex(0xff681a);
+      for (let i = 0; i < firePatches.length; i++) {
+        const patch = firePatches[i]!;
+        const d = Math.hypot(patch.x - viewer.x, patch.z - viewer.z);
+        if (d > 19) continue;
+        const atten = patch.strength * (1 - THREE.MathUtils.smoothstep(d, 13, 19));
+        if (atten <= 0.01) continue;
+        const p = this.position.set(patch.x, patch.y, patch.z);
+        this.spill(dungeon, tile, p, 4.6, 16 * atten);
+        if (hasGridLineOfSight(dungeon, viewer, p, tile)) {
+          this.local(p, 18 * atten, d, 4.5);
+          air?.add(p, this.color, 0.42 * atten, 1.85, 0.55 * atten, 1.75, p.y);
+        }
       }
     }
     const actors = runtime.enemyRuntime?.actors ?? [];

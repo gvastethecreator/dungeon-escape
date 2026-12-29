@@ -15,12 +15,13 @@ export function createReloadHint(chip: HTMLElement) {
     empty = false,
     left = 0;
   return (delta: number, world: DungeonWorld, playing: boolean) => {
+    const canChamberFire = world.fireSpareShells > 0 && world.shotgunFireShells < SHOTGUN_SHELLS;
     if (
       !playing ||
       !world.isShotgunEquipped ||
       world.shotgunLoadRemaining > 0 ||
-      !world.spareShells ||
-      world.shotgunShells >= SHOTGUN_SHELLS
+      (!world.spareShells && !world.fireSpareShells) ||
+      (world.shotgunShells >= SHOTGUN_SHELLS && !canChamberFire)
     ) {
       if (!hint.hidden) hint.hidden = true;
       left = 0;

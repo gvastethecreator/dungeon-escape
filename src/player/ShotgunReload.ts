@@ -55,27 +55,30 @@ function loadingGate() {
 
 export function createReload(gun: PumpShotgunAssembly) {
   const round = cartridge(false);
+  const fireRound = cartridge(false, "fire");
   const hand = gun.support!;
   const glove = createReloadHand(hand);
   round.scale.setScalar(1.06);
+  fireRound.scale.setScalar(1.06);
   const gate = loadingGate();
-  gun.root.add(round, gate, glove);
+  gun.root.add(round, fireRound, gate, glove);
   let cant = 0;
   let feeding = false;
   return {
     round,
+    fireRound,
     gate,
     glove,
     reset() {
       cant = 0;
       feeding = false;
       hand.visible = true;
-      glove.visible = gate.visible = round.visible = false;
+      glove.visible = gate.visible = round.visible = fireRound.visible = false;
     },
-    pose(dt: number, remaining: number, reduced: boolean, interrupted: boolean) {
+    pose(dt: number, remaining: number, reduced: boolean, interrupted: boolean, fire = false) {
       cant = interrupted ? 0 : MathUtils.clamp(cant + dt * (remaining ? 7 : -4.8), 0, 1);
       const hold = ease(cant, 0, 1);
-      gate.visible = round.visible = glove.visible = false;
+      gate.visible = round.visible = fireRound.visible = glove.visible = false;
       hand.visible = true;
       if (!hold) {
         feeding = false;
@@ -116,9 +119,10 @@ export function createReload(gun: PumpShotgunAssembly) {
         glove.position.set(x, y, z - 0.039 * push);
         glove.rotation.x = tilt;
         glove.morphTargetInfluences![0] = push * (1 - clear);
-        round.visible = !collecting && t < 0.97;
-        round.rotation.x = -Math.PI / 2 + tilt;
-        round.position.set(x, y, z - 0.092 * push - 0.024 * ease(t, 0.91, 0.97));
+        const activeRound = fire ? fireRound : round;
+        activeRound.visible = !collecting && t < 0.97;
+        activeRound.rotation.x = -Math.PI / 2 + tilt;
+        activeRound.position.set(x, y, z - 0.092 * push - 0.024 * ease(t, 0.91, 0.97));
       }
       const pressure = ease(t, 0.67, 0.89) - ease(t, 0.89, 1);
       return hold * weight * (1 - 0.055 * pressure * weight);

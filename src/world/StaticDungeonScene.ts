@@ -28,7 +28,13 @@ import {
   addRelicSignal,
   ancientItemModel,
   isAncientItem,
+  supplyModel,
 } from "./AncientItems";
+import {
+  addFireShellSignal,
+  FIRE_SHELL_PICKUP_GLOW_OPACITY,
+  FIRE_SHELL_PICKUP_LIGHT_INTENSITY,
+} from "./Cartridge";
 import { carvedOak, ancientChest, ancientFurniture, fitAncientFootprint } from "./AncientScenery";
 import { heartSeat } from "./AbandonedHeart";
 import { isSupply, type Supply } from "../game/ItemRules";
@@ -4537,16 +4543,41 @@ export class StaticDungeonScene {
           .forEach((s, i) => this.addFloorPickup(dungeon, hole.shells[i]!, s.kind, s.id));
       }
       const supplies = loot.freePickups.filter((p) => p.source === "supply" && p.kind === "shell");
-      if (!supplies.length) return;
-      const seats = pickSpreadSeats(
-        [...corridorCells, ...roomFreeCells].filter((c) => !pickupExcluded.isOccupied(c.x, c.y)),
-        supplies.length,
-        dungeon.seedHash + 817,
+      if (supplies.length) {
+        const seats = pickSpreadSeats(
+          [...corridorCells, ...roomFreeCells].filter((c) => !pickupExcluded.isOccupied(c.x, c.y)),
+          supplies.length,
+          dungeon.seedHash + 817,
+        );
+        supplies.forEach((s, i) => {
+          const cell = seats[i];
+          if (cell) this.addFloorPickup(dungeon, cell, s.kind, s.id);
+        });
+      }
+      const fireSupplies = loot.freePickups.filter(
+        (p) => p.source === "fire-supply" && p.kind === "fire-shell",
       );
-      supplies.forEach((s, i) => {
-        const cell = seats[i];
-        if (cell) this.addFloorPickup(dungeon, cell, s.kind, s.id);
-      });
+      if (fireSupplies.length) {
+        const usedKeys = new Set(
+          this.pickups
+            .filter((p) => p.floorIndex === runtime.floorIndex)
+            .map((p) => {
+              const c = worldToGrid(dungeon, p.object.position, this.tileSize);
+              return `${c.x},${c.y}`;
+            }),
+        );
+        const fireSeats = pickSpreadSeats(
+          [...corridorCells, ...roomFreeCells].filter(
+            (c) => !pickupExcluded.isOccupied(c.x, c.y) && !usedKeys.has(`${c.x},${c.y}`),
+          ),
+          fireSupplies.length,
+          dungeon.seedHash + 947,
+        );
+        fireSupplies.forEach((s, i) => {
+          const cell = fireSeats[i];
+          if (cell) this.addFloorPickup(dungeon, cell, s.kind, s.id);
+        });
+      }
     };
   }
 
@@ -4758,8 +4789,9 @@ export class StaticDungeonScene {
     const item = abandonedHeart
       ? abandonedHeartModel()
       : isSupply(rewardKind)
-        ? ancientItemModel(rewardKind)
+        ? supplyModel(rewardKind)
         : this.createRewardObject(rewardKind);
+    if (rewardKind === "fire-shell") addFireShellSignal(item);
     preparePickupOpacity(item);
     item.name = `${rewardKind} floor pickup ${cell.x},${cell.y}`;
     item.userData.floorIndex = runtime.floorIndex;
@@ -4803,6 +4835,19 @@ export class StaticDungeonScene {
       autoCollect: false,
     };
     if (!isSupply(rewardKind)) this.attachRewardSignals(reward, rewardKind, item);
+    else if (rewardKind === "fire-shell") {
+      const light = item.getObjectByName("Fire shell pickup light");
+      const glow = item.getObjectByName("Fire shell halo");
+      if (light instanceof THREE.PointLight && glow instanceof THREE.Mesh) {
+        reward.fireShellSignal = {
+          light,
+          glow,
+          baseIntensity: FIRE_SHELL_PICKUP_LIGHT_INTENSITY,
+          baseGlowOpacity: FIRE_SHELL_PICKUP_GLOW_OPACITY,
+        };
+        light.intensity = FIRE_SHELL_PICKUP_LIGHT_INTENSITY * 0.85;
+      }
+    }
     // Floor free powers keep lights live; flasks stay unlit for budget.
     if (reward.timeFreezeSignal) {
       reward.timeFreezeSignal.light.intensity = reward.timeFreezeSignal.baseIntensity * 0.85;

@@ -38,6 +38,8 @@ export interface PlayStatusSnapshot {
   cullBrand?: number;
   shotgunShells?: number;
   spareShells?: number;
+  fireShells?: number;
+  fireSpareShells?: number;
   unlimitedShells?: boolean;
   shotgunEquipped?: boolean;
   shotgunPumpRemaining?: number;
@@ -71,8 +73,11 @@ export class PlayStatusHud {
   private lastPhoenix: boolean | null = null;
   private lastAmmoLanguage = mapLanguage;
   private lastShotgunShells: number | null = null;
+  private lastFireShells = -1;
+  private lastFireSpareShells = -1;
   private lastUnlimited = false;
   private lastShotgunEquipped: boolean | null = null;
+  private readonly shotgunFireCount: HTMLElement | null;
 
   constructor(private readonly ports: PlayStatusHudPorts) {
     const shell = ports.shell;
@@ -142,6 +147,20 @@ export class PlayStatusHud {
       shellDatasetKey: "spinCurse",
       ariaRemaining: "spin curse remaining",
     });
+    if (
+      typeof document !== "undefined" &&
+      typeof document.createElement === "function" &&
+      typeof ports.shotgun.root.append === "function"
+    ) {
+      const badge = document.createElement("span");
+      badge.className = "shotgun-fire-count";
+      badge.setAttribute("aria-hidden", "true");
+      badge.hidden = true;
+      ports.shotgun.root.append(badge);
+      this.shotgunFireCount = badge;
+    } else {
+      this.shotgunFireCount = null;
+    }
   }
 
   reset(): void {
@@ -152,6 +171,8 @@ export class PlayStatusHud {
     this.cullBrand.reset();
     this.lastSpare = -1;
     this.lastShotgunShells = null;
+    this.lastFireShells = -1;
+    this.lastFireSpareShells = -1;
     this.lastShotgunEquipped = null;
     this.lastSwarm = null;
     this.lastPhoenix = null;
@@ -175,13 +196,20 @@ export class PlayStatusHud {
     if (snapshot.annihilationPulse !== undefined)
       this.annihilationPulse.sync(snapshot.annihilationPulse);
     if (snapshot.cullBrand !== undefined) this.cullBrand.sync(snapshot.cullBrand);
-    if (snapshot.shotgunShells !== undefined || snapshot.shotgunPumpRemaining !== undefined) {
+    if (
+      snapshot.shotgunShells !== undefined ||
+      snapshot.shotgunPumpRemaining !== undefined ||
+      snapshot.fireShells !== undefined ||
+      snapshot.fireSpareShells !== undefined
+    ) {
       this.syncShotgun(
         snapshot.shotgunShells ?? 0,
         snapshot.shotgunPumpRemaining ?? 0,
         snapshot.spareShells,
         snapshot.shotgunEquipped,
         snapshot.unlimitedShells,
+        snapshot.fireShells,
+        snapshot.fireSpareShells,
       );
     }
     if (snapshot.fogClear !== undefined) {
@@ -231,26 +259,70 @@ export class PlayStatusHud {
     spare = 0,
     held?: boolean,
     unlimited = false,
+    fireShells = 0,
+    fireSpareShells = 0,
   ): void {
     const remaining = Math.max(0, Math.floor(shells));
     const equipped = held ?? (remaining > 0 || pumpSeconds > 0.0001);
+    const fireRounds = Math.min(remaining, Math.max(0, Math.floor(fireShells)));
+    const fireSpare = Math.max(0, Math.floor(fireSpareShells));
+    const fireTotal = fireRounds + fireSpare;
     if (
       this.lastAmmoLanguage === mapLanguage &&
       this.lastSpare === spare &&
       this.lastUnlimited === unlimited &&
       this.lastShotgunShells === remaining &&
+      this.lastFireShells === fireRounds &&
+      this.lastFireSpareShells === fireSpare &&
       this.lastShotgunEquipped === equipped
     )
       return;
     this.lastAmmoLanguage = mapLanguage;
     this.lastShotgunShells = remaining;
+    this.lastFireShells = fireRounds;
+    this.lastFireSpareShells = fireSpare;
     this.lastShotgunEquipped = equipped;
     this.lastSpare = spare;
     this.lastUnlimited = unlimited;
-    this.ports.shotgun.root.hidden = !equipped && !spare;
+    this.ports.shotgun.root.hidden = !equipped && !spare && !fireTotal;
     this.ports.shotgun.value.setAttribute("data-spare", unlimited ? "∞" : String(spare));
+    this.ports.shotgun.value.setAttribute("data-fire-rounds", String(fireRounds));
+    this.ports.shotgun.value.setAttribute("data-fire-spare", String(fireSpare));
     this.ports.shell.dataset.shotgun = equipped ? "true" : "false";
+    this.ports.shell.dataset.fireShell = fireRounds > 0 ? "true" : "false";
     this.ports.shotgun.value.setAttribute("data-rounds", String(remaining));
+    const ordinaryLoaded = Math.max(0, remaining - fireRounds);
+    const slots = this.ports.shotgun.value.children;
+    if (slots) {
+      for (let index = 0; index < slots.length; index++) {
+        const slot = slots[index] as HTMLElement | undefined;
+        if (!slot?.dataset) continue;
+        if (index < ordinaryLoaded) slot.dataset.kind = "shell";
+        else if (index < remaining) slot.dataset.kind = "fire-shell";
+        else delete slot.dataset.kind;
+      }
+    }
+    if (this.shotgunFireCount) {
+      this.shotgunFireCount.hidden = fireTotal === 0;
+      if (fireTotal > 0) {
+        this.shotgunFireCount.dataset.count = String(fireTotal);
+        this.shotgunFireCount.textContent =
+          mapLanguage === "es" ? `${fireTotal} FUEGO` : `${fireTotal} FIRE`;
+      } else {
+        delete this.shotgunFireCount.dataset.count;
+        this.shotgunFireCount.textContent = "";
+      }
+    }
+    const fireDetail =
+      mapLanguage === "es"
+        ? (fireRounds > 0
+            ? `, ${fireRounds === 1 ? "1 incendiario cargado" : `${fireRounds} incendiarios cargados`}`
+            : "") +
+          (fireSpare > 0
+            ? `, ${fireSpare === 1 ? "1 incendiario en reserva" : `${fireSpare} incendiarios en reserva`}`
+            : "")
+        : (fireRounds > 0 ? `, ${fireRounds} fire loaded` : "") +
+          (fireSpare > 0 ? `, ${fireSpare} fire spare` : "");
     this.ports.shotgun.value.setAttribute(
       "aria-label",
       mapLanguage === "es"
@@ -258,13 +330,16 @@ export class PlayStatusHud {
             ? remaining === 1
               ? "1 cartucho cargado"
               : remaining + " cartuchos cargados"
-            : "Sin escopeta") + (unlimited ? ", reserva ilimitada" : ", " + spare + " de reserva")
+            : "Sin escopeta") +
+            (unlimited ? ", reserva ilimitada" : ", " + spare + " de reserva") +
+            fireDetail
         : (equipped
             ? remaining === 1
               ? "1 shotgun shell remaining"
               : remaining + " shotgun shells remaining"
             : "shotgun unequipped") +
-            (unlimited ? ", unlimited reserve" : spare ? ", " + spare + " spare" : ""),
+            (unlimited ? ", unlimited reserve" : spare ? ", " + spare + " spare" : "") +
+            fireDetail,
     );
   }
 

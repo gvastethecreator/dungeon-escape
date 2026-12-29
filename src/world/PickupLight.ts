@@ -7,6 +7,7 @@ const pickupLight: Partial<Record<StaticPickupKind, readonly [number, number]>> 
   clarity: [0xffbd65, 0.85],
   shell: [0xffae5a, 0.23],
   "shell-box": [0x96bb63, 0.32],
+  "fire-shell": [0xff6a1a, 0.72],
   map: [0xffce86, 0.24],
   mobility: [0xe6b974, 0.27],
   key: [0xffd486, 0.43],

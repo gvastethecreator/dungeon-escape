@@ -61,6 +61,8 @@ export interface PlayViewFrame {
   lantern: number;
   shotgunEquipped: boolean;
   shotgunLoadRemaining: number;
+  shotgunFireLoaded?: number;
+  shotgunLoadingFire?: boolean;
   shotgunWarmth: number;
   shotgunWall: number;
   shotgunPumpRemaining: number;
@@ -141,9 +143,9 @@ export class PlayView {
   dryShotgun() {
     this.shotgun.click();
   }
-  kickShotgun(): void {
+  kickShotgun(fireShell = false): void {
     this.torchGrab = 1;
-    this.shotgun.kick();
+    this.shotgun.kick(fireShell);
     this.bodycamShotIndex += 1;
     this.ports.onBodycamRecoil?.(Math.sin(this.bodycamShotIndex * 2.38), this.lastReducedMotion);
   }
@@ -303,6 +305,8 @@ export class PlayView {
         frame.shotgunWarmth,
         frame.lantern,
         torchBurn,
+        frame.shotgunFireLoaded ?? 0,
+        frame.shotgunLoadingFire ?? false,
       );
     }
     if (!frame.reducedMotion && (showTorch || showShotgun)) {

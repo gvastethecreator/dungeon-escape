@@ -6,7 +6,7 @@ import { SHOTGUN_PUMP_SECONDS, SHOTGUN_SHELLS } from "./Shotgun";
 import { LUMINOUS_WARD_DURATION_SECONDS } from "./LuminousWard";
 import { FOG_CLEAR_DURATION_SECONDS } from "./FogClear";
 import { TORCH_SECONDS } from "./HandTorch";
-import { validItems, type ItemProgress } from "./ItemRules";
+import { ITEM_RULES, validItems, type ItemProgress } from "./ItemRules";
 import { FRENZY_CURSE_DURATION_SECONDS } from "./FrenzyCurse";
 import { GLOOM_CURSE_DURATION_SECONDS } from "./GloomCurse";
 import { MIRROR_CURSE_DURATION_SECONDS } from "./MirrorCurse";
@@ -72,6 +72,8 @@ export interface LocalRunResumeState {
   items?: ItemProgress;
   /** Equipped shotgun shells remaining. */
   shotgunShells?: number;
+  /** Incendiary shells loaded at the front of the tube. */
+  shotgunFireShells?: number;
   /** Pump delay remaining while the shotgun is equipped. */
   shotgunPumpRemaining?: number;
   handTorchRemaining?: number;
@@ -278,6 +280,15 @@ function isLocalRunResumeState(value: unknown, torchLimit: number): value is Loc
   )
     return false;
   if (
+    value.shotgunFireShells !== undefined &&
+    (!Number.isInteger(value.shotgunFireShells) ||
+      (value.shotgunFireShells as number) < 0 ||
+      (value.shotgunFireShells as number) > ITEM_RULES.fireShellLimit ||
+      (value.shotgunFireShells as number) >
+        (typeof value.shotgunShells === "number" ? value.shotgunShells : 0))
+  )
+    return false;
+  if (
     value.handTorchRemaining !== undefined &&
     (!isFiniteNumber(value.handTorchRemaining) ||
       value.handTorchRemaining < 0 ||
@@ -317,6 +328,12 @@ function isLocalRunResumeState(value: unknown, torchLimit: number): value is Loc
     return false;
   }
   if (value.items !== undefined && !validItems(value.items)) return false;
+  if (
+    (typeof value.shotgunFireShells === "number" ? value.shotgunFireShells : 0) +
+      (value.items?.fireSpare ?? 0) >
+    ITEM_RULES.fireShellLimit
+  )
+    return false;
   if (!isRecord(value.player)) return false;
   const player = value.player;
   const x = player.x;

@@ -348,4 +348,37 @@ describe("local dungeon continue save", () => {
     );
     expect([...coordinatorSource.matchAll(/setStatus\(/g)]).toHaveLength(1);
   });
+
+  test("round-trips fire shell ammo and rejects invalid fire shell counts", () => {
+    const storage = memoryStorage();
+    const valid = resume({
+      shotgunShells: 5,
+      shotgunFireShells: 2,
+      items: {
+        spare: 6,
+        fireSpare: 1,
+        armed: true,
+        load: 0,
+        bitten: [],
+        collected: ["floor:0:pickup:fire-supply:0"],
+      },
+    });
+    expect(writeLocalRunSave(state(), storage, 99, valid, "campaign")).toBe(true);
+    const loaded = readLocalRunSave(storage);
+    expect(loaded?.resume?.shotgunFireShells).toBe(2);
+    expect(loaded?.resume?.items?.fireSpare).toBe(1);
+
+    // Reject fire shells exceeding loaded shells or carried limit.
+    const badLoaded = resume({ shotgunShells: 1, shotgunFireShells: 2 });
+    writeLocalRunSave(state(), storage, 100, badLoaded, "campaign");
+    expect(readLocalRunSave(storage)).toBeNull();
+
+    const badCombined = resume({
+      shotgunShells: 4,
+      shotgunFireShells: 3,
+      items: { spare: 0, fireSpare: 2, armed: true, load: 0, bitten: [], collected: [] },
+    });
+    writeLocalRunSave(state(), storage, 101, badCombined, "campaign");
+    expect(readLocalRunSave(storage)).toBeNull();
+  });
 });

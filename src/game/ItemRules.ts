@@ -6,6 +6,8 @@ export const ITEM_RULES = {
   starterShells: 5,
   shell: 1,
   box: 4,
+  fireShell: 1,
+  fireShellLimit: 4,
   loadSeconds: 0.46,
   biteDamage: 10,
   biteAt: 0.32,
@@ -15,10 +17,10 @@ export const ITEM_RULES = {
   looseChance: 0.62,
 } as const;
 
-export const SUPPLIES = ["shell", "shell-box"] as const;
+export const SUPPLIES = ["shell", "shell-box", "fire-shell"] as const;
 export type Supply = (typeof SUPPLIES)[number];
 export function isSupply(kind: string): kind is Supply {
-  return kind === "shell" || kind === "shell-box";
+  return kind === "shell" || kind === "shell-box" || kind === "fire-shell";
 }
 
 // Independent stream: adding supplies never changes an existing roll.
@@ -31,6 +33,20 @@ export function planSupplies(seed: string, first: boolean): Supply[] {
   kinds.push("shell-box", "shell-box");
   if (!first && rng.chance(ITEM_RULES.boxChance)) kinds.push("shell-box");
   return kinds;
+}
+
+// Independent stream for limited incendiary shells, including finite pickups in Inferno.
+export function planFireShells(seed: string, moodId?: string, floorIndex = 0): "fire-shell"[] {
+  const rng = createSeededRandom(seed + ":fire-shells");
+  const count =
+    moodId === "inferno"
+      ? 3
+      : floorIndex === 0 && (!moodId || moodId === "ancient")
+        ? 2
+        : rng.chance(0.55)
+          ? 3
+          : 2;
+  return Array.from({ length: count }, () => "fire-shell");
 }
 
 export function eyeSeats(
@@ -50,6 +66,7 @@ export function eyeSeats(
 
 export interface ItemProgress {
   spare: number;
+  fireSpare?: number;
   load: number;
   armed?: boolean;
   firstChest?: string;
@@ -67,6 +84,10 @@ export function validItems(value: unknown): value is ItemProgress {
     Number.isInteger(item.spare) &&
     item.spare >= 0 &&
     item.spare <= ITEM_RULES.spareLimit + (item.armed ? ITEM_RULES.starterShells : 0) &&
+    (item.fireSpare === undefined ||
+      (Number.isInteger(item.fireSpare) &&
+        item.fireSpare >= 0 &&
+        item.fireSpare <= ITEM_RULES.fireShellLimit)) &&
     Number.isFinite(item.load) &&
     item.load >= 0 &&
     item.load <= ITEM_RULES.loadSeconds &&

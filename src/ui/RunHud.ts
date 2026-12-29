@@ -46,6 +46,8 @@ export class RunHud {
   private keysFound = -1;
   private shells = 0;
   private spare = 0;
+  private fireShells = 0;
+  private fireSpare = 0;
   private danger = false;
   private gateOpen = false;
   private gateAnnounced = false;
@@ -119,15 +121,29 @@ export class RunHud {
   syncStatus(update?: WorldUpdate): void {
     const { world } = this.ports;
     const from = update ?? world;
-    if (this.shells !== from.shotgunShells || this.spare !== world.spareShells) {
+    const fireLoaded = from.shotgunFireShells ?? world.shotgunFireShells;
+    const fireSpare = world.fireSpareShells;
+    if (
+      this.shells !== from.shotgunShells ||
+      this.spare !== world.spareShells ||
+      this.fireShells !== fireLoaded ||
+      this.fireSpare !== fireSpare
+    ) {
       if (!world.reducedMotion) {
-        const spent = from.shotgunShells < this.shells;
-        const gained = world.spareShells > this.spare;
+        const spent = from.shotgunShells < this.shells || fireLoaded < this.fireShells;
+        const gained =
+          world.spareShells > this.spare ||
+          fireLoaded > this.fireShells ||
+          fireSpare > this.fireSpare;
         // Keep the number current. Only the painted counter recoils.
         elements.shotgunValue.animate(
           [
             { translate: "none" },
-            { translate: spent ? "-5px -5px" : "0 -7px", color: "#fff3b5", offset: 0.22 },
+            {
+              translate: spent ? "-5px -5px" : "0 -7px",
+              color: fireLoaded > this.fireShells ? "#ffb85c" : "#fff3b5",
+              offset: 0.22,
+            },
             { translate: "0 2px", offset: 0.64 },
             { translate: "none" },
           ],
@@ -136,6 +152,8 @@ export class RunHud {
       }
       this.spare = world.spareShells;
       this.shells = from.shotgunShells;
+      this.fireShells = fireLoaded;
+      this.fireSpare = fireSpare;
       revealHud(elements.inventory);
     }
     this.status.sync({
@@ -145,6 +163,8 @@ export class RunHud {
       cullBrand: from.cullBrandRemaining,
       shotgunShells: from.shotgunShells,
       spareShells: world.spareShells,
+      fireShells: fireLoaded,
+      fireSpareShells: fireSpare,
       unlimitedShells: world.unlimitedShells,
       shotgunEquipped: world.isShotgunEquipped,
       shotgunPumpRemaining: update?.shotgunPumpRemaining ?? this.shotgunPumpRemaining,

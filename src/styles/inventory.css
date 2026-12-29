@@ -5,6 +5,9 @@
       animation-delay: calc(var(--seat, 0) * 24ms);
       animation-fill-mode: backwards;
     }
+    #shotgun-value i[data-kind="fire-shell"]:not(:has(canvas)) {
+      animation-name: chamber-fire;
+    }
     #shotgun-value i:nth-child(2) {
       --seat: 1;
     }
@@ -35,6 +38,22 @@
     translate: -2px 5px;
     rotate: -9deg;
     filter: brightness(1.4);
+  }
+  76% {
+    translate: 0 -3px;
+  }
+}
+@keyframes chamber-fire {
+  from {
+    translate: 16px -30px;
+    rotate: 46deg;
+    opacity: 0;
+  }
+  52% {
+    translate: -2px 5px;
+    rotate: -9deg;
+    filter: sepia(1) saturate(7) hue-rotate(-14deg) brightness(2.2)
+      drop-shadow(0 0 8px rgba(255, 132, 32, 0.95));
   }
   76% {
     translate: 0 -3px;

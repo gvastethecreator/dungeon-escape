@@ -354,4 +354,21 @@ describe("run resume mapping", () => {
     expect(main).not.toContain("planFloorTransition");
     expect(main).not.toContain("FloorTransitionDirector");
   });
+
+  test("gate descent carries loaded fire shells into fireSpare without inflating ordinary spare", () => {
+    const plan = planGateDescentRestore(
+      domain(),
+      {
+        ...resume(),
+        shotgunShells: 5,
+        shotgunFireShells: 2,
+        items: { spare: 4, fireSpare: 1, armed: true, load: 0, bitten: [], collected: [] },
+      },
+      { rootSeed: "NEXT-SEED", activeFloor: 2, campaignBiomeId: "molten" },
+    );
+    expect(plan.runtimeProgress?.progress.shotgunShells).toBe(0);
+    expect(plan.runtimeProgress?.progress.shotgunFireShells).toBe(0);
+    expect(plan.runtimeProgress?.progress.items?.spare).toBe(7);
+    expect(plan.runtimeProgress?.progress.items?.fireSpare).toBe(3);
+  });
 });

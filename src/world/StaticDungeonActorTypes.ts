@@ -96,6 +96,12 @@ export interface StaticPickupActor {
     baseIntensity: number;
     baseGlowOpacity: number;
   };
+  fireShellSignal?: {
+    light: THREE.PointLight;
+    glow: THREE.Mesh;
+    baseIntensity: number;
+    baseGlowOpacity: number;
+  };
 }
 
 export interface StaticChestActor {

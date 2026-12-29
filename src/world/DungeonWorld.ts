@@ -101,11 +101,17 @@ import {
 import { CULL_BRAND_MIN_PHASE_VISIBILITY, tryConsumeCullBrand } from "../game/CullBrand";
 import { clampPhoenixCharges, hasPhoenixCharge } from "../game/PhoenixEgg";
 import {
+  canCollectFireShell,
+  FIRE_SHELL_CONE_COS,
+  FIRE_SHELL_RANGE,
+  shotgunEnemyReach,
   shotgunHitsEnemy,
   shotgunMuzzleWorldOrigin,
   tryFireShotgun,
   reloadShotgun,
   reserveCapacity,
+  SHOTGUN_CONE_COS,
+  SHOTGUN_RANGE,
   SHOTGUN_ZERO_DISTANCE,
 } from "../game/Shotgun";
 import {
@@ -133,6 +139,14 @@ import { CullBrandVfx } from "./CullBrandVfx";
 import { ControlCurseVfx } from "./ControlCurseVfx";
 import { shotScenery, type ShotgunRoom } from "./ShotgunSurface";
 import { ShotgunBlastVfx, shotSurface, type ShotgunImpact, type Blast } from "./ShotgunBlastVfx";
+import {
+  FirePatchPool,
+  FireShellFlamesVfx,
+  hasShotLineOfSight,
+  planFirePatchSpots,
+  type FirePatchLightSample,
+  type FirePatchSlot,
+} from "./FireShellFlames";
 import { StaticResourceCatalog, type StaticResourceCatalogSnapshot } from "./StaticResourceCatalog";
 import { type ResidentFloorRuntime, type ResidentFloorRuntimeOwner } from "./ResidentFloorRuntime";
 import { ENEMY_ROSTER, enemyAnimationSetsForMood } from "./EnemySpriteAtlas";
@@ -216,6 +230,7 @@ export interface WorldUpdate {
     bigKill: boolean;
     shells: number;
     pump: boolean;
+    fireShell: boolean;
   } | null;
   /** Clicked fire while the tube is pumping. */
   shotgunDryFire: {
@@ -223,6 +238,8 @@ export interface WorldUpdate {
   } | null;
   /** Equipped shotgun shells remaining after this update. */
   shotgunShells: number;
+  /** Incendiary shells loaded at the front of the tube after this update. */
+  shotgunFireShells: number;
   chestBite?: boolean;
   /** Armed phoenix charges (0 or 1) after this update. */
   phoenixCharges: number;
@@ -321,6 +338,10 @@ export class DungeonWorld {
   private annihilationPulseVfx: AnnihilationPulseVfx | null = null;
   private readonly wick = new THREE.Vector3();
   private shotgunBlastVfx: ShotgunBlastVfx | null = null;
+  private readonly fireFlames = new FirePatchPool();
+  private fireFlamesVfx: FireShellFlamesVfx | null = null;
+  private readonly firePatchLightsScratch: FirePatchLightSample[] = [];
+  private readonly shotLosTarget = new THREE.Vector3();
   /** The play loop mirrors the system preference here. */
   reducedMotion = false;
   private readonly pickupBurstWarmupPosition = new THREE.Vector3();
@@ -433,6 +454,7 @@ export class DungeonWorld {
     bigKill: false,
     shells: 0,
     pump: false,
+    fireShell: false,
   };
   private readonly shotgunDryFireScratch: NonNullable<WorldUpdate["shotgunDryFire"]> = {
     position: { x: 0, y: 0, z: 0 },
@@ -809,6 +831,7 @@ export class DungeonWorld {
     this.windSpeed = 0;
     this.dashStartedInput = false;
     this.dashGuard = 0;
+    this.fireFlames.clear();
     this.matter?.reset();
     this.playerAirborne = false;
     loadTrace?.begin("plan");
@@ -963,6 +986,9 @@ export class DungeonWorld {
       this.localLight,
     );
     this.group.add(this.shotgunBlastVfx.root);
+    this.fireFlames.clear();
+    this.fireFlamesVfx = new FireShellFlamesVfx();
+    this.group.add(this.fireFlamesVfx.root);
   }
 
   setDecorDensity(value: number): void {
@@ -1299,6 +1325,7 @@ export class DungeonWorld {
       }
       if (
         fx.event === "fire" &&
+        fx.fireSource !== "shell" &&
         !actor.defeated &&
         age < 0.74 &&
         fx.age >= 0.74 &&
@@ -1322,6 +1349,24 @@ export class DungeonWorld {
         this.enemySound(actor, "death");
       }
     }
+    this.fireFlames.step(
+      delta,
+      this.shotRoom,
+      activeEnemyRuntime ? activeEnemyRuntime.actors : [],
+      (enemy) => Boolean(enemy.pursuer) || bodySize(enemy.kind) === "large",
+      {
+        onIgnite: (enemy, patch) => {
+          this.enemySound(enemy, "pain");
+          response(enemy).start("fire", patch, 0, 1.45, "shell");
+        },
+        onBurnKill: (enemy) => {
+          if (enemy.defeated || !activeEnemyRuntime) return;
+          const fx = response(enemy);
+          if (this.shotRoom) fx.death.capture(fx, "fire", this.shotRoom, this.fireCount++);
+          activeEnemyRuntime.defeat(enemy);
+        },
+      },
+    );
     activeEnemyRuntime?.present({
       handTorchBurn: this.handTorchBurn,
       player: enemyPlayer,
@@ -1441,13 +1486,14 @@ export class DungeonWorld {
     const trigger = firePressed && isShotgunOn(this.powers);
     if (trigger) {
       if (tryFireShotgun(this.powers.shotgun)) {
+        const fireShell = this.powers.shotgun.lastShotKind === "fire";
         const aimLength = aim ? Math.hypot(aim.x, aim.y, aim.z) : 0;
         const direction = this.shotDirection;
         if (aim && aimLength > 1e-6) direction.copy(aim).multiplyScalar(1 / aimLength);
         else direction.set(0, 0, -1);
         const eye = this.shotEye.copy(player);
         eye.y -= this.crouchOffset;
-        const hits = this.applyShotgunBlast(eye, direction);
+        const hits = this.applyShotgunBlast(eye, direction, fireShell);
         const muzzle = shotgunMuzzleWorldOrigin(eye, direction, this.muzzleOffset, this.muzzle);
         // Keep the effect on the viewer's side of a wall at point blank range.
         if (this.shotRoom) {
@@ -1464,6 +1510,7 @@ export class DungeonWorld {
         this.blast.eye = eye;
         this.blast.reduced = this.reducedMotion;
         this.blast.room = this.shotRoom;
+        this.blast.fireShell = fireShell;
         this.blast.seed = this.elapsed * 17.13 + player.x * 3.1 + player.z;
         this.shotgunBlastVfx?.triggerBlast(this.blast);
         // Input follows the effects tick. Light the stone on the first flash
@@ -1475,8 +1522,9 @@ export class DungeonWorld {
         this.shotgunFireScratch.hits = hits;
         this.shotgunFireScratch.shells = this.powers.shotgun.shells;
         this.shotgunFireScratch.pump = true;
+        this.shotgunFireScratch.fireShell = fireShell;
         shotgunFire = this.shotgunFireScratch;
-        this.activeFloorRuntime?.life?.disturb(9);
+        this.activeFloorRuntime?.life?.disturb(fireShell ? 12 : 9);
       } else if (!this.powers.shotgun.load && !this.powers.shotgun.pumpSeconds) {
         this.shotgunDryFireScratch.position.x = player.x;
         this.shotgunDryFireScratch.position.y = player.y;
@@ -1500,6 +1548,7 @@ export class DungeonWorld {
           this.powers.shotgun.spare >= reserveCapacity(this.powers.shotgun)
         )
           continue;
+        if (pickup.kind === "fire-shell" && !canCollectFireShell(this.powers.shotgun)) continue;
         const pickupPosition = this.worldPositionOf(pickup.object);
         if (
           !canCollectPickup(
@@ -1584,6 +1633,7 @@ export class DungeonWorld {
           if (pickup.shotgunSignal) pickup.shotgunSignal.light.intensity = 0;
           if (pickup.phoenixEggSignal) pickup.phoenixEggSignal.light.intensity = 0;
           if (pickup.luminousWardSignal) pickup.luminousWardSignal.light.intensity = 0;
+          if (pickup.fireShellSignal) pickup.fireShellSignal.light.intensity = 0;
           if (pickup.kind === "swarm-curse") {
             this.refreshDifficultyState();
             this.activateEnemiesToTarget(player, "play");
@@ -1696,6 +1746,7 @@ export class DungeonWorld {
     out.shotgunFire = shotgunFire;
     out.shotgunDryFire = shotgunDryFire;
     out.shotgunShells = this.powers.shotgun.shells;
+    out.shotgunFireShells = this.powers.shotgun.fireLoaded;
     out.shotgunPumpRemaining = this.powers.shotgun.pumpSeconds;
     out.mirrorCurseRemaining = this.powers.mirrorCurseSeconds;
     out.spinCurseRemaining = this.powers.spinCurseSeconds;
@@ -1840,6 +1891,7 @@ export class DungeonWorld {
   private applyShotgunBlast(
     origin: THREE.Vector3,
     direction: { x: number; y: number; z: number },
+    fireShell = false,
   ): number {
     const runtime = this.activeEnemyRuntime;
     const impacts = this.shotgunImpactsScratch;
@@ -1850,8 +1902,11 @@ export class DungeonWorld {
       return 0;
     }
     const localOrigin = runtime.localPlayerPosition(origin);
+    const range = fireShell ? FIRE_SHELL_RANGE : SHOTGUN_RANGE;
+    const coneCos = fireShell ? FIRE_SHELL_CONE_COS : SHOTGUN_CONE_COS;
     let hits = 0;
     for (const enemy of runtime.actors) {
+      if (enemy.defeated) continue;
       const pose = this.victimPose;
       pose.defeated = enemy.defeated;
       pose.scaleX = enemy.scaleX;
@@ -1863,17 +1918,22 @@ export class DungeonWorld {
       pose.phaseVisibility = enemy.phaseVisibility;
       pose.position.copy(enemy.position);
       pose.position.y += (top - bottom) * enemy.scaleY * 0.5;
-      if (!shotgunHitsEnemy(localOrigin, direction, pose)) continue;
+      if (!shotgunHitsEnemy(localOrigin, direction, pose, range, coneCos)) continue;
       if (
         runtime.dungeon.hiddenRoom &&
         blockedAtHole(runtime.dungeon, localOrigin, pose.position, this.tileSize)
       )
         continue;
+      if (this.shotRoom) {
+        const target = runtime.worldPositionInto(pose.position, this.shotLosTarget);
+        const clearance = Math.min(0.24, shotgunEnemyReach(pose) * 0.6);
+        if (!hasShotLineOfSight(this.shotRoom, origin, target, clearance)) continue;
+      }
       if (enemy.pursuer || bodySize(enemy.kind) === "large") this.shotgunFireScratch.bigKill = true;
       if (localOrigin.distanceToSquared(enemy.position) < 16) this.closeShot = true;
+      const worldPosition = runtime.worldPositionInto(enemy.position, this.residentWorldPosition);
       const impact = this.impactPool[hits];
       if (impact) {
-        const worldPosition = runtime.worldPositionInto(enemy.position, this.residentWorldPosition);
         impact.x = worldPosition.x;
         impact.y = worldPosition.y;
         impact.z = worldPosition.z;
@@ -1882,10 +1942,17 @@ export class DungeonWorld {
         impact.pursuer = !!enemy.pursuer;
         impacts[hits] = impact;
       }
+      if (fireShell && !this.reducedMotion) {
+        this.annihilationPulseVfx?.triggerEnemyBurst(worldPosition, "molten", enemy.phase);
+      }
       this.defeatEnemySeat(enemy);
       hits += 1;
     }
     impacts.length = Math.min(hits, this.impactPool.length);
+    if (fireShell && this.shotRoom) {
+      const spots = planFirePatchSpots(this.shotRoom, origin, direction, impacts);
+      if (spots.length > 0) this.fireFlames.ignite(spots);
+    }
     return hits;
   }
 
@@ -1969,6 +2036,7 @@ export class DungeonWorld {
       shellPort,
       camera,
     );
+    this.fireFlamesVfx?.sync(this.fireFlames, this.elapsed, this.reducedMotion);
     const runtime = this.activeFloorRuntime;
     // Gameplay and decorative state advance only on the active slab. Nearby
     // roots remain visible for floor continuity but are intentionally inert.
@@ -2027,6 +2095,7 @@ export class DungeonWorld {
       camera,
       this.sunBlessing,
       this.matter?.aura,
+      this.fireFlames.sampleLights(this.firePatchLightsScratch),
     );
   }
 
@@ -2058,6 +2127,7 @@ export class DungeonWorld {
     this.sunBlessing?.setWarmupVisible(visible);
     this.annihilationPulseVfx?.setWarmupVisible(visible);
     this.shotgunBlastVfx?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
+    this.fireFlamesVfx?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
     this.controlCurseVfx?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
     this.cullBrandVfx?.setWarmupVisible(visible, this.pickupBurstWarmupPosition);
     this.mobilityBoostVfx?.setWarmupVisible(visible, {
@@ -2287,10 +2357,14 @@ export class DungeonWorld {
   get spareShells() {
     return this.powers.shotgun.spare;
   }
+  get fireSpareShells() {
+    return this.powers.shotgun.fireSpare;
+  }
   get itemProgress(): ItemProgress {
     const floor = this.activeFloorRuntime;
     return {
       spare: this.spareShells,
+      ...(this.fireSpareShells > 0 ? { fireSpare: this.fireSpareShells } : {}),
       armed: this.isShotgunEquipped,
       load: this.powers.shotgun.load,
       firstChest: this.firstChest,
@@ -2307,6 +2381,26 @@ export class DungeonWorld {
 
   get shotgunShells(): number {
     return this.powers.shotgun.shells;
+  }
+
+  get shotgunFireShells(): number {
+    return this.powers.shotgun.fireLoaded;
+  }
+
+  get shotgunLoadingFire(): boolean {
+    return (
+      this.powers.shotgun.pumpSeconds <= 0 &&
+      this.powers.shotgun.load > 0 &&
+      this.powers.shotgun.loadingFire === true
+    );
+  }
+
+  get activeFirePatchCount(): number {
+    return this.fireFlames.activeCount;
+  }
+
+  getFirePatches(): readonly FirePatchSlot[] {
+    return this.fireFlames.slots;
   }
 
   get shotgunLoadRemaining(): number {
@@ -2486,6 +2580,7 @@ export class DungeonWorld {
     player: { x: number; z: number },
   ): void {
     this.activeEnemyRuntime?.restoreDifficultyElapsed(progress.difficultyElapsed);
+    this.fireFlames.clear();
     restoreRunPowerRuntime(this.powers, progress);
     const items = progress.items;
     const floor = this.activeFloorRuntime;
@@ -2792,6 +2887,12 @@ export class DungeonWorld {
       this.shotgunBlastVfx = null;
       this.shotRoom = this.blast.room = undefined;
       for (const impact of this.impactPool) impact.actor = undefined;
+    }
+    this.fireFlames.clear();
+    if (this.fireFlamesVfx) {
+      this.group.remove(this.fireFlamesVfx.root);
+      this.fireFlamesVfx.dispose();
+      this.fireFlamesVfx = null;
     }
     // The facade must release its borrowed build handles before the static
     // owner removes or disposes their scene nodes.

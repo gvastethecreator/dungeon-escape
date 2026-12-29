@@ -40,6 +40,11 @@ const PICKUP_SESSION_EFFECTS: Readonly<Partial<Record<SessionPickupKind, PickupS
     flash: "event",
     sessionChanged: true,
   },
+  "fire-shell": {
+    pickup: { label: "Fire Shell", supply: "fire-shell" },
+    flash: "event",
+    sessionChanged: true,
+  },
   shotgun: {
     sessionChanged: true,
     pickup: { label: COPY.pickup.shotgun, shotgun: true },

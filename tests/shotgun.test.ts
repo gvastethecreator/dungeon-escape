@@ -11,8 +11,16 @@ import {
 } from "../src/game/RunPowerRuntime";
 import {
   activateShotgun,
+  canCollectFireShell,
+  collectFireShell,
   createShotgunState,
   fillShotgunPelletDirections,
+  FIRE_SHELL_CONE_COS,
+  FIRE_SHELL_CONE_HALF_ANGLE,
+  FIRE_SHELL_PELLET_COUNT,
+  FIRE_SHELL_RANGE,
+  fireShellTotal,
+  isNextShotFireShell,
   isShotgunEquipped,
   restoreShotgun,
   reloadShotgun,
@@ -31,7 +39,20 @@ import {
   tickShotgun,
   tryFireShotgun,
 } from "../src/game/Shotgun";
-import { ITEM_RULES } from "../src/game/ItemRules";
+import { ITEM_RULES, planFireShells } from "../src/game/ItemRules";
+import { createFireShellModel } from "../src/world/Cartridge";
+import {
+  FIRE_BURN_LARGE_THRESHOLD,
+  FIRE_BURN_THRESHOLD,
+  FIRE_PATCH_ACTIVE_DAMAGE_CUTOFF,
+  FIRE_PATCH_DURATION_SECONDS,
+  FIRE_PATCH_MAX_ACTIVE,
+  FirePatchPool,
+  FireShellFlamesVfx,
+  hasShotLineOfSight,
+  planFirePatchSpots,
+  type FireBurnEnemyPose,
+} from "../src/world/FireShellFlames";
 import { createFirstPersonShotgun } from "../src/player/FirstPersonShotgun";
 import { createFirstPersonTorch } from "../src/player/FirstPersonTorch";
 import { createDungeonMaterials } from "../src/world/MaterialLibrary";
@@ -485,6 +506,248 @@ describe("shotgun", () => {
       const blob = Bun.file(new URL(`../public/assets/audio/dungeon/${file}`, import.meta.url));
       expect(await blob.exists()).toBe(true);
       expect(blob.size).toBeGreaterThan(800);
+    }
+  });
+
+  test("fire shells keep a finite distinct supply, preserve ordinary ammo, and stay bounded in Inferno", () => {
+    const state = createShotgunState();
+    // Unarmed collection stores fire shells in fireSpare up to cap.
+    expect(collectFireShell(state, 2)).toBe(2);
+    expect([state.armed, state.fireLoaded, state.fireSpare, state.spare]).toEqual([false, 0, 2, 0]);
+    // Activating shotgun chambers carried fire shells while preserving all starter ordinary ammo.
+    activateShotgun(state);
+    expect([state.shells, state.fireLoaded, state.fireSpare]).toEqual([SHOTGUN_SHELLS, 2, 0]);
+    expect(state.spare).toBe(ITEM_RULES.starterShells + 2);
+    expect(isNextShotFireShell(state)).toBe(true);
+
+    // Collecting into a full tube swaps into the front and returns ordinary shell to spare.
+    expect(collectFireShell(state, 1)).toBe(1);
+    expect([state.shells, state.fireLoaded, state.spare]).toEqual([
+      SHOTGUN_SHELLS,
+      3,
+      ITEM_RULES.starterShells + 3,
+    ]);
+    expect(collectFireShell(state, 5)).toBe(ITEM_RULES.fireShellLimit - 3);
+    expect(fireShellTotal(state)).toBe(ITEM_RULES.fireShellLimit);
+    expect(canCollectFireShell(state)).toBe(false);
+
+    // Firing spends fire shells first, then standard shells.
+    for (let i = 0; i < ITEM_RULES.fireShellLimit; i++) {
+      expect(tryFireShotgun(state)).toBe(true);
+      expect(state.lastShotKind).toBe("fire");
+      tickShotgun(state, SHOTGUN_PUMP_SECONDS);
+    }
+    expect(isNextShotFireShell(state)).toBe(false);
+    expect(tryFireShotgun(state)).toBe(true);
+    expect(state.lastShotKind).toBe("standard");
+
+    // Inferno unlimited reserve NEVER grants free fire shells on reload or restore.
+    const inferno = createRunPowerRuntime();
+    resetRunPowerRuntime(inferno, { unlimitedShotgun: true });
+    expect([inferno.shotgun.shells, inferno.shotgun.fireLoaded, inferno.shotgun.fireSpare]).toEqual(
+      [SHOTGUN_SHELLS, 0, 0],
+    );
+    applyPickupToRunPowers(inferno, "fire-shell");
+    expect(inferno.shotgun.fireLoaded).toBe(1);
+    expect(tryFireShotgun(inferno.shotgun)).toBe(true);
+    expect(inferno.shotgun.lastShotKind).toBe("fire");
+    expect(inferno.shotgun.fireLoaded).toBe(0);
+    tickShotgun(inferno.shotgun, SHOTGUN_PUMP_SECONDS);
+    reloadShotgun(inferno.shotgun);
+    tickShotgun(inferno.shotgun, 2);
+    expect([inferno.shotgun.shells, inferno.shotgun.fireLoaded, inferno.shotgun.fireSpare]).toEqual(
+      [SHOTGUN_SHELLS, 0, 0],
+    );
+    expect(planFireShells("inferno-seed", "inferno", 0).length).toBeGreaterThanOrEqual(2);
+    expect(planFireShells("inferno-seed", "inferno", 0).length).toBeLessThanOrEqual(
+      ITEM_RULES.fireShellLimit,
+    );
+  });
+
+  test("fire shell cone hits wider flank targets and respects real walls, pillars, and closed doors", () => {
+    const origin = { x: 0, y: 1.6, z: 0 };
+    const forward = { x: 0, y: 0, z: -1 };
+    const flank = {
+      defeated: false,
+      scaleX: 1,
+      scaleY: 1,
+      phaseVisibility: 1,
+      position: { x: 2.3, y: 1.5, z: -5.2 },
+      baseScaleX: 1,
+      baseScaleY: 1,
+    };
+    expect(shotgunHitsEnemy(origin, forward, flank, SHOTGUN_RANGE, SHOTGUN_CONE_COS)).toBe(false);
+    expect(shotgunHitsEnemy(origin, forward, flank, FIRE_SHELL_RANGE, FIRE_SHELL_CONE_COS)).toBe(
+      true,
+    );
+    const firePellets = fillShotgunPelletDirections(
+      forward,
+      7,
+      [],
+      FIRE_SHELL_PELLET_COUNT,
+      FIRE_SHELL_CONE_HALF_ANGLE,
+    );
+    expect(firePellets).toHaveLength(FIRE_SHELL_PELLET_COUNT);
+
+    const map = generateDungeon("fire-los-check", { roomTarget: 8 });
+    const tile = 2.4;
+    const spawnWorld = gridToWorld(map, map.spawn, tile);
+    const closedDoorRoot = new THREE.Group();
+    closedDoorRoot.position.set(spawnWorld.x, 0, spawnWorld.z - 1.2);
+    closedDoorRoot.rotation.y = 0;
+    const door = {
+      root: closedDoorRoot,
+      left: new THREE.Group(),
+      right: new THREE.Group(),
+      openness: 0,
+      targetOpen: false,
+      runtimeBatch: null,
+    };
+    const pillar = {
+      minX: spawnWorld.x + 0.8,
+      maxX: spawnWorld.x + 1.4,
+      minZ: spawnWorld.z - 2.2,
+      maxZ: spawnWorld.z - 1.6,
+      minY: 0,
+      maxY: 3,
+    };
+    const room = {
+      dungeon: map,
+      tile,
+      height: 3,
+      props: { colliders: [pillar], doors: [door], chests: [] } as never,
+    };
+    const eye = { x: spawnWorld.x, y: 1.5, z: spawnWorld.z };
+    const behindDoor = { x: spawnWorld.x, y: 1.4, z: spawnWorld.z - 2.4 };
+    expect(hasShotLineOfSight(room, eye, behindDoor)).toBe(false);
+    door.openness = 0.9;
+    expect(hasShotLineOfSight(room, eye, behindDoor)).toBe(true);
+    door.openness = 0;
+
+    // Flame spots splashed toward a closed door must stay on the player's side.
+    const spots = planFirePatchSpots(room, eye, { x: 0, y: -0.1, z: -1 });
+    for (const spot of spots) {
+      expect(spot.z).toBeGreaterThan(closedDoorRoot.position.z);
+    }
+  });
+
+  test("floor flames stay bounded on rapid fire, burn crossing enemies once, and decay cleanly", () => {
+    const pool = new FirePatchPool();
+    // Rapid fire spawns many spots: active count must never exceed FIRE_PATCH_MAX_ACTIVE.
+    for (let i = 0; i < 20; i++) {
+      pool.ignite([{ x: i * 2.5, y: 0, z: 0 }]);
+    }
+    expect(pool.activeCount).toBe(FIRE_PATCH_MAX_ACTIVE);
+
+    pool.clear();
+    expect(pool.activeCount).toBe(0);
+    pool.ignite([{ x: 0, y: 0, z: 0 }]);
+    expect(pool.activeCount).toBe(1);
+
+    const standardEnemy: FireBurnEnemyPose = {
+      defeated: false,
+      scaleX: 1,
+      scaleY: 1,
+      phaseVisibility: 1,
+      position: { x: 0.3, y: 1, z: 0 },
+      baseScale: { x: 1, y: 1.4 },
+    };
+    const largeEnemy: FireBurnEnemyPose = {
+      defeated: false,
+      scaleX: 1.5,
+      scaleY: 1.8,
+      phaseVisibility: 1,
+      position: { x: -0.4, y: 1, z: 0 },
+      baseScale: { x: 1.5, y: 1.8 },
+      pursuer: {},
+    };
+    const enemies: FireBurnEnemyPose[] = [standardEnemy, largeEnemy];
+    const kills: object[] = [];
+    let ignites = 0;
+    const stepOnce = (dt: number) =>
+      pool.step(dt, undefined, enemies, (e) => Boolean(e.pursuer), {
+        onIgnite: () => {
+          ignites += 1;
+        },
+        onBurnKill: (enemy) => {
+          enemy.defeated = true;
+          kills.push(enemy);
+        },
+      });
+
+    stepOnce(FIRE_BURN_THRESHOLD * 0.72);
+    expect(ignites).toBe(2);
+    expect(kills).toHaveLength(0);
+
+    // Move standard enemy out after heavy scorching so afterburn finishes it once.
+    standardEnemy.position.x = 4;
+    stepOnce(0.55);
+    expect(standardEnemy.defeated).toBe(true);
+    expect(kills.filter((e) => e === standardEnemy)).toHaveLength(1);
+    expect(largeEnemy.defeated).toBe(false);
+
+    // Large enemy dies after exceeding FIRE_BURN_LARGE_THRESHOLD, and never twice.
+    stepOnce(FIRE_BURN_LARGE_THRESHOLD);
+    expect(largeEnemy.defeated).toBe(true);
+    stepOnce(0.5);
+    expect(kills).toHaveLength(2);
+
+    // Dying embers below cutoff do not ignite fresh enemies, and patch extinguishes cleanly.
+    pool.clear();
+    pool.ignite([{ x: 0, y: 0, z: 0 }], FIRE_PATCH_DURATION_SECONDS);
+    stepOnce(FIRE_PATCH_DURATION_SECONDS - FIRE_PATCH_ACTIVE_DAMAGE_CUTOFF + 0.05);
+    const lateEnemy = {
+      defeated: false,
+      scaleX: 1,
+      scaleY: 1,
+      phaseVisibility: 1,
+      position: { x: 0, y: 1, z: 0 },
+      baseScale: { x: 1, y: 1.4 },
+    };
+    let lateIgnites = 0;
+    pool.step(0.2, undefined, [lateEnemy], () => false, {
+      onIgnite: () => {
+        lateIgnites += 1;
+      },
+      onBurnKill: () => {
+        lateEnemy.defeated = true;
+      },
+    });
+    expect(lateIgnites).toBe(0);
+    expect(lateEnemy.defeated).toBe(false);
+    pool.step(1.0, undefined, [], () => false, { onBurnKill: () => {} });
+    expect(pool.activeCount).toBe(0);
+
+    // 3D Fire Shell pickup model & floor flame VFX warm up and dispose cleanly.
+    const model = createFireShellModel();
+    expect(model.userData.pickupKind).toBe("fire-shell");
+    expect(model.userData.flatPickup).toBe(false);
+    const box = new THREE.Box3().setFromObject(model);
+    const size = box.getSize(new THREE.Vector3());
+    expect(Math.max(size.x, size.y, size.z)).toBeCloseTo(0.32, 1);
+
+    const flameVfx = new FireShellFlamesVfx();
+    const vfx = new ShotgunBlastVfx();
+    try {
+      flameVfx.setWarmupVisible(true, { x: 0, y: 0, z: 0 });
+      expect(flameVfx.root.visible).toBe(true);
+      flameVfx.setWarmupVisible(false, { x: 0, y: 0, z: 0 });
+      expect(flameVfx.root.visible).toBe(false);
+      pool.ignite([{ x: 1, y: 0, z: 2 }]);
+      flameVfx.sync(pool, 0.5, false);
+      expect(flameVfx.root.visible).toBe(true);
+      vfx.triggerBlast({
+        origin: { x: 0, y: 1.5, z: 0 },
+        direction: { x: 0, y: 0, z: -1 },
+        seed: 5,
+        fireShell: true,
+      });
+      vfx.update(0.4, { x: 0, y: 1.5, z: 0 });
+      const spentFire = vfx.root.getObjectByName("Spent fire shell")!;
+      expect(spentFire.visible).toBe(true);
+    } finally {
+      flameVfx.dispose();
+      vfx.dispose();
     }
   });
 });

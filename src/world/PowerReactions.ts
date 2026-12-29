@@ -20,6 +20,7 @@ export class CreatureReaction {
   reduced = false;
   readonly death = new PowerDeath();
   event: Reaction | null = null;
+  fireSource?: "phoenix" | "shell";
   age = 0;
   duration = 0;
   distance = 0;
@@ -55,7 +56,13 @@ export class CreatureReaction {
     this.variation = 0.5 + 0.5 * Math.sin(actor.phase * 7.2 + actor.instanceIndex * 31);
     this.weight = actor.pursuer ? 0.56 : 0.9 + this.variation * 0.2;
   }
-  start(kind: Reaction, origin: THREE.Vector3Like, delay: number, duration: number) {
+  start(
+    kind: Reaction,
+    origin: THREE.Vector3Like,
+    delay: number,
+    duration: number,
+    fireSource?: "phoenix" | "shell",
+  ) {
     if (this.actor.defeated || this.event === "brand" || this.event === "blast") return;
     this.contact.copy(this.actor.position);
     const x = this.contact.x - origin.x,
@@ -67,6 +74,7 @@ export class CreatureReaction {
     this.age = -delay;
     this.duration = duration;
     this.event = kind;
+    this.fireSource = kind === "fire" ? (fireSource ?? "phoenix") : undefined;
   }
   update(
     player: THREE.Vector3Like,
@@ -136,6 +144,7 @@ export class CreatureReaction {
     const t = (this.age += dt);
     if (t > this.duration) {
       this.event = null;
+      this.fireSource = undefined;
       return;
     }
     if (t < 0) {

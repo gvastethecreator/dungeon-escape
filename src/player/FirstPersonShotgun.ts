@@ -38,6 +38,38 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
   const lowerFlash = flash.clone();
   lowerFlash.name = "Lower muzzle flash";
   gun.lowerMuzzle.add(lowerFlash);
+  // Visibly identify a chambered incendiary round flush inside the breech port
+  // and as a heated ember collar on the barrel crown.
+  const chamberGlowMaterial = new THREE.MeshBasicMaterial({
+    color: 0xff8c28,
+    transparent: true,
+    opacity: 0.9,
+    toneMapped: false,
+  });
+  const chamberedFire = new THREE.Mesh(
+    new THREE.BoxGeometry(0.005, 0.014, 0.064),
+    chamberGlowMaterial,
+  );
+  chamberedFire.name = "Chambered fire shell cue";
+  chamberedFire.position.set(-0.031, 0.005, -0.055);
+  chamberedFire.visible = false;
+  const emberBandMaterial = new THREE.MeshBasicMaterial({
+    color: 0xff7b22,
+    transparent: true,
+    opacity: 0.78,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  });
+  const emberBand = new THREE.Mesh(
+    new THREE.TorusGeometry(0.024, 0.0042, 6, 16),
+    emberBandMaterial,
+  );
+  emberBand.name = "Fire shell muzzle ember ring";
+  emberBand.position.set(0, 0, 0.042);
+  emberBand.visible = false;
+  gun.root.add(chamberedFire);
+  gun.muzzle.add(emberBand);
   const muzzleOffset = new THREE.Vector3();
   const rack = shotgunRackPose(0);
   let camera: THREE.Camera | undefined;
@@ -51,7 +83,8 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
     drop = 0,
     brace = 0,
     slide = 0,
-    fired = false;
+    fired = false,
+    firedFireShell = false;
   const pose = new THREE.Euler(0, 0, 0, "YXZ"),
     offset = new THREE.Quaternion();
   const resources = new ThreeResourceDisposer();
@@ -90,7 +123,12 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
     },
     setWarmupVisible(show: boolean) {
       root.visible = show;
-      reload.glove.visible = reload.round.visible = reload.gate.visible = show;
+      reload.glove.visible =
+        reload.round.visible =
+        reload.fireRound.visible =
+        reload.gate.visible =
+          show;
+      chamberedFire.visible = emberBand.visible = show;
       ignite(show);
       if (show) poseGun(0.176, -0.227, -0.591, 0, 0);
     },
@@ -102,18 +140,21 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       dry = 1;
       slide = brace = tuck = drop = 0;
       fired = false;
+      firedFireShell = false;
+      chamberedFire.visible = emberBand.visible = false;
       ignite(false);
     },
     draw() {
       raise = 0;
     },
-    kick() {
+    kick(fireShell = false) {
       frames = 0;
       shot++;
       side = Math.sin(shot * 2.38);
       age = 0;
       raise = 1;
       fired = true;
+      firedFireShell = fireShell;
     },
     click() {
       dry = 0;
@@ -129,15 +170,27 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       warmth = 0,
       exposure = 1,
       torchBurn = 0,
+      fireLoaded = 0,
+      loadingFire = false,
     ) {
       const motion = reduced ? 0 : m.motionScale;
+      const hasFire = fireLoaded > 0;
+      chamberedFire.visible = hasFire;
+      emberBand.visible = hasFire;
+      if (hasFire) {
+        const pulse = reduced ? 0.72 : 0.64 + 0.28 * Math.sin(seconds * 7.4);
+        emberBandMaterial.opacity = pulse;
+        chamberGlowMaterial.opacity = reduced ? 0.85 : 0.76 + 0.24 * Math.sin(seconds * 7.4);
+      }
       // End the whole return with the rack, including a restored or cancelled pump.
       const t = pumpSeconds > 0 || fired ? age : 2;
       const heat = fired || (++frames < 2 && t < 0.041);
       ignite(heat);
       thread.visible = t > 0.09 && t < 0.74;
       if (thread.visible) {
-        threadMaterial.opacity = (reduced ? 0.09 : 0.215) * (1 - ease(t, 0.17, 0.74));
+        threadMaterial.color.setHex(firedFireShell ? 0xffae66 : 0xd7c4ab);
+        threadMaterial.opacity =
+          (reduced ? 0.09 : firedFireShell ? 0.31 : 0.215) * (1 - ease(t, 0.17, 0.74));
         for (let i = 0; i < thread.count; i++) {
           const h = (i + 0.4) / thread.count;
           puff.position.set(
@@ -154,9 +207,10 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
         thread.instanceMatrix.needsUpdate = true;
       }
       const power = heat ? (reduced ? 0.25 : 1) * (frames === 0 ? 1 : 0.57) : 0;
+      const fireBoost = firedFireShell ? 1.38 : 1;
       flash.material.map!.offset.x = ((shot + frames) % 4) * 0.25;
       flash.rotation.z = shot * 2.4 + 0.12 * frames;
-      flash.scale.setScalar((reduced ? 0.48 : 1) * (frames === 0 ? 0.64 : 0.38));
+      flash.scale.setScalar((reduced ? 0.48 : 1) * fireBoost * (frames === 0 ? 0.64 : 0.38));
       lowerFlash.rotation.z = flash.rotation.z + 1.91;
       lowerFlash.scale.copy(flash.scale);
       flash.material.opacity = power;
@@ -214,7 +268,7 @@ export function createFirstPersonShotgun(materials?: DungeonMaterials) {
       const draw = 1 - ease(raise, 0, 0.46);
       const inspect = Math.sin(Math.PI * ease(raise, 0, 0.78));
       gun.support!.position.set(0, 0, 0);
-      const cant = reload.pose(dt, load, reduced, fired);
+      const cant = reload.pose(dt, load, reduced, fired, loadingFire);
       const reach = reduced ? 0 : draw;
       const lower = reduced ? 0 : 1 - ease(raise, 0.086, 0.241);
       const bob =

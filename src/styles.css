@@ -2390,6 +2390,30 @@ body {
 [data-shotgun="false"] #shotgun-value[data-rounds] i:first-child {
   display: block;
 }
+#shotgun-value i[data-kind="fire-shell"]:not(:has(canvas)) {
+  filter: sepia(1) saturate(6.5) hue-rotate(-14deg) brightness(1.38)
+    drop-shadow(0 0 6px rgba(255, 118, 28, 0.85));
+}
+[data-shotgun="false"] #shotgun-value[data-spare="0"]:not([data-fire-spare="0"]):before {
+  filter: sepia(1) saturate(6.5) hue-rotate(-14deg) brightness(1.38);
+}
+[data-shotgun="false"] #shotgun-value[data-spare="0"]:not([data-fire-spare="0"]):after {
+  content: none;
+}
+.shotgun-fire-count {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 10px;
+  padding: 2px 7px;
+  background: rgba(88, 24, 6, 0.72);
+  color: #ffc56c;
+  font: 15px/1 var(--font-pixel);
+  letter-spacing: 0.06em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.88);
+}
+.shotgun-fire-count[hidden] {
+  display: none;
+}
 .map-panel {
   right: 0;
   top: 0;

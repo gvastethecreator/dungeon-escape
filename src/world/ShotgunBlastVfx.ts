@@ -11,6 +11,10 @@ import { shotSurface, shotScenery, type ShotgunRoom } from "./ShotgunSurface";
 export { shotSurface } from "./ShotgunSurface";
 import {
   fillShotgunPelletDirections,
+  FIRE_SHELL_CONE_HALF_ANGLE,
+  FIRE_SHELL_PELLET_COUNT,
+  FIRE_SHELL_RANGE,
+  SHOTGUN_CONE_HALF_ANGLE,
   SHOTGUN_RANGE,
   SHOTGUN_PELLET_COUNT,
   SHOTGUN_PELLET_TRAVEL_SECONDS,
@@ -36,6 +40,7 @@ export interface Blast {
   seed: number;
   reduced?: boolean;
   room?: ShotgunRoom;
+  fireShell?: boolean;
 }
 
 const Y = new THREE.Vector3(0, 1, 0);
@@ -454,7 +459,7 @@ export class ShotgunBlastVfx {
   ];
   private readonly pieces = Array.from({ length: 1280 }, particle);
   private readonly directions: ShotgunVec3[] = Array.from(
-    { length: SHOTGUN_PELLET_COUNT },
+    { length: Math.max(SHOTGUN_PELLET_COUNT, FIRE_SHELL_PELLET_COUNT) },
     () => new THREE.Vector3(),
   );
   private readonly shell = cartridge(true);
@@ -469,8 +474,22 @@ export class ShotgunBlastVfx {
       bounces: 0,
     };
   });
+  private readonly fireShell = cartridge(true, "fire");
+  private readonly fireShellSlots = Array.from({ length: 6 }, (_, i) => {
+    const hull = i === 0 ? this.fireShell : this.fireShell.clone();
+    this.root.add(hull);
+    return {
+      hull,
+      age: 10,
+      velocity: new THREE.Vector3(),
+      floor: 0,
+      bounces: 0,
+    };
+  });
   private cursor = 0;
   private nextShell = 0;
+  private nextFireShell = 0;
+  private lastFireBlast = false;
   moving = false;
   private elapsed = 10;
   private fragmentFlashPending = false;
@@ -531,9 +550,13 @@ export class ShotgunBlastVfx {
   // This is the same pulse used by the rig and the local light grid at integration.
   get illumination() {
     const pulse = 1 - THREE.MathUtils.smoothstep(this.elapsed, 0.012, 0.066);
-    return this.reduced
-      ? 0.14 * pulse
-      : Math.max(pulse, 0.17 * (1 - THREE.MathUtils.smoothstep(this.elapsed, 0.09, 0.3)));
+    const boost = this.lastFireBlast ? 1.28 : 1;
+    return (
+      boost *
+      (this.reduced
+        ? 0.14 * pulse
+        : Math.max(pulse, 0.17 * (1 - THREE.MathUtils.smoothstep(this.elapsed, 0.09, 0.3))))
+    );
   }
   private emit(
     kind: Kind,
@@ -875,8 +898,9 @@ export class ShotgunBlastVfx {
     }
   }
 
-  triggerBlast({ origin, eye, direction, impacts = [], room, seed, reduced }: Blast) {
+  triggerBlast({ origin, eye, direction, impacts = [], room, seed, reduced, fireShell }: Blast) {
     this.elapsed = 0;
+    this.lastFireBlast = !!fireShell;
     this.fragmentFlashPending = true;
     this.backsplash = undefined;
     this.bounceActive = !!impacts.length && !reduced;
@@ -888,7 +912,9 @@ export class ShotgunBlastVfx {
     this.viewer.copy(eye ?? origin);
     const forward = this.forward.copy(direction);
     const right = this.right.crossVectors(forward, Y).normalize();
-    const shell = this.shellSlots[this.nextShell++ % this.shellSlots.length]!;
+    const shell = fireShell
+      ? this.fireShellSlots[this.nextFireShell++ % this.fireShellSlots.length]!
+      : this.shellSlots[this.nextShell++ % this.shellSlots.length]!;
     shell.age = -0.336;
     shell.hull.visible = false;
     shell.bounces = 0;
@@ -912,28 +938,30 @@ export class ShotgunBlastVfx {
     // One rolling plume. The leading edge travels faster and parts around the victim.
     this.axis.crossVectors(right, forward);
     const swirl = this.random() * 6.28;
-    for (let i = 0; i < (reduced ? 3 : 9); i++) {
-      const f = i / 9;
+    const smokeCount = reduced ? 3 : fireShell ? 12 : 9;
+    for (let i = 0; i < smokeCount; i++) {
+      const f = i / smokeCount;
       const phase = swirl + f * 5.7;
       v.copy(forward)
-        .multiplyScalar(2 + f * 14)
+        .multiplyScalar(2 + f * (fireShell ? 16 : 14))
         .addScaledVector(
           right,
-          (i % 2 ? 1 : -1) * (1.25 + f * (impacts.length ? 5.25 : 1.5)) + 0.8 * Math.sin(phase),
+          (i % 2 ? 1 : -1) * (1.25 + f * (impacts.length ? 5.25 : fireShell ? 3.1 : 1.5)) +
+            0.8 * Math.sin(phase),
         )
         .addScaledVector(this.axis, Math.cos(phase) * 0.75 + 0.92);
       this.emit(
         "smoke",
         mouth,
         v,
-        0.27 + f * 0.6,
-        0x94877b,
+        0.27 + f * (fireShell ? 0.78 : 0.6),
+        fireShell ? 0xc97b43 : 0x94877b,
         0.87 + this.random() * 0.65,
         0.005 * i,
       );
     }
     // Only hot sparks leave the muzzle. Stone chips belong at the impact.
-    this.scatter(mouth, forward, 18, 8.2, 0, false);
+    this.scatter(mouth, forward, fireShell ? 34 : 18, fireShell ? 10.6 : 8.2, 0, false);
     for (const bit of this.pieces) {
       if ((bit.kind !== "smoke" && bit.kind !== "dust") || bit.age <= 0 || bit.age >= bit.life)
         continue;
@@ -1059,20 +1087,39 @@ export class ShotgunBlastVfx {
     this.silhouettes?.end();
     if (room) {
       let spark = 0;
-      for (const dir of fillShotgunPelletDirections(direction, seed, this.directions)) {
-        const boundary = shotSurface(room, origin, dir, SHOTGUN_RANGE, normal);
+      const pelletCount = fireShell ? FIRE_SHELL_PELLET_COUNT : SHOTGUN_PELLET_COUNT;
+      const coneHalfAngle = fireShell ? FIRE_SHELL_CONE_HALF_ANGLE : SHOTGUN_CONE_HALF_ANGLE;
+      const blastRange = fireShell ? FIRE_SHELL_RANGE : SHOTGUN_RANGE;
+      for (const dir of fillShotgunPelletDirections(
+        direction,
+        seed,
+        this.directions,
+        pelletCount,
+        coneHalfAngle,
+      )) {
+        const boundary = shotSurface(room, origin, dir, blastRange, normal);
         const distance = shotScenery(room, origin, dir, boundary, normal, this.surface);
 
         const wood = this.surface.wood;
 
         const metal = !wood && room.metal;
-        const travel = Math.min(distance, SHOTGUN_RANGE);
-        const delay = (SHOTGUN_PELLET_TRAVEL_SECONDS * travel) / SHOTGUN_RANGE;
-        v.copy(dir).multiplyScalar(SHOTGUN_RANGE / SHOTGUN_PELLET_TRAVEL_SECONDS);
-        this.emit("trace", origin, v, 0.0016, 0xffbb72, delay);
+        const travel = Math.min(distance, blastRange);
+        const delay = (SHOTGUN_PELLET_TRAVEL_SECONDS * travel) / blastRange;
+        v.copy(dir).multiplyScalar(blastRange / SHOTGUN_PELLET_TRAVEL_SECONDS);
+        this.emit(
+          "trace",
+          origin,
+          v,
+          fireShell ? 0.0024 : 0.0016,
+          fireShell ? 0xff8222 : 0xffbb72,
+          delay,
+        );
         if (!Number.isFinite(distance)) continue;
         position.copy(origin).addScaledVector(dir, distance);
         const near = distance < 3;
+        if (fireShell && !reduced) {
+          this.scatter(position, normal, 4, 4.4, delay, false);
+        }
         if (!wood && !metal) {
           if (distance === boundary) {
             if (normal.y < 0) position.y -= CEILING_INSET;
@@ -1081,9 +1128,17 @@ export class ShotgunBlastVfx {
               this.emit("scar", position, normal, size, 0xffffff, 6 + this.random() * 2, delay);
           }
           this.breakStone(position, normal, room, delay, near ? 1.12 : 0.85, !!reduced);
-          if (!reduced && spark++ % 4 === 0) {
+          if (!reduced && (fireShell || spark++ % 4 === 0)) {
             v.copy(dir).reflect(normal).multiplyScalar(3.7).addScaledVector(normal, 0.65);
-            this.emit("ember", position, v, 0.0034, 0xffdb86, 0.088 + this.random() * 0.059, delay);
+            this.emit(
+              "ember",
+              position,
+              v,
+              fireShell ? 0.0048 : 0.0034,
+              fireShell ? 0xff9a30 : 0xffdb86,
+              0.088 + this.random() * 0.059,
+              delay,
+            );
           }
           continue;
         }
@@ -1154,6 +1209,9 @@ export class ShotgunBlastVfx {
     const shell = this.shellSlots[0]!.hull;
     shell.visible = on;
     shell.position.copy(p);
+    const fireShell = this.fireShellSlots[0]!.hull;
+    fireShell.visible = on;
+    fireShell.position.copy(p);
   }
 
   update(
@@ -1198,25 +1256,27 @@ export class ShotgunBlastVfx {
       if (item.kind === "stone" && item.age > 0 && item.age < item.life && item.bounces < 3)
         fallStone(item, item.room!, Math.min(item.age, frameDelta));
     }
-    for (const s of this.shellSlots) {
-      if (s.age >= 4.5) continue;
-      const step = Math.min(dt, Math.max(0, s.age + dt));
-      s.age += dt;
-      if (s.age < 0) continue;
-      const { hull, velocity } = s;
-      // Read the receiver pose when the action opens, after recoil.
-      if (!hull.visible && shellPort) shellPort.getWorldPosition(hull.position);
-      hull.visible = s.age < 4.5;
-      if (s.bounces >= 3) continue;
-      hull.rotation.set(s.age * 19, s.age * 7, s.age * 13);
-      hull.position.addScaledVector(velocity, step);
-      hull.position.y -= 4.905 * step * step;
-      velocity.y -= 9.81 * step;
-      if (hull.position.y <= s.floor) {
-        hull.position.y = s.floor;
-        velocity.multiplyScalar(0.53);
-        velocity.y *= -0.73;
-        if (++s.bounces === 3) hull.rotation.set(0, s.age * 7, Math.PI / 2);
+    for (const slots of [this.shellSlots, this.fireShellSlots]) {
+      for (const s of slots) {
+        if (s.age >= 4.5) continue;
+        const step = Math.min(dt, Math.max(0, s.age + dt));
+        s.age += dt;
+        if (s.age < 0) continue;
+        const { hull, velocity } = s;
+        // Read the receiver pose when the action opens, after recoil.
+        if (!hull.visible && shellPort) shellPort.getWorldPosition(hull.position);
+        hull.visible = s.age < 4.5;
+        if (s.bounces >= 3) continue;
+        hull.rotation.set(s.age * 19, s.age * 7, s.age * 13);
+        hull.position.addScaledVector(velocity, step);
+        hull.position.y -= 4.905 * step * step;
+        velocity.y -= 9.81 * step;
+        if (hull.position.y <= s.floor) {
+          hull.position.y = s.floor;
+          velocity.multiplyScalar(0.53);
+          velocity.y *= -0.73;
+          if (++s.bounces === 3) hull.rotation.set(0, s.age * 7, Math.PI / 2);
+        }
       }
     }
     this.draw(dt);

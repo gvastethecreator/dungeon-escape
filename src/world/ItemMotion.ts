@@ -221,7 +221,7 @@ export class ItemMotion {
     const sun = !!p.luminousWardSignal;
     const weapon = !!p.shotgunSignal;
     const chart = p.kind === "map";
-    const ammo = p.kind === "shell" || p.kind === "shell-box";
+    const ammo = p.kind === "shell" || p.kind === "shell-box" || p.kind === "fire-shell";
     const toHud = chart || ammo;
     // With a live aim, clear the firing lane as a threat closes. Keep the
     // same pickup timing and let a real shot interrupt the inspection.

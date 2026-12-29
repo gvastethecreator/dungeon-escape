@@ -1,5 +1,5 @@
 import { inHiddenRoom } from "../dungeon/HiddenRoom";
-import { planSupplies, SUPPLIES, type Supply } from "../game/ItemRules";
+import { planFireShells, planSupplies, SUPPLIES, type Supply } from "../game/ItemRules";
 import { isFloorCell, WALL } from "../dungeon/generateDungeon";
 import { createSeededRandom } from "../core/random";
 import {
@@ -129,6 +129,7 @@ export interface ResidentDungeonFreePickupPlan {
       >;
   readonly source:
     | "supply"
+    | "fire-supply"
     | "cache"
     | "phoenix"
     | "abandoned-heart"
@@ -450,6 +451,10 @@ function planRewards(
     addSlot(dungeon.seedHash & 4 ? "luminous-ward" : "clarity", 0.5, 223, "cache");
     if (!inferno) dungeon.hiddenRoom.shells.forEach((_, i) => addFreePickup("shell", "cache", i));
   }
+  // Independent stream appended last so all existing floor pickup IDs remain stable.
+  planFireShells(dungeon.seed, moodId, floorIndex).forEach((kind, i) =>
+    addFreePickup(kind, "fire-supply", i),
+  );
   const healthDepths = spreadDepthFractions(loot.healthChests, 0.15, 0.75);
   return {
     slots: Object.freeze(slots),
@@ -912,6 +917,7 @@ export function deserializeResidentDungeonPlan(serialized: string): ResidentDung
       const allowedSources: readonly ResidentDungeonFreePickupPlan["source"][] = [
         "phoenix",
         "supply",
+        "fire-supply",
         "cache",
         "abandoned-heart",
         "corridor-flask",

@@ -32,6 +32,7 @@ import { activateSpinCurse } from "./SpinCurse";
 import { isTimedSecondsActive, tickTimedSeconds } from "./TimedSeconds";
 import {
   activateShotgun,
+  collectFireShell,
   reserveCapacity,
   createShotgunState,
   isShotgunEquipped,
@@ -94,6 +95,7 @@ export interface RunPowerRuntimeProgress {
   cullBrandRemaining?: number;
   items?: ItemProgress;
   shotgunShells?: number;
+  shotgunFireShells?: number;
   shotgunPumpRemaining?: number;
   mirrorCurseRemaining?: number;
   spinCurseRemaining?: number;
@@ -143,7 +145,8 @@ export function resetRunPowerRuntime(
   state.mirrorCurseSeconds = 0;
   state.spinCurseSeconds = 0;
   restoreCullBrand(state.cullBrand, 0, 0);
-  state.shotgun.unlimited = options.unlimitedShotgun;
+  if (options.unlimitedShotgun !== undefined) state.shotgun.unlimited = options.unlimitedShotgun;
+  else delete state.shotgun.unlimited;
   restoreShotgun(state.shotgun, 0, 0);
   state.annihilationPulse.remaining = 0;
   state.annihilationPulse.timeSincePulse = 0;
@@ -198,6 +201,8 @@ export function restoreRunPowerRuntime(
     progress.items?.spare,
     progress.items?.load,
     progress.items?.armed,
+    progress.shotgunFireShells ?? 0,
+    progress.items?.fireSpare ?? 0,
   );
   state.phoenixCharges = clampPhoenixCharges(progress.phoenixCharges ?? 0);
 }
@@ -224,6 +229,9 @@ export function applyPickupToRunPowers(state: RunPowerRuntimeState, kind: string
         reserveCapacity(state.shotgun),
         state.shotgun.spare + (kind === "shell" ? ITEM_RULES.shell : ITEM_RULES.box),
       );
+      return true;
+    case "fire-shell":
+      collectFireShell(state.shotgun);
       return true;
     case "shotgun":
       activateShotgun(state.shotgun);

@@ -33,6 +33,7 @@ export interface PlayStepPresentationUpdate {
     readonly position: { readonly x: number; readonly y: number; readonly z: number };
     readonly hits: number;
     readonly pump: boolean;
+    readonly fireShell?: boolean;
   } | null;
   readonly shotgunDryFire: {
     readonly position: { readonly x: number; readonly y: number; readonly z: number };
@@ -87,6 +88,7 @@ export type PlayStepPresentationEvent =
       readonly position: { readonly x: number; readonly y: number; readonly z: number };
       readonly hits: number;
       readonly pump: boolean;
+      readonly fireShell?: boolean;
     }
   | {
       readonly kind: "shotgun-dry";
@@ -148,6 +150,7 @@ export function collectPlayStepPresentation(
       position: worldUpdate.shotgunFire.position,
       hits: worldUpdate.shotgunFire.hits,
       pump: worldUpdate.shotgunFire.pump,
+      ...(worldUpdate.shotgunFire.fireShell ? { fireShell: true } : {}),
     });
   }
   if (worldUpdate.shotgunDryFire) {
@@ -189,9 +192,13 @@ export interface PlayStepPresentationHost {
   showPickupFeedback(label: string, pickup: NonNullable<RunSessionEffects["pickup"]>): void;
   playAnnihilationPulse(position: { x: number; y: number; z: number }): void;
   playCullBrandKill(position: { x: number; y: number; z: number }): void;
-  playShotgunFire(position: { x: number; y: number; z: number }, pump: boolean): void;
+  playShotgunFire(
+    position: { x: number; y: number; z: number },
+    pump: boolean,
+    fireShell?: boolean,
+  ): void;
   playShotgunDry(position: { x: number; y: number; z: number }): void;
-  kickShotgun(): void;
+  kickShotgun(fireShell?: boolean): void;
   confirmShotHit(hits: number): void;
   applyPhoenixRevive(): void;
   setPhoenixCharges(charges: number): void;
@@ -241,8 +248,8 @@ export function applyPlayStepPresentation(
         host.flash("event");
         break;
       case "shotgun-fire":
-        host.kickShotgun();
-        host.playShotgunFire(event.position, event.pump);
+        host.kickShotgun(event.fireShell);
+        host.playShotgunFire(event.position, event.pump, event.fireShell);
         if (event.hits > 0) {
           host.confirmShotHit(event.hits);
         }

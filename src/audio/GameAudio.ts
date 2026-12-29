@@ -12,6 +12,7 @@ import type { MusicTrack } from "./AudioMusicPolicy";
 import { SHOTGUN_PELLET_TRAVEL_SECONDS, SHOTGUN_PUMP_SOUND_DELAY } from "../game/Shotgun";
 import { PACE } from "../game/PaceTuning";
 import { WORLD_TILE_SIZE } from "../world/WorldMetrics";
+import { isSupply, type Supply } from "../game/ItemRules";
 import {
   audioAssetCount,
   audioAssetForBiomeAccent,
@@ -502,13 +503,13 @@ export class GameAudio {
     if (this.context) this.playerLines.moment(this.context.currentTime, kind);
   }
 
-  pickupLine(kind: CollectedPickupKind | "shell" | "shell-box", keys: number) {
+  pickupLine(kind: CollectedPickupKind | Supply, keys: number) {
     if (!this.context) return;
     // Leave room for the material layer on keys and the first shotgun pump.
     let delay = 0.55;
     if (kind === "key") delay = 0.78;
     else if (kind === "shotgun") delay = 1.17;
-    else if (kind !== "shell" && kind !== "shell-box") {
+    else if (!isSupply(kind)) {
       const sound = this.buffers.get(audioAssetForPickup(kind));
       if (sound) delay = Math.max(delay, sound.duration / 0.955 + 0.05);
     }

@@ -14,6 +14,12 @@ export const SHOTGUN_CONE_HALF_ANGLE = 0.314;
 export const SHOTGUN_CONE_COS = Math.cos(SHOTGUN_CONE_HALF_ANGLE);
 /** Visible pellets per blast. Combat stays hitscan; these are presentation. */
 export const SHOTGUN_PELLET_COUNT = 10;
+/** Broader incendiary blast reach and cone (~30° half-angle). */
+export const FIRE_SHELL_RANGE = 11.4;
+export const FIRE_SHELL_CONE_HALF_ANGLE = 0.52;
+export const FIRE_SHELL_CONE_COS = Math.cos(FIRE_SHELL_CONE_HALF_ANGLE);
+export const FIRE_SHELL_PELLET_COUNT = 16;
+export type ShotgunShellKind = "standard" | "fire";
 /** Seconds for a pellet to cover `SHOTGUN_RANGE`. */
 export const SHOTGUN_PELLET_TRAVEL_SECONDS = 0.1;
 /** Pump delay between shots. */
@@ -31,6 +37,14 @@ export interface ShotgunState {
   unlimited?: boolean;
   load: number;
   shells: number;
+  /** Incendiary shells loaded at the front of the tube (fired first). */
+  fireLoaded: number;
+  /** Incendiary shells carried in pouch (unarmed or across floors); never infinite. */
+  fireSpare: number;
+  /** True while the active reload cycle is seating an incendiary shell. */
+  loadingFire?: boolean;
+  /** Kind of the most recently fired shot. */
+  lastShotKind?: ShotgunShellKind;
   pumpSeconds: number;
 }
 
@@ -45,45 +59,138 @@ export interface ShotgunEnemyPose {
 }
 
 export function createShotgunState(): ShotgunState {
-  return { armed: false, spare: 0, load: 0, shells: 0, pumpSeconds: 0 };
+  return {
+    armed: false,
+    spare: 0,
+    load: 0,
+    shells: 0,
+    fireLoaded: 0,
+    fireSpare: 0,
+    pumpSeconds: 0,
+  };
 }
 
-/** Picking up a shotgun always restores a full tube. */
+export function fireShellTotal(state: ShotgunState): number {
+  return state.fireLoaded + state.fireSpare;
+}
+
+export function canCollectFireShell(state: ShotgunState): boolean {
+  return fireShellTotal(state) < ITEM_RULES.fireShellLimit;
+}
+
+export function isNextShotFireShell(state: ShotgunState): boolean {
+  return state.shells > 0 && state.fireLoaded > 0;
+}
+
+/**
+ * Collect finite incendiary shells. When armed, feeds them directly into the
+ * front of the tube without losing displaced ordinary shells.
+ */
+export function collectFireShell(
+  state: ShotgunState,
+  count: number = ITEM_RULES.fireShell,
+): number {
+  const safeCount = Math.max(0, Math.floor(Number.isFinite(count) ? count : 0));
+  const space = Math.max(0, ITEM_RULES.fireShellLimit - fireShellTotal(state));
+  const added = Math.min(safeCount, space);
+  if (added <= 0) return 0;
+  if (!state.armed) {
+    state.fireSpare += added;
+    return added;
+  }
+  for (let i = 0; i < added; i += 1) {
+    if (state.shells < SHOTGUN_SHELLS) {
+      state.shells += 1;
+      state.fireLoaded += 1;
+    } else if (state.fireLoaded < SHOTGUN_SHELLS) {
+      state.fireLoaded += 1;
+      if (!state.unlimited) state.spare = Math.min(reserveCapacity(state), state.spare + 1);
+    } else {
+      state.fireSpare += 1;
+    }
+  }
+  if (state.shells >= SHOTGUN_SHELLS && state.fireSpare === 0) {
+    state.load = 0;
+    delete state.loadingFire;
+  }
+  return added;
+}
+
+/** Picking up a shotgun always restores a full tube and chambers any carried fire shells. */
 export function activateShotgun(state: ShotgunState): void {
   state.armed = true;
-  state.spare = Math.min(reserveCapacity(state), state.spare + ITEM_RULES.starterShells);
+  const chamber = Math.min(SHOTGUN_SHELLS, ITEM_RULES.fireShellLimit, Math.max(0, state.fireSpare));
+  state.fireLoaded = chamber;
+  state.fireSpare = Math.max(0, state.fireSpare - chamber);
+  state.spare = Math.min(reserveCapacity(state), state.spare + ITEM_RULES.starterShells + chamber);
   state.load = 0;
+  delete state.loadingFire;
   state.shells = SHOTGUN_SHELLS;
   state.pumpSeconds = 0;
 }
 
 /** A request during the pump waits for the action to close. */
 export function reloadShotgun(state: ShotgunState): void {
-  if (state.armed && state.spare > 0 && state.shells < SHOTGUN_SHELLS && !state.load) {
+  if (!state.armed || state.load) return;
+  const canFill = state.shells < SHOTGUN_SHELLS && (state.fireSpare > 0 || state.spare > 0);
+  const canChamberFire =
+    state.shells === SHOTGUN_SHELLS && state.fireSpare > 0 && state.fireLoaded < SHOTGUN_SHELLS;
+  if (canFill || canChamberFire) {
     state.load = ITEM_RULES.loadSeconds;
+    if (state.fireSpare > 0) state.loadingFire = true;
+    else delete state.loadingFire;
   }
 }
 
 export function tickShotgun(state: ShotgunState, delta: number): void {
   if (!Number.isFinite(state.shells) || state.shells < 0) state.shells = 0;
+  if (!Number.isFinite(state.fireLoaded) || state.fireLoaded < 0) state.fireLoaded = 0;
+  if (!Number.isFinite(state.fireSpare) || state.fireSpare < 0) state.fireSpare = 0;
+  state.fireLoaded = Math.min(state.fireLoaded, state.shells, ITEM_RULES.fireShellLimit);
+  state.fireSpare = Math.min(state.fireSpare, ITEM_RULES.fireShellLimit - state.fireLoaded);
   const safeDelta = Number.isFinite(delta) ? Math.max(0, delta) : 0;
   const elapsed = Math.max(0, safeDelta - state.pumpSeconds);
   state.pumpSeconds = Math.max(
     0,
     (Number.isFinite(state.pumpSeconds) ? state.pumpSeconds : 0) - safeDelta,
   );
-  if (!state.load || !state.armed || state.spare === 0 || state.shells === SHOTGUN_SHELLS) {
+  const canContinue = () =>
+    state.armed &&
+    ((state.shells < SHOTGUN_SHELLS && (state.fireSpare > 0 || state.spare > 0)) ||
+      (state.shells === SHOTGUN_SHELLS &&
+        state.fireSpare > 0 &&
+        state.fireLoaded < SHOTGUN_SHELLS));
+  if (!state.load || !canContinue()) {
     state.load = 0;
+    delete state.loadingFire;
     return;
   }
   state.load -= elapsed;
   while (state.load <= 0) {
-    state.shells++;
-    if (!state.unlimited) state.spare--;
-    if (state.shells === SHOTGUN_SHELLS || state.spare === 0) {
+    if (
+      state.fireSpare > 0 &&
+      state.fireLoaded < ITEM_RULES.fireShellLimit &&
+      (state.shells < SHOTGUN_SHELLS || state.fireLoaded < SHOTGUN_SHELLS)
+    ) {
+      state.fireSpare -= 1;
+      state.fireLoaded += 1;
+      if (state.shells < SHOTGUN_SHELLS) state.shells += 1;
+      else if (!state.unlimited) state.spare = Math.min(reserveCapacity(state), state.spare + 1);
+    } else if (state.shells < SHOTGUN_SHELLS && state.spare > 0) {
+      state.shells += 1;
+      if (!state.unlimited) state.spare -= 1;
+    } else {
       state.load = 0;
+      delete state.loadingFire;
       break;
     }
+    if (!canContinue()) {
+      state.load = 0;
+      delete state.loadingFire;
+      break;
+    }
+    if (state.fireSpare > 0) state.loadingFire = true;
+    else delete state.loadingFire;
     state.load += ITEM_RULES.loadSeconds;
   }
 }
@@ -102,8 +209,12 @@ export function tryFireShotgun(state: ShotgunState): boolean {
     return false;
   }
   if (state.pumpSeconds > 0.0001) return false;
+  const fire = state.fireLoaded > 0;
   state.load = 0;
+  delete state.loadingFire;
   state.shells -= 1;
+  if (fire) state.fireLoaded -= 1;
+  state.lastShotKind = fire ? "fire" : "standard";
   state.pumpSeconds = SHOTGUN_PUMP_SECONDS;
   return true;
 }
@@ -115,20 +226,30 @@ export function restoreShotgun(
   spare = 0,
   load = 0,
   armed = false,
+  fireLoaded = 0,
+  fireSpare = 0,
 ): void {
   const safeShells = Math.max(0, Math.floor(Number.isFinite(shells) ? shells : 0));
   const safePump = Math.max(0, Number.isFinite(pumpSeconds) ? pumpSeconds : 0);
   state.shells = Math.min(SHOTGUN_SHELLS, safeShells);
   state.pumpSeconds = Math.min(SHOTGUN_PUMP_SECONDS, safePump);
   state.armed = armed || state.shells > 0 || state.pumpSeconds > 0.0001 || load > 0;
+  const safeFireLoaded = Math.max(0, Math.floor(Number.isFinite(fireLoaded) ? fireLoaded : 0));
+  const safeFireSpare = Math.max(0, Math.floor(Number.isFinite(fireSpare) ? fireSpare : 0));
+  state.fireLoaded = Math.min(state.shells, ITEM_RULES.fireShellLimit, safeFireLoaded);
+  state.fireSpare = Math.min(ITEM_RULES.fireShellLimit - state.fireLoaded, safeFireSpare);
+  delete state.lastShotKind;
   if (state.unlimited) {
     // Travel resets the carried gun. A resumed empty tube must still be reloaded.
+    // Fire shells remain strictly finite even in Inferno.
     if (!state.armed) activateShotgun(state);
     state.spare = reserveCapacity(state);
   } else {
     state.spare = Math.min(reserveCapacity(state), Math.max(0, Math.floor(spare)));
   }
-  state.load = state.spare ? load : 0;
+  state.load = state.spare || state.fireSpare ? load : 0;
+  if (state.load > 0 && state.fireSpare > 0) state.loadingFire = true;
+  else delete state.loadingFire;
 }
 
 export function reserveCapacity(state: ShotgunState) {
@@ -316,6 +437,7 @@ export function shotgunPelletDirection(
   index: number,
   seed = 0,
   out: ShotgunVec3 = { x: 0, y: 0, z: -1 },
+  coneHalfAngle: number = SHOTGUN_CONE_HALF_ANGLE,
 ): ShotgunVec3 {
   const length = Math.hypot(aim.x, aim.y, aim.z);
   const fx = length > 1e-6 ? aim.x / length : 0;
@@ -331,7 +453,7 @@ export function shotgunPelletDirection(
   const upX = right.y * fz - right.z * fy;
   const upY = right.z * fx - right.x * fz;
   const upZ = right.x * fy - right.y * fx;
-  const radius = SHOTGUN_CONE_HALF_ANGLE * Math.sqrt(shotgunHash01(seed * 1.91 + index * 19.17));
+  const radius = coneHalfAngle * Math.sqrt(shotgunHash01(seed * 1.91 + index * 19.17));
   const angle = shotgunHash01(seed * 0.73 + index * 7.91) * Math.PI * 2;
   const ox = Math.cos(angle) * Math.tan(radius);
   const oy = Math.sin(angle) * Math.tan(radius);
@@ -345,12 +467,14 @@ export function fillShotgunPelletDirections(
   aim: ShotgunVec3,
   seed = 0,
   out: ShotgunVec3[] = [],
+  count: number = SHOTGUN_PELLET_COUNT,
+  coneHalfAngle: number = SHOTGUN_CONE_HALF_ANGLE,
 ): ShotgunVec3[] {
-  for (let index = 0; index < SHOTGUN_PELLET_COUNT; index += 1) {
+  for (let index = 0; index < count; index += 1) {
     const slot = out[index] ?? { x: 0, y: 0, z: -1 };
-    shotgunPelletDirection(aim, index, seed, slot);
+    shotgunPelletDirection(aim, index, seed, slot, coneHalfAngle);
     out[index] = slot;
   }
-  out.length = SHOTGUN_PELLET_COUNT;
+  out.length = count;
   return out;
 }

@@ -34,6 +34,7 @@ const spanishLoot = {
   "hand-torch": "Antorcha",
   shell: "Cartucho",
   "shell-box": "Caja de cartuchos",
+  "fire-shell": "Cartucho incendiario",
   "swarm-curse": "Enjambre",
   "slow-curse": "Miembros pesados",
   "frenzy-curse": "Frenesí de sangre",

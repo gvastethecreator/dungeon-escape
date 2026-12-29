@@ -40,6 +40,7 @@ export interface RunResumeCaptureInput {
     readonly cullBrandRemaining: number;
     readonly items?: ItemProgress;
     readonly shotgunShells: number;
+    readonly shotgunFireShells?: number;
     readonly shotgunPumpRemaining: number;
     readonly handTorchRemaining: number;
     readonly mirrorCurseRemaining: number;
@@ -113,6 +114,7 @@ export function captureRunResume(input: RunResumeCaptureInput): LocalRunResumeSt
     cullBrandRemaining: input.world.cullBrandRemaining,
     items: input.world.items,
     shotgunShells: input.world.shotgunShells,
+    ...(input.world.shotgunFireShells ? { shotgunFireShells: input.world.shotgunFireShells } : {}),
     shotgunPumpRemaining: input.world.shotgunPumpRemaining,
     handTorchRemaining: input.world.handTorchRemaining,
     mirrorCurseRemaining: input.world.mirrorCurseRemaining,
@@ -167,6 +169,7 @@ export function planRunResumeRestore(
         cullBrandRemaining: resume.cullBrandRemaining,
         items: resume.items,
         shotgunShells: resume.shotgunShells,
+        shotgunFireShells: resume.shotgunFireShells,
         shotgunPumpRemaining: resume.shotgunPumpRemaining,
         handTorchRemaining: resume.handTorchRemaining,
         // The glass belongs to the uninterrupted view, including on floor handoff.
@@ -196,15 +199,20 @@ export function planGateDescentRestore(
     readonly campaignBiomeId?: string | null;
   },
 ): RunResumeActivationPlan {
+  const loadedFire = Math.min(resume.shotgunShells ?? 0, resume.shotgunFireShells ?? 0);
+  const loadedOrdinary = Math.max(0, (resume.shotgunShells ?? 0) - loadedFire);
+  const carriedFire = Math.min(
+    ITEM_RULES.fireShellLimit,
+    (resume.items?.fireSpare ?? 0) + loadedFire,
+  );
   const resetResume: LocalRunResumeState = {
     ...resume,
     shotgunShells: 0,
+    ...(resume.shotgunFireShells !== undefined ? { shotgunFireShells: 0 } : {}),
     shotgunPumpRemaining: 0,
     items: {
-      spare: Math.min(
-        ITEM_RULES.spareLimit,
-        (resume.items?.spare ?? 0) + (resume.shotgunShells ?? 0),
-      ),
+      spare: Math.min(ITEM_RULES.spareLimit, (resume.items?.spare ?? 0) + loadedOrdinary),
+      ...(carriedFire > 0 ? { fireSpare: carriedFire } : {}),
       load: 0,
       seen: resume.items?.seen,
       bitten: [],

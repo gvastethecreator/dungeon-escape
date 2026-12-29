@@ -1,15 +1,19 @@
 import { PickupMaterial, preserveItemExposure } from "./PickupMaterial";
 import { lightForPickup } from "./PickupLight";
+import { createFireShellModel } from "./Cartridge";
 import * as THREE from "three";
-import { RELICS, isSupply, type Relic, type Supply } from "../game/ItemRules";
+import { RELICS, type Relic, type Supply } from "../game/ItemRules";
 import { loadModel } from "./LoadModel";
 
-export type AncientItem = Exclude<Relic, "shotgun" | "luminous-ward"> | Supply;
+export type AncientItem =
+  | Exclude<Relic, "shotgun" | "luminous-ward">
+  | Exclude<Supply, "fire-shell">;
 
 export function isAncientItem(kind: string): kind is AncientItem {
   return (
     (kind !== "shotgun" && kind !== "luminous-ward" && Object.hasOwn(RELICS, kind)) ||
-    isSupply(kind)
+    kind === "shell" ||
+    kind === "shell-box"
   );
 }
 
@@ -52,8 +56,9 @@ export function ancientItemModel(kind: AncientItem) {
   return root;
 }
 
+// Shared supply entry point for world pickups and HUD 3D rendering.
 export function supplyModel(kind: Supply): THREE.Group {
-  return ancientItemModel(kind);
+  return kind === "fire-shell" ? createFireShellModel() : ancientItemModel(kind);
 }
 
 // One living heart per map. Reuse the prepared anatomy and its atlas.
