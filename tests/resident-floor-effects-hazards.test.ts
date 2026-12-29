@@ -8,6 +8,7 @@ import { SceneTextureRegistry, type SceneTextureSink } from "../src/systems/Scen
 import type { MinimapFeatures } from "../src/ui/minimapFeatures";
 import { DungeonWorld } from "../src/world/DungeonWorld";
 import type { AssetLibrary } from "../src/world/AssetLibrary";
+import { stairLanding } from "../src/world/FloorStair";
 import type { HazardSurfaceEffect } from "../src/world/HazardTileSystem";
 import type { ResidentFloorRuntime } from "../src/world/ResidentFloorRuntime";
 
@@ -390,7 +391,9 @@ const SUNKEN_ISOLATED_COUNTS: readonly object[] = [
 // include the lantern flames and their detail transforms on each floor.
 const SUNKEN_ISOLATED_FINGERPRINTS: readonly string[] = [
   "68c34359",
-  "d58d565b",
+  // On F2 the stair at (36,33) removes one wall seat before the seeded
+  // shuffle, moving three torches, four lanterns and downstream loot.
+  "0ad1ba05",
   "42ddf5b1",
   "4f03b8a4",
 ];
@@ -405,7 +408,12 @@ describe("resident floor effects, hazards, and minimap projections", () => {
         const isolatedWorld = new DungeonWorld(new THREE.Scene());
         try {
           isolatedWorld.setDungeon(floor, mood);
-          return residentFloorContract(activeRuntime(isolatedWorld));
+          const runtime = activeRuntime(isolatedWorld);
+          const reserved = new Set(floor.topology?.doorways.map(({ cell }) => cellSignature(cell)));
+          if (floor.floor?.index) reserved.add(cellSignature(stairLanding(floor).cell));
+          const fires = runtime.minimapProjection!.features.fires;
+          expect(fires.filter((cell) => reserved.has(cellSignature(cell)))).toEqual([]);
+          return residentFloorContract(runtime);
         } finally {
           isolatedWorld.dispose();
         }
