@@ -4363,6 +4363,13 @@ export class StaticDungeonScene {
       );
       beam.name = `${keyId} key beacon`;
       pickup.keySignal!.beam = beam;
+      // Continuing at an open gate hides every key before WebGPU compiles
+      // the scene. Include one body and beacon for the next floor in that
+      // same pass. The warmup restores their visibility before drawing.
+      if (hasLowerFloor(dungeon)) {
+        keyVisual.keyAssembly.userData.warmupVariant = "key-body";
+        beam.userData.warmupVariant = "key-beacon";
+      }
       this.registerKeyBeam(beam);
       // PointLight stays parented to the pickup so its world position follows the key.
       this.add(keyVisual.root, beam);
