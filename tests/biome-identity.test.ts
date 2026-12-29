@@ -29,12 +29,20 @@ describe("biome identity", () => {
         if (id === "backrooms") expect(title).toBe("? ? ? ? ?");
         else {
           expect(title.split(" ").length).toBeGreaterThanOrEqual(2);
-          expect(title.split(" ").length).toBeLessThanOrEqual(id === "sunken" ? 5 : 4);
+          expect(title.split(" ").length).toBeLessThanOrEqual(4);
         }
         labels.add(title);
       }
       expect(labels.size).toBe(ALL_BIOMES.length);
     }
+    expect(getBiomeIdentity("obsidian")).toMatchObject({
+      en: "Ghostlight Prison",
+      es: "Luz de ultratumba",
+    });
+    expect(getBiomeIdentity("sunken")).toMatchObject({
+      en: "The Drowned Passage",
+      es: "Los ahogados",
+    });
     expect(Object.isFrozen(listBiomeIds())).toBe(true);
     expect(Object.isFrozen(getBiomeIdentity("grim"))).toBe(true);
   });

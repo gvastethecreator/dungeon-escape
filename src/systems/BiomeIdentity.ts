@@ -14,8 +14,8 @@ const BIOME_IDENTITY_SOURCE = [
   { id: "verdant", scoreKey: "Verdant", en: "No Man's Garden", es: "El jardín de nadie" },
   { id: "ash", scoreKey: "Ash", en: "Abandoned Ruins", es: "Ruinas abandonadas" },
   { id: "iron", scoreKey: "Iron", en: "The Slaughterhouse", es: "El matadero" },
-  { id: "obsidian", scoreKey: "Obsidian", en: "Ghostlight Prison", es: "Prisión de luz espectral" },
-  { id: "sunken", scoreKey: "Sunken", en: "The Drowned Passage", es: "El pasaje de los ahogados" },
+  { id: "obsidian", scoreKey: "Obsidian", en: "Ghostlight Prison", es: "Luz de ultratumba" },
+  { id: "sunken", scoreKey: "Sunken", en: "The Drowned Passage", es: "Los ahogados" },
   { id: "fungal", scoreKey: "Fungal", en: "Caves of the Rotten", es: "Cuevas de los podridos" },
   {
     id: "backrooms",
