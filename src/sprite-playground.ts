@@ -155,13 +155,16 @@ export function listSpritePlaygroundGroups(mood: DungeonMoodId): SpritePlaygroun
     {
       id: "prop",
       label: "Biome props",
-      entries: biomeSpriteDecorCatalog(mood).props.map((prop) => ({
-        id: `prop:${prop.id}`,
-        family: "prop" as const,
-        key: prop.id,
-        label: prop.label,
-        animated: false,
-      })),
+      entries:
+        mood === "inferno"
+          ? []
+          : biomeSpriteDecorCatalog(mood).props.map((prop) => ({
+              id: `prop:${prop.id}`,
+              family: "prop" as const,
+              key: prop.id,
+              label: prop.label,
+              animated: false,
+            })),
     },
     {
       id: "uncanny",
@@ -644,7 +647,9 @@ export function startSpritePlayground(): SpritePlaygroundHandle {
         planeHeight = metrics.planeHeight;
         groundY = enemyGroundY(entry.key, mood);
       } else if (entry.family === "prop") {
-        const prop = biomeSpriteDecorCatalog(mood).props.find((item) => item.id === entry.key);
+        const prop =
+          mood !== "inferno" &&
+          biomeSpriteDecorCatalog(mood).props.find((item) => item.id === entry.key);
         if (!prop) throw new Error(`Biome prop “${entry.key}” is missing.`);
         src = biomeSpriteDecorTextureUrl(mood);
         size = BIOME_SPRITE_DECOR_ATLAS_SIZE;

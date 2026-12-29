@@ -87,6 +87,16 @@ const districts: Record<
     shortcut: "GM",
     pitch: 10,
   },
+  // Two concentric circuits. Four spokes let the player cut back to the
+  // gate from either side of each shrine without reversing down a dead end.
+  inferno: {
+    plan: "ABCDE FHSIJ KLGMN OPQRT",
+    paths: "ABCDEJNTRQPOKFA HSIMGLH BH DI LP MR",
+    wide: "ABCDEJNTRQPOKFA HSIMGLH",
+    shrines: "AFB DEJ NTR KOP",
+    shortcut: "GQ",
+    pitch: 12,
+  },
   backrooms: {
     plan: "ABCD... HIJKLMN O.PQ.RT UVWXYZ0 123GS45 ...6789",
     paths:
@@ -349,6 +359,9 @@ export function dressCircuit(d: DungeonData, keyRooms: number[]) {
       break;
     case "fungal":
       landmarks[2] = "roots";
+      break;
+    case "inferno":
+      landmarks[3] = "roots";
       break;
     case "backrooms":
       landmarks[2] = "high-chair";

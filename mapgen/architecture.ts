@@ -23,6 +23,7 @@ export const profiles: Record<Exclude<BiomeId, "ancient">, readonly [number, num
   obsidian: [Diamond, Arcade, Split],
   sunken: [Cross, Drum, Bays],
   fungal: [Drum, Elbow, Cross],
+  inferno: [Hall, Drum, Arcade],
   backrooms: [Split, Elbow, Fork],
 };
 

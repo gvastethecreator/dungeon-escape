@@ -14,7 +14,8 @@ export type BiomeMusicTrack =
   | "biome-obsidian"
   | "biome-sunken"
   | "biome-fungal"
-  | "biome-backrooms";
+  | "biome-backrooms"
+  | "biome-inferno";
 
 export type BiomeGateMusicTrack =
   | "biome-ancient-gate"
@@ -27,7 +28,8 @@ export type BiomeGateMusicTrack =
   | "biome-obsidian-gate"
   | "biome-sunken-gate"
   | "biome-fungal-gate"
-  | "biome-backrooms-gate";
+  | "biome-backrooms-gate"
+  | "biome-inferno-gate";
 
 export type ScreenMusicTrack =
   | "menu"
@@ -60,6 +62,7 @@ export const MUSIC_ASSET_IDS: Readonly<Record<MusicTrack, string>> = {
   "biome-sunken": "music-biome-sunken",
   "biome-fungal": "music-biome-fungal",
   "biome-backrooms": "music-biome-backrooms",
+  "biome-inferno": "music-biome-inferno",
   "biome-ancient-gate": "music-biome-ancient-gate",
   "biome-molten-gate": "music-biome-molten-gate",
   "biome-frost-gate": "music-biome-frost-gate",
@@ -71,6 +74,7 @@ export const MUSIC_ASSET_IDS: Readonly<Record<MusicTrack, string>> = {
   "biome-sunken-gate": "music-biome-sunken-gate",
   "biome-fungal-gate": "music-biome-fungal-gate",
   "biome-backrooms-gate": "music-biome-backrooms-gate",
+  "biome-inferno-gate": "music-biome-inferno-gate",
 };
 
 export function musicTrackForBiome(

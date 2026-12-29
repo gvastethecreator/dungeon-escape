@@ -70,6 +70,7 @@ const BIOME_DOOR_QA = [
   ["sunken", "Sunken"],
   ["fungal", "Fungal"],
   ["backrooms", "Backrooms"],
+  ["inferno", "Inferno"],
 ] as const satisfies readonly (readonly [DungeonMoodId, string])[];
 
 function loadDoorQaTexture(path: string, color: boolean): THREE.Texture {

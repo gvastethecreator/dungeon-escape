@@ -229,6 +229,15 @@ export const BIOME_ENEMY_PROFILES: Readonly<Record<BiomeId, EnemyBiomeProfile>> 
       imp: "orbit",
     },
   },
+  inferno: {
+    label: "Close pursuit across the final circuit",
+    speed: 1.05,
+    detectionRange: 1.2,
+    attackRange: 1.01,
+    preferredRange: 1,
+    damage: 1.07,
+    attackCooldown: 0.95,
+  },
   backrooms: {
     label: "Uncanny erratic stalking",
     speed: 1.04,

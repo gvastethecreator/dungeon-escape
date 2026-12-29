@@ -18,6 +18,7 @@ describe("editor lighting profiles", () => {
       "sunken",
       "fungal",
       "backrooms",
+      "inferno",
     ]);
 
     for (const themeKey of EDITOR_LIGHTING_THEME_KEYS) {

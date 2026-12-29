@@ -15,6 +15,7 @@ const ALL_BIOMES = [
   "sunken",
   "fungal",
   "backrooms",
+  "inferno",
 ] as const;
 
 describe("biome identity", () => {
@@ -42,6 +43,10 @@ describe("biome identity", () => {
     expect(getBiomeIdentity("sunken")).toMatchObject({
       en: "The Drowned Passage",
       es: "Los ahogados",
+    });
+    expect(getBiomeIdentity("inferno")).toMatchObject({
+      en: "Flesh Inferno",
+      es: "Infierno de carne",
     });
     expect(Object.isFrozen(listBiomeIds())).toBe(true);
     expect(Object.isFrozen(getBiomeIdentity("grim"))).toBe(true);

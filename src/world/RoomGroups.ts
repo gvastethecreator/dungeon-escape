@@ -137,6 +137,7 @@ const desks: Record<ScenePlace["kind"], Fixture> = {
   barricade: "crates",
 };
 const leavings: Record<Exclude<DungeonMoodId, "backrooms">, readonly Piece[]> = {
+  inferno: ["bones", "roots", "shards", "bones"],
   ancient: ["sacks", "bones", "shards"],
   iron: ["planks", "sacks", "bag"],
   ash: ["planks", "bones", "boot", "lintel", "rocks", "bag", "planks", "shards"],

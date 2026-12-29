@@ -133,6 +133,7 @@ export const BIOME_FLOOR_PROP_PLACEMENT_AUDIT: Readonly<Record<DungeonMoodId, re
       "collapsed-puffball-rind",
       "mycelium-bound-bricks",
     ],
+    inferno: [],
     backrooms: [
       "collapsed-office-chair",
       "gutted-water-cooler",

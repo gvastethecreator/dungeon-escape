@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { DUNGEON_GENERATION_INPUT_RANGES } from "../src/domain/core";
 import { generateDungeon } from "../src/dungeon/generateDungeon";
 import {
+  CAMPAIGN_FLOOR_COUNT,
+  campaignMapIndex,
   biomeCampaignParams,
   biomeCampaignFloorCount,
   biomeDifficultyRank,
@@ -34,6 +36,7 @@ describe("biome campaign difficulty ramp", () => {
       sunken: [20, 83],
       fungal: [22, 89],
       backrooms: [34, 105],
+      inferno: [20, 77],
     } as const;
     for (const biomeId of listBiomeIds()) {
       const params = biomeCampaignParams(biomeId);
@@ -42,15 +45,16 @@ describe("biome campaign difficulty ramp", () => {
     }
   });
 
-  test("orders biomes from Ancient (easiest) to Backrooms (hardest)", () => {
+  test("orders biomes from Ancient (easiest) to Inferno (hardest)", () => {
     const order = listBiomeIds();
     expect(order[0]).toBe("ancient");
-    expect(order[order.length - 1]).toBe("backrooms");
+    expect(order.slice(-2)).toEqual(["backrooms", "inferno"]);
     expect(biomeDifficultyRank("ancient")).toBe(0);
-    expect(biomeDifficultyRank("backrooms")).toBe(order.length - 1);
+    expect(biomeDifficultyRank("backrooms")).toBe(10);
+    expect(biomeDifficultyRank("inferno")).toBe(order.length - 1);
   });
 
-  test("nextBiomeId walks campaign order and stops after Backrooms", () => {
+  test("nextBiomeId walks campaign order and stops after Inferno", () => {
     const order = CAMPAIGN_ORDER;
     expect(order).toEqual([
       "ancient",
@@ -64,9 +68,11 @@ describe("biome campaign difficulty ramp", () => {
       "sunken",
       "fungal",
       "backrooms",
+      "inferno",
     ]);
     expect(nextBiomeId("fungal")).toBe("backrooms");
-    expect(nextBiomeId("backrooms")).toBeNull();
+    expect(nextBiomeId("backrooms")).toBe("inferno");
+    expect(nextBiomeId("inferno")).toBeNull();
     for (let i = 0; i < order.length - 1; i += 1) {
       expect(nextBiomeId(order[i]!)).toBe(order[i + 1]!);
     }
@@ -79,8 +85,13 @@ describe("biome campaign difficulty ramp", () => {
       const next = biomeCampaignParams(ids[i]!);
       withinGenerationRanges(prev);
       withinGenerationRanges(next);
-      expect(next.roomTarget).toBeGreaterThanOrEqual(prev.roomTarget);
-      expect(next.mapWidth).toBeGreaterThanOrEqual(prev.mapWidth);
+      if (ids[i] === "inferno") {
+        expect(next.loopRate).toBe(50);
+        expect(next.corridorRadius).toBe(1);
+      } else {
+        expect(next.roomTarget).toBeGreaterThanOrEqual(prev.roomTarget);
+        expect(next.mapWidth).toBeGreaterThanOrEqual(prev.mapWidth);
+      }
       expect(next.enemyDensity).toBeGreaterThanOrEqual(prev.enemyDensity);
     }
   });
@@ -100,7 +111,8 @@ describe("biome campaign difficulty ramp", () => {
     let prior = 1;
     for (const id of ids) {
       const count = biomeCampaignFloorCount(id);
-      expect(count).toBeGreaterThanOrEqual(prior);
+      if (id === "inferno") expect(count).toBe(1);
+      else expect(count).toBeGreaterThanOrEqual(prior);
       expect(count).toBeGreaterThanOrEqual(1);
       expect(count).toBeLessThanOrEqual(4);
       prior = count;
@@ -108,6 +120,9 @@ describe("biome campaign difficulty ramp", () => {
     expect(biomeCampaignFloorCount("ancient")).toBe(1);
     expect(biomeCampaignFloorCount("fungal")).toBe(3);
     expect(biomeCampaignFloorCount("backrooms")).toBe(4);
+    expect(campaignMapIndex("backrooms", 3)).toBe(23);
+    expect(campaignMapIndex("inferno", 0)).toBe(24);
+    expect(CAMPAIGN_FLOOR_COUNT).toBe(25);
   });
 
   test("can generate a Backrooms-scale dungeon from campaign params", () => {

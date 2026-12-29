@@ -10,6 +10,7 @@ import type { PlayerBiomeStars } from "../src/leaderboard/contract";
 import { hasLocalSourceAssets } from "./local-source-assets";
 
 const biomeIds = [...listBiomeIds()];
+const originalBiomes = biomeIds.filter((id) => id !== "inferno");
 
 describe("biome screen art", () => {
   test("publishes one main and one ending asset for every canonical biome", async () => {
@@ -38,16 +39,15 @@ describe("biome screen art", () => {
     expect(mainScreenBiomeForPlayer(null, stars)).toBe("ancient");
     expect(mainScreenBiomeForPlayer("Cristian", stars)).toBe("grim");
     expect(mainScreenBiomeForPlayer("Other player", stars)).toBe("ancient");
+    stars.Cristian.Backrooms = 1;
+    expect(mainScreenBiomeForPlayer("Cristian", stars)).toBe("inferno");
+    stars.Cristian.Inferno = 1;
+    expect(mainScreenBiomeForPlayer("Cristian", stars)).toBe("inferno");
   });
 
   test.skipIf(
     !hasLocalSourceAssets("imagegen", "biome-screen-art-v2", "biome-screen-art-manifest.json"),
-  )("keeps the final frontier on Backrooms and separates each enemy trio", async () => {
-    const playerStars: Record<string, number> = Object.fromEntries(
-      biomeIds.map((biomeId) => [BIOME_SCREEN_ART[biomeId].label, 1]),
-    );
-    expect(mainScreenBiomeForPlayer("Cristian", { Cristian: playerStars })).toBe("backrooms");
-
+  )("separates each enemy trio in the original screen art manifest", async () => {
     const manifest = JSON.parse(
       await Bun.file(
         new URL(
@@ -78,7 +78,7 @@ describe("biome screen art", () => {
     expect(manifest.version).toBe(2);
     expect(manifest.target).toEqual({ width: 836, height: 470, format: "webp" });
 
-    for (const biomeId of biomeIds) {
+    for (const biomeId of originalBiomes) {
       const assets = manifest.biomes[biomeId]!.assets;
       const assignments = {
         main: assets.main.enemies,
@@ -129,7 +129,7 @@ describe("biome screen art", () => {
 
     expect(references.count).toBe(121);
     expect(references.records).toHaveLength(121);
-    for (const biomeId of biomeIds) {
+    for (const biomeId of originalBiomes) {
       expect(references.records.filter((record) => record.biome === biomeId)).toHaveLength(11);
     }
     for (const reference of references.records) {

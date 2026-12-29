@@ -2005,6 +2005,10 @@ body {
   --vista-focus: 53% 31%;
   --vista: url("/assets/ui/biome-screens/ash-main.webp");
 }
+[data-biome-id="inferno"] {
+  --vista-focus: 50% 50%;
+  --vista: url("/assets/ui/biome-screens/inferno-main.webp");
+}
 [data-biome-id="backrooms"] {
   --vista-focus: 70% 44%;
   --vista: url("/assets/ui/biome-screens/backrooms-main.webp");

@@ -14,6 +14,7 @@ const palettes: Record<BiomeId, string> = {
   sunken: "091314 142426 22393b 315251 4c706a 64877f d1e4dc 9ec1b9 a9d4c4 244741",
   fungal: "130e18 261e30 3d2f48 594767 756081 88758f e3d9e7 c7b2cf 93d4bd 2a4542",
   backrooms: "17150d 2c2819 433d25 605737 80734b 8d8254 ede7cb cbc39e e4d79f 46412b",
+  inferno: "160608 320f14 52171d 742627 a84637 b45a47 ffe0ce deb3a3 ff9365 611d20",
 };
 const key = "dungeon-escape:last-biome";
 let last: BiomeId = "ancient";
@@ -82,7 +83,10 @@ export function showMetal(id: BiomeId = last) {
   root.dataset.metal = id;
   root.style.setProperty("--plan-black", black);
   root.style.setProperty("--ember", ember);
-  root.style.setProperty("--wear", String(Object.keys(palettes).indexOf(id) * 10) + "%");
+  root.style.setProperty(
+    "--wear",
+    id === "inferno" ? "50%" : String(Object.keys(palettes).indexOf(id) * 10) + "%",
+  );
   root.style.setProperty(
     "--drift",
     id === "molten" || id === "ash"

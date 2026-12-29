@@ -118,6 +118,15 @@ export const BIOME_SCREEN_ART: Readonly<Record<BiomeId, BiomeScreenArtSpec>> = {
     landmark: "a figure too tall for the corridor under a single working light",
     signature: "stale dust, yellow seepage, flickering lights, wet carpet, and wrong angles",
   },
+  inferno: {
+    id: "inferno",
+    label: "Inferno",
+    mainSrc: "/assets/ui/biome-screens/inferno-main.webp",
+    endingSrc: "/assets/ui/biome-screens/inferno-ending.webp",
+    palette: "arterial red, ivory, deep maroon",
+    landmark: "the last threshold beyond a hall of flesh",
+    signature: "watchful eyes, sinew and embers",
+  },
 };
 
 export function biomeScreenArt(id: BiomeId): BiomeScreenArtSpec {

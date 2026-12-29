@@ -86,6 +86,7 @@ const HAZARDS_BY_MOOD: Readonly<Record<DungeonMoodId, readonly HazardTileKind[]>
   obsidian: ["fire", "spikes"],
   sunken: ["toxin", "ice"],
   fungal: ["toxin", "fire"],
+  inferno: ["spikes", "fire"],
   backrooms: ["spikes", "toxin"],
 };
 
@@ -100,6 +101,7 @@ const BIOME_ACCENTS: Readonly<Record<DungeonMoodId, readonly [string, string]>> 
   obsidian: ["#d54d67", "#511529"],
   sunken: ["#50c5b6", "#174f59"],
   fungal: ["#c485df", "#533063"],
+  inferno: ["#ff7557", "#660d19"],
   backrooms: ["#d2b861", "#665321"],
 };
 

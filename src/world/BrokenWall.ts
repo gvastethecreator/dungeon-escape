@@ -81,6 +81,7 @@ export function brokenWall(
     obsidian: 0xd07bff,
     sunken: 0x51ffdf,
     fungal: 0xff9773,
+    inferno: 0xff654a,
     backrooms: 0xfff5c0,
   }[mood];
   const base = h.sill,

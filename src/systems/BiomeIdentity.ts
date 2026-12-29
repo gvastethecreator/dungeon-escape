@@ -23,6 +23,7 @@ const BIOME_IDENTITY_SOURCE = [
     en: "? ? ? ? ?",
     es: "? ? ? ? ?",
   },
+  { id: "inferno", scoreKey: "Inferno", en: "Flesh Inferno", es: "Infierno de carne" },
 ] as const;
 
 export type BiomeIdentity = (typeof BIOME_IDENTITY_SOURCE)[number] & { readonly label: string };
@@ -40,6 +41,7 @@ export const CAMPAIGN_ORDER: readonly BiomeId[] = Object.freeze([
   "sunken",
   "fungal",
   "backrooms",
+  "inferno",
 ]);
 
 const BIOME_IDENTITIES = Object.freeze(

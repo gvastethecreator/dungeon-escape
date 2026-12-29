@@ -152,6 +152,29 @@ export const BIOME_SURFACE_PALETTES: Readonly<
       propTint: 0x666b61,
     },
   },
+  inferno: {
+    floor: {
+      shadow: 0x76463f,
+      base: 0x855148,
+      highlight: 0x8f594e,
+      accent: 0x8d554b,
+      propTint: 0xb97f75,
+    },
+    wall: {
+      shadow: 0x8c3533,
+      base: 0xaa3938,
+      highlight: 0xb94744,
+      accent: 0xbc393a,
+      propTint: 0xbf837e,
+    },
+    ceiling: {
+      shadow: 0x7b2c3e,
+      base: 0x943046,
+      highlight: 0x9f3e53,
+      accent: 0xa23049,
+      propTint: 0xaf747c,
+    },
+  },
   iron: {
     floor: {
       shadow: 0x202428,

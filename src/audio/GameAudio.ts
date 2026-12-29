@@ -1559,8 +1559,11 @@ export class GameAudio {
   }
 
   private onCurrentMap(id: string): boolean {
-    const biome = getAudioAsset(id).biome;
-    return id === this.beyondGate || !biome || biome === resolveBiomeAudioKey(this.frame.moodId);
+    const { biome, group } = getAudioAsset(id);
+    const current = resolveBiomeAudioKey(this.frame.moodId);
+    if (biome && current === "inferno" && group === "threat")
+      return CREATURE_VOICES.some((voice) => creatureBank(voice, "inferno") === id);
+    return id === this.beyondGate || !biome || biome === current;
   }
 
   private async ensureAssets(ids: readonly AudioAssetId[]): Promise<void> {

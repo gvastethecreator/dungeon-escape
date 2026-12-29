@@ -182,13 +182,15 @@ export async function corridorSkin(id: BiomeId, signal: AbortSignal) {
   }
   const [data, atlas] = await Promise.all([
     pixels(id, signal),
-    bitmap(biomeSpriteDecorTextureUrl(id), signal),
+    id === "inferno" ? null : bitmap(biomeSpriteDecorTextureUrl(id), signal),
   ]);
-  const props = new THREE.Texture(atlas);
-  props.flipY = false;
-  props.needsUpdate = true;
-  props.colorSpace = THREE.SRGBColorSpace;
-  textures.push(props);
+  const props = atlas && new THREE.Texture(atlas);
+  if (props) {
+    props.flipY = false;
+    props.needsUpdate = true;
+    props.colorSpace = THREE.SRGBColorSpace;
+    textures.push(props);
+  }
   function map({ data, width, height }: CorridorPixels["bed"], color = false) {
     const texture = new THREE.DataTexture(data, width, height);
     if (color) texture.colorSpace = THREE.SRGBColorSpace;
@@ -221,8 +223,8 @@ export async function corridorSkin(id: BiomeId, signal: AbortSignal) {
   const layers = [wall, floor, surfaceLayer("ceiling")];
   const stone = wall.maps[0].clone();
   textures.push(stone);
-  const catalog = biomeSpriteDecorCatalog(id).props;
-  const fittings = wallRelief(atlas);
+  const catalog = id === "inferno" ? [] : biomeSpriteDecorCatalog(id).props;
+  const fittings = atlas ? wallRelief(atlas) : [];
   const lava = id === "molten";
   const bed = { map: map(data.bed, lava), emissiveMap: data.heat ? map(data.heat, true) : null };
   const channel = channels.pop() ?? new THREE.MeshStandardMaterial();

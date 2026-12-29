@@ -19,6 +19,7 @@ export const BIOME_HOVER_COLOR: Record<BiomeId, string> = {
   obsidian: "#7a4aaa",
   sunken: "#2f9aaa",
   fungal: "#9a6aba",
+  inferno: "#ff725a",
   backrooms: "#c4b44a",
 };
 

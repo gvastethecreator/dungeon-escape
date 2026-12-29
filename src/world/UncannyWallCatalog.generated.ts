@@ -396,6 +396,7 @@ const CATALOGS: Record<DungeonMoodId, readonly UncannyWallAnimationDefinition[]>
       frameDurationsMs: [1400, 260, 300, 260],
     },
   ],
+  inferno: [],
   backrooms: [
     {
       slot: 0,

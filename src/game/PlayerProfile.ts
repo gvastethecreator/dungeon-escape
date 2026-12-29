@@ -43,9 +43,9 @@ function readUnlocks(raw: unknown, rank: number, clears: PlayerProfile["clears"]
       !raw.every((id) => CAMPAIGN_ORDER.includes(id))
     )
       return null;
-    return access(raw);
   }
-  const ids = listBiomeIds().slice(0, rank + 1);
+  // Also honor the old final clear in profiles already migrated to explicit ids.
+  const ids = Array.isArray(raw) ? [...raw] : listBiomeIds().slice(0, rank + 1);
   CAMPAIGN_ORDER.forEach((id, i) => {
     if (i > 0 && clears[CAMPAIGN_ORDER[i - 1]]) ids.push(id);
   });

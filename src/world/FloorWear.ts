@@ -84,6 +84,7 @@ const finishes: Record<
 > = {
   ancient: { stain: [0.99, 0.56, 0.23], relief: 1.86, moisture: 0.32, polish: 0.17, stretch: 1 },
   ash: { stain: [0.72, 0.58, 0.52], relief: 1.75, moisture: 0, polish: 0.135, stretch: 1.32 },
+  inferno: { stain: [0.82, 0.18, 0.15], relief: 1.2, moisture: 0.87, polish: 0.12, stretch: 1.28 },
   backrooms: {
     stain: [0.39, 0.24, 0.14],
     relief: 2.05,
@@ -119,6 +120,7 @@ const finishes: Record<
 const profiles: Record<DungeonMoodId, [number, number, number, number]> = {
   ancient: [0.752, 0.425, 1.14, 0.38],
   ash: [0.88, 0.41, 1.23, 0.12],
+  inferno: [0.64, 0.52, 0.71, 0.85],
   backrooms: [0.66, 0.805, 0.74, 0.06],
   frost: [0.563, 0.438, 0.58, 0.83],
   fungal: [0.59, 0.835, 0.98, 0.56],

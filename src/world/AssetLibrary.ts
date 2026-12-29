@@ -185,6 +185,7 @@ const BIOME_ALBEDO_TARGETS: Record<DungeonMoodId, Record<"floor" | "wall" | "cei
   obsidian: { floor: 0.28, wall: 0.3, ceiling: 0.26 },
   sunken: { floor: 0.36, wall: 0.38, ceiling: 0.34 },
   fungal: { floor: 0.36, wall: 0.36, ceiling: 0.32 },
+  inferno: { floor: 0.37, wall: 0.39, ceiling: 0.29 },
   backrooms: { floor: 0.44, wall: 0.52, ceiling: 0.46 },
 };
 
@@ -207,6 +208,7 @@ export const BIOME_ROUGHNESS_FLOORS: Record<
   obsidian: { floor: 0.28, wall: 0.26, ceiling: 0.2 },
   sunken: { floor: 0.42, wall: 0.42, ceiling: 0.34 },
   fungal: { floor: 0.02, wall: 0.02, ceiling: 0.02 },
+  inferno: { floor: 0.15, wall: 0.12, ceiling: 0.11 },
   backrooms: { floor: 0.02, wall: 0.02, ceiling: 0.02 },
 };
 

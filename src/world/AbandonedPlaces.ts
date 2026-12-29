@@ -43,6 +43,7 @@ export function salvagePart(name: Piece): THREE.BufferGeometry {
 type Arrangement = readonly [Piece, Piece, Piece, Piece];
 type SalvageMood = Exclude<DungeonMoodId, "backrooms">;
 const entries: Record<SalvageMood, Arrangement> = {
+  inferno: ["altar", "bones", "roots", "candles"],
   ancient: ["bed", "hearth", "bag", "bowl"],
   ash: ["lintel", "hearth", "column", "boot"],
   molten: ["altar", "hearth", "rocks", "bowl"],
@@ -126,6 +127,7 @@ export function abandonedPlace(
   const [primary, second, third, small] = entry ? entries[mood] : rooms[kind][variant % 3]!;
   const overgrown = mood === "fungal" || mood === "verdant";
   const salvage: Record<SalvageMood, Piece> = {
+    inferno: "bones",
     ancient: "shards",
     iron: entry ? "shards" : "planks",
     fungal: "roots",

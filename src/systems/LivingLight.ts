@@ -15,6 +15,7 @@ export const roomLight = {
   obsidian: { fire: 0xff6542, shaft: 0xce81ff, radius: 4.5, height: 3, width: 0.44 },
   sunken: { fire: 0x68cbbf, shaft: 0x6ef5ed, radius: 6.8, height: 4.2, width: 1.52 },
   fungal: { fire: 0x81dacc, shaft: 0xcaef62, radius: 4.1, height: 1.8, width: 1.1 },
+  inferno: { fire: 0xff8547, shaft: 0xff633d, radius: 5.1, height: 3.8, width: 0.65 },
   backrooms: { fire: 0xfff2a5, shaft: 0xfff2a5, radius: 6, height: 4.2, width: 0.8 },
 } satisfies Record<
   DungeonMoodId,

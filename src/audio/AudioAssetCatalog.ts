@@ -1,3 +1,4 @@
+import { INFERNO_ROSTER } from "../world/InfernoRoster";
 import { shotgunLines, phoenixLines, mapLines } from "./PlayerLines";
 import { MUSIC_ASSET_IDS, type MusicTrack } from "./AudioMusicPolicy";
 
@@ -42,6 +43,7 @@ export const BIOME_AUDIO_KEYS = [
   "sunken",
   "fungal",
   "backrooms",
+  "inferno",
 ] as const;
 export type BiomeAudioKey = (typeof BIOME_AUDIO_KEYS)[number];
 
@@ -70,7 +72,7 @@ export const CREATURE_TONES = [
   "fungal",
   "backrooms",
 ] as const;
-export type CreatureTone = "base" | (typeof CREATURE_TONES)[number];
+export type CreatureTone = "base" | Exclude<BiomeAudioKey, "ancient">;
 
 export type AudioAssetId = string;
 export type CollectedPickupKind =
@@ -145,13 +147,14 @@ export const CREATURE_GAIN: Readonly<Record<CreatureVoice, { voice: number; atta
 };
 
 export function creatureBank(voice: CreatureVoice, tone: CreatureTone): AudioAssetId {
-  return `${tone === "base" ? "ancient" : tone}-${voice}`;
+  const origin = tone === "inferno" ? INFERNO_ROSTER[voice] : tone;
+  return `${origin === "base" ? "ancient" : origin}-${voice}`;
 }
 
 function buildEnemyThreatAssets(): Record<AudioAssetId, AudioAssetDefinition> {
   const assets: Record<AudioAssetId, AudioAssetDefinition> = {};
   for (const kind of CREATURE_VOICES) {
-    for (const biome of BIOME_AUDIO_KEYS) {
+    for (const biome of ["ancient", ...CREATURE_TONES] as const) {
       const id = `${biome}-${kind}`;
       assets[id] = {
         file: id + ".opus",
@@ -177,6 +180,7 @@ const BIOME_AMBIENCE_GAIN: Readonly<Record<BiomeAudioKey, number>> = {
   sunken: 0.47,
   fungal: 0.43,
   backrooms: 0.38,
+  inferno: 0.4,
 };
 
 const BIOME_ACCENT_GAIN: Readonly<Record<BiomeAudioKey, number>> = {
@@ -191,6 +195,7 @@ const BIOME_ACCENT_GAIN: Readonly<Record<BiomeAudioKey, number>> = {
   sunken: 0.4,
   fungal: 0.35,
   backrooms: 0.3,
+  inferno: 0.32,
 };
 
 function biomeAmbienceAssetId(biome: BiomeAudioKey): AudioAssetId {

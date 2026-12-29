@@ -338,6 +338,9 @@ describe("StaticDungeonScene", () => {
             }
           }
         }
+      } else if (moodId === "inferno") {
+        expect(handles.ceilingBiomeSprites).toHaveLength(0);
+        expect(biomeSpriteNodes).toHaveLength(0);
       } else {
         expect(handles.ceilingBiomeSprites.length).toBeGreaterThan(0);
         expect(biomeSpriteNodes.length).toBeGreaterThan(0);

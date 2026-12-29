@@ -13,7 +13,7 @@ import obsidian from "./obsidian-eyes.json";
 import sunken from "./sunken-eyes.json";
 import verdant from "./verdant-eyes.json";
 
-type PaintedMood = Exclude<DungeonMoodId, "ancient">;
+type PaintedMood = Exclude<DungeonMoodId, "ancient" | "inferno">;
 const landmarks: Record<PaintedMood, number[][][]> = {
   ash,
   backrooms,

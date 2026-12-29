@@ -97,6 +97,14 @@ const PROFILE_DATA: Record<string, EditorLightingProfile> = {
     mapEdgeOpacity: 0.2,
     mapGlowOpacity: 0.38,
   },
+  inferno: {
+    mapBrightness: 1.52,
+    mapContrast: 1.14,
+    mapSaturation: 1.02,
+    mapAmbientOpacity: 0.16,
+    mapEdgeOpacity: 0.28,
+    mapGlowOpacity: 0.54,
+  },
 };
 
 const FALLBACK_PROFILE = PROFILE_DATA.ash;

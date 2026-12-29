@@ -6,6 +6,7 @@ import type { DungeonMoodId } from "../systems/DungeonMood";
 export const wallBelow: Record<DungeonMoodId, readonly number[]> = {
   ancient: [4, 4, 9, 4, 0, 2, 3, 8],
   frost: [8, 4, 6, 1, 2, 3, 6, 4],
+  inferno: [],
   backrooms: [9, 0, 7, 0, 8, 5, 0, 1],
   molten: [1, 8, 4, 1, 9, 6, 5, 2],
   grim: [8, 1, 2, 3, 1, 7, 9, 4],
@@ -21,6 +22,7 @@ export const wallBelow: Record<DungeonMoodId, readonly number[]> = {
 export const deposit: Record<DungeonMoodId, number> = {
   ancient: 0x948154,
   frost: 0xa4c6cb,
+  inferno: 0x951d22,
   backrooms: 0x927843,
   molten: 0x834422,
   grim: 0x888065,

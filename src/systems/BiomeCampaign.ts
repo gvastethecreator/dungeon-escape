@@ -151,6 +151,20 @@ const BIOME_CAMPAIGN_OVERRIDES: Record<BiomeId, Partial<DungeonParams>> = {
     enemyDensity: 100,
     lightLevel: 55,
   },
+  // Wide circuits leave room to dodge and reload between encounters.
+  inferno: {
+    roomTarget: 20,
+    loopRate: 50,
+    decorDensity: 38,
+    mapWidth: 77,
+    mapHeight: 77,
+    minRoomSize: 6,
+    maxRoomSize: 11,
+    corridorRadius: 1,
+    roomPadding: 1,
+    enemyDensity: 100,
+    lightLevel: 55,
+  },
 };
 
 export function biomeCampaignParams(biomeId: BiomeId): DungeonParams {
@@ -167,14 +181,19 @@ export function biomeDifficultyRank(biomeId: BiomeId): number {
   return listBiomeIds().indexOf(biomeId);
 }
 
-/** Later biomes require more gates. Each gate leads to an independent map. */
+/** Each gate leads to an independent map. The final arena has one exit. */
 export function biomeCampaignFloorCount(biomeId: BiomeId): number {
+  if (biomeId === "inferno") return 1;
   const rank = biomeDifficultyRank(biomeId);
   if (rank <= 2) return 1;
   if (rank <= 6) return 2;
-  if (rank < listBiomeIds().length - 1) return 3;
-  return 4;
+  return biomeId === "backrooms" ? 4 : 3;
 }
+
+export const CAMPAIGN_FLOOR_COUNT = CAMPAIGN_ORDER.reduce(
+  (count, id) => count + biomeCampaignFloorCount(id),
+  0,
+);
 
 /** Original difficulty index for seeded chest placement, independent of travel order. */
 export function campaignMapIndex(biomeId: BiomeId, floor: number): number {
@@ -185,7 +204,7 @@ export function campaignMapIndex(biomeId: BiomeId, floor: number): number {
   return floor;
 }
 
-/** Next campaign biome after `biomeId`, or null on the final step (Backrooms). */
+/** Next campaign biome after `biomeId`, or null on the final step (Inferno). */
 export function nextBiomeId(biomeId: BiomeId): BiomeId | null {
   const ids = CAMPAIGN_ORDER;
   const index = ids.indexOf(biomeId);

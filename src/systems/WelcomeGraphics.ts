@@ -38,7 +38,7 @@ export function takeWelcomeGraphics() {
 }
 
 // Keep the large sprite sheets compressed in the HTTP cache until selected.
-// Decoding all eleven colour and relief pairs would cost over a gigabyte.
+// Decoding all colour and relief pairs would cost over a gigabyte.
 const pendingSheets = new Set<string>();
 export function waitingForSheets() {
   return [...pendingSheets].slice(0, 3).join(", ");
@@ -84,13 +84,14 @@ export function prepareWelcomeAssets(
     progress(id);
     await Promise.all([
       assets.prepareArchitecture(id),
-      prime(biomeSpriteDecorTextureUrl(id)),
-      prime(uncannyWallAtlasUrl(id)),
-      prime(
-        "/assets/textures/relief/" +
-          (id === "ancient" ? "ancient-finish" : id + "-props") +
-          ".webp",
-      ),
+      id !== "inferno" && prime(biomeSpriteDecorTextureUrl(id)),
+      id !== "inferno" && prime(uncannyWallAtlasUrl(id)),
+      id !== "inferno" &&
+        prime(
+          "/assets/textures/relief/" +
+            (id === "ancient" ? "ancient-finish" : id + "-props") +
+            ".webp",
+        ),
       id === "ancient" ? prime("/assets/textures/ancient-masonry.webp") : undefined,
       id === first
         ? assets.prepareEnemyAtlas(enemyAnimationSetsForMood(id).carrion.movement)

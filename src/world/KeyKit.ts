@@ -19,6 +19,7 @@ export const inlay: Record<BiomeId, number> = {
   obsidian: 0xd38fff,
   sunken: 0x72dbd1,
   fungal: 0xd0dd5c,
+  inferno: 0xffab71,
   backrooms: 0xffed81,
 };
 

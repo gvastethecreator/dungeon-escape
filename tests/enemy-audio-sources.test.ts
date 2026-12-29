@@ -6,6 +6,7 @@ import {
   CreatureTakeSelector,
   creatureToneForMood,
 } from "../src/audio/CreatureTakeSelector";
+import { INFERNO_ROSTER } from "../src/world/InfernoRoster";
 import { listBiomeIds } from "../src/systems/BiomeIdentity";
 import { ENEMY_AUDIO_SOURCES, enemyAudioEncodeKey } from "../scripts/enemy-audio-sources";
 
@@ -24,6 +25,10 @@ describe("enemy audio sources", () => {
       const tone = creatureToneForMood(biome);
       for (const voice of CREATURE_VOICES) {
         const bank = creatureBank(voice, tone);
+        if (biome === "inferno") {
+          expect(bank).toBe(`${INFERNO_ROSTER[voice]}-${voice}`);
+          expect(banks.has(bank)).toBe(true);
+        }
         banks.add(bank);
         let end = 0;
         for (const action of ACTIONS) {
@@ -37,14 +42,16 @@ describe("enemy audio sources", () => {
         }
       }
     }
-    expect(banks.size).toBe(listBiomeIds().length * CREATURE_VOICES.length);
+    expect(banks.size).toBe((listBiomeIds().length - 1) * CREATURE_VOICES.length);
   });
 
-  test("maps every biome except ancient to its own creature skin", () => {
+  test("selects the creature skin or mixed roster for each biome", () => {
     for (const biome of listBiomeIds()) {
       expect(creatureToneForMood(biome)).toBe(biome === "ancient" ? "base" : biome);
     }
     expect(creatureToneForMood(null)).toBe("base");
-    expect([...CREATURE_TONES]).toEqual(listBiomeIds().filter((id) => id !== "ancient"));
+    expect([...CREATURE_TONES]).toEqual(
+      listBiomeIds().filter((id) => id !== "ancient" && id !== "inferno"),
+    );
   });
 });

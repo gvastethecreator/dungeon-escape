@@ -1,3 +1,4 @@
+import { INFERNO_ROSTER } from "./InfernoRoster";
 import type { EnemyKind } from "./EnemyArchetypes";
 import type { DungeonMoodId } from "../systems/DungeonMood";
 
@@ -9,7 +10,7 @@ type Eyes =
   | readonly [number, number, number, number, number, number, number, number];
 type Row = readonly (Eyes | null)[];
 // oxfmt-ignore
-const layouts: Record<DungeonMoodId, Record<EnemyKind,Row>> = {
+const layouts: Record<Exclude<DungeonMoodId, "inferno">, Record<EnemyKind,Row>> = {
   ancient: {
     "carrion": [[72.5,88,94,88],[60.5,82.5,83.5,82.5],[71.5,89.5,94,89.5],[73.5,82,96,82],[70,73.5,94,73.5],[81.5,75.5,106.5,75.5],[71.5,89.5,94,89.5],[72.5,88,94,88]],
     "goblin": [[74,36.5,88.5,36.5],[76.5,36.5,91.5,36.5],[74.5,36.5,89.5,36.5],[68.5,36.5,83.5,36.5],[78.5,37,93.5,37],[66.5,37,81.5,37],[68.5,38.5,83.5,38.5],[74,36.5,88.5,36.5]],
@@ -156,5 +157,6 @@ const layouts: Record<DungeonMoodId, Record<EnemyKind,Row>> = {
 };
 
 export function eyeLayout(mood: string, kind: EnemyKind): Row {
-  return (layouts[mood as DungeonMoodId] ?? layouts.ash)[kind];
+  const source = mood === "inferno" ? INFERNO_ROSTER[kind] : mood;
+  return (layouts[source as keyof typeof layouts] ?? layouts.ash)[kind];
 }

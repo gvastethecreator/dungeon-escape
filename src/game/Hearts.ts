@@ -1,9 +1,10 @@
+import { CAMPAIGN_FLOOR_COUNT } from "../systems/BiomeCampaign";
+
 // Resolve stays in save units. Every live change is a visible half-heart.
 export const HALF_HEART = 10;
 export const HEART = 2 * HALF_HEART;
 export const START_HEARTS = 5;
-// The eleven biomes contain 24 individually saved maps.
-export const MAX_HEARTS = START_HEARTS + 24;
+export const MAX_HEARTS = START_HEARTS + CAMPAIGN_FLOOR_COUNT;
 export const FLASK_HEAL = 3 * HALF_HEART;
 
 export function validHeartCount(count: unknown): count is number {

@@ -16,6 +16,7 @@ export type BiomeEventId =
   | "black-sun"
   | "high-tide"
   | "spore-bloom"
+  | "blood-pulse"
   | "light-loop";
 
 export interface BiomeEventProfile {
@@ -141,6 +142,15 @@ export const BIOME_EVENT_PROFILES: Readonly<Record<BiomeId, BiomeEventProfile>> 
     movementScale: 0.96,
     hazardDamageScale: 1.12,
     enemyPressureScale: 1.22,
+  },
+  inferno: {
+    id: "blood-pulse",
+    label: "Blood pulse",
+    intervalSeconds: 33,
+    durationSeconds: 7,
+    movementScale: 1,
+    hazardDamageScale: 1.12,
+    enemyPressureScale: 1.2,
   },
 };
 

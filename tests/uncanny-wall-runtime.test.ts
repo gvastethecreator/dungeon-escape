@@ -165,6 +165,10 @@ describe("uncanny wall runtime", () => {
     expect(manifest.atlasSize).toEqual([...UNCANNY_WALL_ATLAS_SIZE]);
     expect(manifest.contentResize).toBe(false);
     for (const mood of listDungeonMoodIds()) {
+      if (mood === "inferno") {
+        expect(uncannyWallAnimations(mood)).toHaveLength(0);
+        continue;
+      }
       expect(uncannyWallAnimations(mood)).toHaveLength(4);
       expect(manifest.biomes[mood]?.rows).toHaveLength(4);
       expect(manifest.biomes[mood]?.humanGate).toBe("approved");

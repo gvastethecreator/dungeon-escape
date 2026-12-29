@@ -3,7 +3,10 @@ import type { BiomeSpriteDecorCatalog } from "./BiomeSpriteDecorContract";
 import { applyBiomeSpriteDecorPlacementAudit } from "./BiomeSpriteDecorPlacementAudit";
 
 /** Generated from .scratch/biome-prop-regeneration/catalogs/*.json. */
-export const BIOME_SPRITE_DECOR_CATALOGS: Record<DungeonMoodId, BiomeSpriteDecorCatalog> = {
+export const BIOME_SPRITE_DECOR_CATALOGS: Record<
+  Exclude<DungeonMoodId, "inferno">,
+  BiomeSpriteDecorCatalog
+> = {
   ancient: {
     version: 1,
     biome: "ancient",
@@ -8962,7 +8965,9 @@ export const BIOME_SPRITE_DECOR_CATALOGS: Record<DungeonMoodId, BiomeSpriteDecor
   },
 };
 
-export function biomeSpriteDecorCatalog(mood: DungeonMoodId): BiomeSpriteDecorCatalog {
+export function biomeSpriteDecorCatalog(
+  mood: Exclude<DungeonMoodId, "inferno">,
+): BiomeSpriteDecorCatalog {
   return applyBiomeSpriteDecorPlacementAudit(BIOME_SPRITE_DECOR_CATALOGS[mood]);
 }
 

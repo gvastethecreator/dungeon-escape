@@ -40,6 +40,7 @@ const farGateLight: Partial<Record<DungeonMoodId, number>> = {
 const distantBounce: Record<DungeonMoodId, number> = {
   ancient: 0.18,
   ash: 0.76,
+  inferno: 0.22,
   backrooms: 0.14,
   frost: 0.52,
   fungal: 0.68,
@@ -380,6 +381,8 @@ export class LocalLightGrid {
       case "sunken":
         return 0.22 + 0.78 * Math.pow(Math.cos(2 * z + Math.sin(x * 2 + t * 0.7) + t * 0.45), 6);
 
+      case "inferno":
+        return 0.68 + 0.25 * Math.cos(2.1 * t - Math.hypot(x, z) * 1.8);
       case "backrooms":
         return Math.max(0, 1 - Math.abs(z) * 0.32);
       case "ash":

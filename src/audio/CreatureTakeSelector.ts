@@ -27,7 +27,7 @@ export class CreatureTakeSelector {
     const slot = last === undefined ? Math.floor(3 * unit) : (last + 1 + Math.floor(2 * unit)) % 3;
     this.previous.set(key, slot);
     const index = ACTIONS.indexOf(action) * 3 + slot;
-    const times = tone === "base" ? ancientStarts : starts[bank];
+    const times = bank.startsWith("ancient-") ? ancientStarts : starts[bank];
     return {
       bank,
       offset: times[index] / 1000,

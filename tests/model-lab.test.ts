@@ -77,6 +77,7 @@ describe("model QA lab", () => {
         "door-sunken",
         "door-fungal",
         "door-backrooms",
+        "door-inferno",
         "annihilation-pulse",
         "cull-brand",
         "shotgun",

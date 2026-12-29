@@ -17,6 +17,7 @@ const NORMAL_SCALE = new THREE.Vector2(0.45, 0.45);
 const FLOOR_NORMAL_SCALE: Record<DungeonMoodId, number> = {
   ancient: 2.34,
   ash: 1.84,
+  inferno: 1.26,
   backrooms: 0.54,
   frost: 0.82,
   fungal: 0.77,
@@ -92,6 +93,11 @@ const BIOME_SURFACE_FINISH: Record<
     floor: { roughness: 0.94, envMapIntensity: 0.18 },
     wall: { roughness: 0.96, envMapIntensity: 0.14 },
     ceiling: { roughness: 0.99, envMapIntensity: 0.1 },
+  },
+  inferno: {
+    floor: { roughness: 0.78, envMapIntensity: 0.29 },
+    wall: { roughness: 0.71, envMapIntensity: 0.25 },
+    ceiling: { roughness: 0.86, envMapIntensity: 0.16 },
   },
   backrooms: {
     floor: { roughness: 0.89, envMapIntensity: 0.1 },

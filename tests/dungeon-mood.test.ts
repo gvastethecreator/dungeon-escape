@@ -18,7 +18,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 describe("dungeon mood tints", () => {
-  test("ships eleven moods with four distinct expansion biomes", () => {
+  test("ships twelve moods with four distinct expansion biomes", () => {
     expect(listDungeonMoodIds()).toEqual([
       "ancient",
       "molten",
@@ -31,6 +31,7 @@ describe("dungeon mood tints", () => {
       "sunken",
       "fungal",
       "backrooms",
+      "inferno",
     ]);
   });
 
@@ -71,7 +72,7 @@ describe("dungeon mood tints", () => {
     expect(resolveDungeonMood({ ...base, seedHash: commonHash }).id).not.toBe("backrooms");
   });
 
-  test("NEW GAME balanced profile can resolve every biome including backrooms", () => {
+  test("balanced seeds keep the original pool, including Backrooms", () => {
     const counts = Object.fromEntries(listDungeonMoodIds().map((id) => [id, 0])) as Record<
       string,
       number
@@ -83,9 +84,10 @@ describe("dungeon mood tints", () => {
       });
       counts[resolveDungeonMood(dungeon, "balanced").id] += 1;
     }
-    // Default NEW GAME uses profile "balanced". Every authored biome must be reachable.
+    // Inferno requires explicit campaign selection or descent.
     for (const id of listDungeonMoodIds()) {
-      expect(counts[id]).toBeGreaterThan(0);
+      if (id === "inferno") expect(counts[id]).toBe(0);
+      else expect(counts[id]).toBeGreaterThan(0);
     }
     // Backrooms stays uncommon but well above a one-in-thousands fluke.
     expect(counts.backrooms).toBeGreaterThan(samples * 0.04);

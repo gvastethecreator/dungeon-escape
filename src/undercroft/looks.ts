@@ -189,5 +189,6 @@ export const LOOKS: Record<BiomeId, Look> = {
   obsidian: { ...planColors("obsidian"), hatch: shards, mark: cracks },
   sunken: { ...planColors("sunken"), hatch: tide, mark: ripples },
   fungal: { ...planColors("fungal"), hatch: caps, mark: specks },
+  inferno: { ...planColors("inferno"), hatch: stems, mark: ripples },
   backrooms: { ...planColors("backrooms"), hatch: wallpaper, mark: specks },
 };

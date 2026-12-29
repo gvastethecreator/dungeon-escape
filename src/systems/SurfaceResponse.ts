@@ -30,6 +30,15 @@ export const surfaceResponse: Record<DungeonMoodId, SurfaceResponse> = {
     roughness: 0.54,
     dust: 0.115,
   },
+  inferno: {
+    air: [1.19, 0.65, 0.63],
+    gain: 0.85,
+    width: 1.15,
+    length: 0.91,
+    clarity: 0.51,
+    roughness: 0.34,
+    dust: 0.13,
+  },
   backrooms: {
     air: [1.01, 1, 0.74],
     gain: 0,

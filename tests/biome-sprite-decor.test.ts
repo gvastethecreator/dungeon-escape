@@ -41,6 +41,10 @@ describe("biome sprite decor atlas", () => {
     expect(BIOME_SPRITE_DECOR_ATLAS_SIZE).toEqual([1792, 1024]);
     expect(biomeSpriteDecorAtlasFrame(27)).toEqual({ x: 1536, y: 768, w: 256, h: 256 });
     for (const mood of listDungeonMoodIds()) {
+      if (mood === "inferno") {
+        expect(BIOME_FLOOR_PROP_PLACEMENT_AUDIT[mood]).toEqual([]);
+        continue;
+      }
       const catalog = biomeSpriteDecorCatalog(mood);
       expect(catalog.props).toHaveLength(28);
       expect(catalog.props.filter((prop) => prop.surface === "wall")).toHaveLength(10);
@@ -220,7 +224,9 @@ describe("biome sprite decor atlas", () => {
       biomes: Array<{ biome: string; runtime_size: [number, number]; frames: unknown[] }>;
     };
     expect(manifest.atlas.runtime_size).toEqual([1792, 1024]);
-    expect(manifest.biomes.map(({ biome }) => biome)).toEqual([...listDungeonMoodIds()]);
+    expect(manifest.biomes.map(({ biome }) => biome)).toEqual(
+      listDungeonMoodIds().filter((id) => id !== "inferno"),
+    );
     for (const biome of manifest.biomes) {
       expect(biome.runtime_size).toEqual([1792, 1024]);
       expect(biome.frames).toHaveLength(28);

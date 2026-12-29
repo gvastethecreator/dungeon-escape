@@ -349,7 +349,7 @@ export function makeBays(scene: THREE.Scene, webgpu: boolean, first: CorridorSki
         const pos = bay.z + (k === 0 ? 1.36 : k === 1 ? 1.42 : -2.43);
         const alpha = b ? blendAt(z - pos, edge) : 0;
         const opacity = (incoming ? alpha : 1 - alpha) * gain;
-        mesh.visible = !!owner && opacity > 0.001;
+        mesh.visible = !!owner?.props && opacity > 0.001;
         if (!owner || !mesh.visible) continue;
         if (changed || mesh.material.map !== owner.props || mesh.position.z !== pos) {
           const slot =

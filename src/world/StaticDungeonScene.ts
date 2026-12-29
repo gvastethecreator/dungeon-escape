@@ -3361,7 +3361,7 @@ export class StaticDungeonScene {
   }
 
   private scatterBiomeSpriteProps(dungeon: DungeonData): void {
-    if (this.decorDensity <= 0) return;
+    if (this.activeMood.id === "inferno" || this.decorDensity <= 0) return;
 
     const profile = getBiomeDecorationProfile(this.activeMood.id);
     const random = createSeededRandom(`${dungeon.seed}:biome-sprite-props`);

@@ -1,3 +1,5 @@
+import { INFERNO_ROSTER } from "./InfernoRoster";
+import { infernoStalker } from "./InfernoTurns";
 import { biomeTurns } from "./BiomeTurns";
 import { TURN_ATLAS_SIZE, ancientTurns, frontStrip, type TurnSet } from "./AncientTurns";
 import type { DungeonMoodId } from "../systems/DungeonMood";
@@ -117,8 +119,9 @@ function buildEnemyAnimationSets(
   const src = enemyAtlasSrcForMood(id);
   return Object.fromEntries(
     ENEMY_ROSTER.map((kind, index) => {
-      if (id === "ancient") {
-        const turns = ancientTurns(kind);
+      const origin = id === "inferno" ? INFERNO_ROSTER[kind] : id;
+      if (origin === "ancient") {
+        const turns = id === "inferno" ? infernoStalker() : ancientTurns(kind);
         return [
           kind,
           {
@@ -127,7 +130,7 @@ function buildEnemyAnimationSets(
           },
         ];
       }
-      const turns = biomeTurns(id, kind, index);
+      const turns = biomeTurns(origin, kind, index);
       const row = (strike: boolean) => ({
         ...rowAnimation(index * 2 + Number(strike), src),
         kind,

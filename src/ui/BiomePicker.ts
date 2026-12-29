@@ -7,6 +7,7 @@ import {
   mapLanguage,
   type BiomeId,
 } from "../systems/BiomeIdentity";
+import { biomeIconSrc } from "../systems/BiomeUi";
 import { menuCorridor } from "../world/MenuCorridor";
 import { formatTime } from "./copy";
 import { showMetal } from "./Patina";
@@ -95,8 +96,11 @@ export function renderBiomePicker(
     const map = maps[index];
     const unlocked = isBiomeUnlocked(playerProfile, map.id);
     const seconds = unlocked ? mapBest(map.id) : null;
+    // The original sheet ends at Backrooms. Inferno has its own crest.
+    const ids = listBiomeIds();
+    crest.style.backgroundImage = map.id === "inferno" ? 'url("' + biomeIconSrc(map.id) + '")' : "";
     crest.style.backgroundPositionY =
-      (100 * listBiomeIds().indexOf(map.id)) / (maps.length - 1) + "%";
+      map.id === "inferno" ? "50%" : (100 * ids.indexOf(map.id)) / ids.indexOf("backrooms") + "%";
     stops.forEach((stop, i) => stop.setAttribute("aria-current", String(index === i)));
     rank.textContent = String(index + 1).padStart(2, "0") + " / " + maps.length;
     button.setAttribute("aria-disabled", String(!unlocked));

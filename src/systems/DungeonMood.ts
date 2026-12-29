@@ -435,6 +435,42 @@ const MOODS: Record<DungeonMoodId, DungeonMood> = {
     editorWallTint: "rgba(20, 9, 27, 0.43)",
     editorCorridorTint: "rgba(62, 40, 78, 0.35)",
   },
+  inferno: {
+    id: "inferno",
+    get label() {
+      return getBiomeIdentity("inferno").label;
+    },
+    fog: 0x58131b,
+    fogDensity: 0.032,
+    background: 0x110407,
+    hemiSky: 0xd47864,
+    hemiGround: 0x360b11,
+    hemiIntensity: 0.71,
+    keyColor: 0xffc5a6,
+    keyIntensity: 0.59,
+    rimColor: 0xf34334,
+    rimIntensity: 0.36,
+    surfaceTint: 0xffafa0,
+    surfaceStrength: 0.28,
+    mistColor: 0x832233,
+    dustColor: 0xff7440,
+    dustFineColor: 0xe59678,
+    lanternColor: 0xffb071,
+    playerLightScale: 0.95,
+    exposureBias: 0.13,
+    environmentIntensity: 0.24,
+    albedoGain: 1.06,
+    bounceScale: 0.78,
+    keyScale: 0.69,
+    rimScale: 0.68,
+    fogMul: 0.91,
+    iblScale: 0.72,
+    volumeFogMul: 0.58,
+    dustOpacityScale: 0.66,
+    editorFloorTint: "rgba(164, 58, 55, 0.28)",
+    editorWallTint: "rgba(47, 6, 13, 0.4)",
+    editorCorridorTint: "rgba(110, 37, 32, 0.34)",
+  },
   backrooms: {
     id: "backrooms",
     get label() {
@@ -566,7 +602,7 @@ export function moodColorLuminance(hex: number): number {
  * Pick mood from the editor profile or the seed hash.
  * Same seed + same profile always resolves the same look.
  *
- * Seeded NEW GAME runs can resolve every biome, including backrooms (~8%).
+ * Seeded NEW GAME runs keep the pre-Inferno pool, including Backrooms (~8%).
  * Generation profiles only bias the look; they no longer lock out whole biomes.
  */
 export function resolveDungeonMood(

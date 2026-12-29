@@ -25,6 +25,7 @@ export const ecology: Record<BiomeId, ReturnType<typeof profile>> = {
   obsidian: profile(8, 1.9, 3, 0.08, 4, "pillar", "crack"),
   sunken: profile(5, 0.64, 1, 0.07, 5, "pillar", "moss"),
   fungal: profile(3, 1.05, 2, 0.13, 3, "moss", "roots"),
+  inferno: profile(5, 1, 4, 0.22, 2, "bones", "roots"),
   backrooms: profile(9, 1.42, 0, 0.17, 7, "pillar", "debris"),
 };
 export function furnish(

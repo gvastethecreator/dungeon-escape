@@ -52,6 +52,7 @@ const debris: Record<DungeonMoodId, readonly number[]> = {
   grim: [bone, stone, straw],
   sunken: [leaf, rust, stone],
   verdant: [leaf, straw, stone],
+  inferno: [bone, rust, bone],
   backrooms: [paper, glass, stone],
   frost: [ice, stone, bone],
   ash: [stone, straw, rust],

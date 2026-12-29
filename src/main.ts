@@ -1298,7 +1298,7 @@ const runIntroDirector = new RunIntroDirector({
     if (signal.aborted) return;
     if (!dungeon) throw new Error("Could not enter the dungeon.");
     const mood = resolveActiveMood(dungeon).id;
-    setMusicBed(musicTrackForBiome(mood, { gateOpen: false }));
+    setMusicBed(musicTrackForBiome(mood, { gateOpen: playRuntime.state().quest.gateOpen }));
     audio.syncWorld(world.getAudioFrame());
     await arrival.reveal(holdThreshold(mood), signal, controller.getState().cameraMotion);
     if (!signal.aborted) {
@@ -1596,7 +1596,7 @@ function markRendererWarmupReady(
   }
 }
 
-// All eleven maps share these four CPU images (1 MiB total). Bake them
+// All campaign maps share these four CPU images (1 MiB total). Bake them
 // during the initial downloads, without creating any GPU textures.
 async function prepareWaterAndLava() {
   for (const steps of [prepareLiquidBed(false), prepareLiquidBed(true), prepareLava()]) {
