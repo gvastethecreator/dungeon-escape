@@ -144,15 +144,13 @@ body,
   & .key-slot {
     width: 24px;
     height: 40px;
-    &:before {
-      width: 22px;
-      height: 34px;
-      filter: grayscale(1);
-      opacity: 0.32;
+    & canvas {
+      width: 24px;
+      height: 40px;
     }
-    &.is-held:before {
-      opacity: 1;
-      filter: var(--gilding) drop-shadow(0 2px 2px #000);
+    &:not(.is-held) canvas {
+      opacity: 0.48;
+      filter: grayscale(1);
     }
   }
   & .shotgun-status {
@@ -169,7 +167,7 @@ body,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .inventory .key-slot.is-held:before {
+  .inventory .key-slot.is-held canvas {
     animation: none;
   }
 }
@@ -213,9 +211,6 @@ body,
     & .status-chip__icon {
       width: var(--icon);
       height: var(--icon);
-      filter: grayscale(1) brightness(1.45);
-      mask-image: none;
-      object-fit: contain;
     }
     & .status-chip__copy {
       display: flex;
@@ -332,11 +327,6 @@ body,
   & strong {
     font-size: var(--type-label, 24px);
     text-transform: none;
-  }
-  &:after {
-    width: 36px;
-    height: 44px;
-    filter: var(--gilding);
   }
 }
 @media (min-width: 761px) and (pointer: fine) {
@@ -467,9 +457,6 @@ body:has(.map-panel.is-expanded, .folding-plan) .item-break {
   }
   & .end-scoreboard__score dd {
     color: var(--accent);
-  }
-  & .end-treasure i:before {
-    filter: var(--gilding);
   }
   & .end-actions:has(#end-next-biome:disabled) #new-dungeon {
     color: var(--accent);

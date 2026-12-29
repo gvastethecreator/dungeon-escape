@@ -136,7 +136,7 @@ body.is-booting:has(#boot-screen:not([hidden], .is-done)):not(:has(.threshold))
    Rasterize the key images and count separately from their fading rail.
    Combining them stalls Chromium's first raster flush on control handoff. */
 .play-hud :is(.inventory, .run-timer, .play-progress),
-.play-hud .key-slot:before,
+.play-hud .key-slot canvas,
 .inventory #key-count {
   will-change: transform;
 }

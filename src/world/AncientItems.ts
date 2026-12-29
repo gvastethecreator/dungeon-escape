@@ -52,6 +52,10 @@ export function ancientItemModel(kind: AncientItem) {
   return root;
 }
 
+export function supplyModel(kind: Supply): THREE.Group {
+  return ancientItemModel(kind);
+}
+
 // One living heart per map. Reuse the prepared anatomy and its atlas.
 export function abandonedHeartModel() {
   const root = ancientItemModel("resolve");
@@ -70,8 +74,12 @@ export function ancientBreakSample() {
 
 // Local positions reassemble the intact mesh. Each origin is the center
 // of its fragment. The atlas and fragment geometry stay shared.
-export function ancientItemPieces(kind: AncientItem) {
-  return Array.from({ length: 6 }, (_, i) => instance(kind, `${kind}-piece-${i + 1}`));
+export function ancientItemPieces(kind: AncientItem, material: THREE.MeshStandardMaterial) {
+  return Array.from({ length: 6 }, (_, i) => {
+    const piece = part(kind + "-piece-" + (i + 1)).clone();
+    piece.material = material;
+    return piece;
+  });
 }
 
 // Non-Ancient powers keep their pulsing spill and reveal cues. These meshes

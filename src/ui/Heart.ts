@@ -86,17 +86,6 @@ export class Heart {
     this.ctx.imageSmoothingEnabled = false;
   }
 
-  makePickupIcon() {
-    const icon = document.createElement("canvas");
-    icon.width = SIZE;
-    icon.height = HEIGHT;
-    icon.setAttribute("aria-hidden", "true");
-    icon
-      .getContext("2d")!
-      .drawImage(this.sheet, Ink.Full * SIZE, 0, SIZE, HEIGHT, 0, 0, SIZE, HEIGHT);
-    return icon;
-  }
-
   hit(kind: Wound) {
     this.wound = kind;
   }

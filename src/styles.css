@@ -2051,51 +2051,6 @@ body {
   --vista-focus: 57% 44%;
   --vista: url("/assets/ui/biome-screens/verdant-main.webp");
 }
-.pickup-feedback[data-kind="annihilation-pulse"] {
-  --token: url("/assets/ui/pickup-icons/annihilation-pulse.webp");
-}
-.pickup-feedback[data-kind="clarity"] {
-  --token: url("/assets/ui/pickup-icons/clarity.webp");
-}
-.pickup-feedback[data-kind="cull-brand"] {
-  --token: url("/assets/ui/pickup-icons/cull-brand.webp");
-}
-.pickup-feedback[data-kind="flask"] {
-  --token: url("/assets/ui/pickup-icons/flask.webp");
-}
-.pickup-feedback[data-kind="frenzy-curse"] {
-  --token: url("/assets/ui/pickup-icons/frenzy-curse.webp");
-}
-.pickup-feedback[data-kind="gloom-curse"] {
-  --token: url("/assets/ui/pickup-icons/gloom-curse.webp");
-}
-.pickup-feedback[data-kind="luminous-ward"] {
-  --token: url("/assets/ui/pickup-icons/luminous-ward.webp");
-}
-.pickup-feedback[data-kind="map"] {
-  --token: url("/assets/ui/pickup-icons/map.webp");
-}
-.pickup-feedback[data-kind="mirror-curse"] {
-  --token: url("/assets/ui/pickup-icons/mirror-curse.webp");
-}
-.pickup-feedback[data-kind="mobility"] {
-  --token: url("/assets/ui/pickup-icons/mobility.webp");
-}
-.pickup-feedback[data-kind="phoenix-egg"] {
-  --token: url("/assets/ui/pickup-icons/phoenix-egg.webp");
-}
-.pickup-feedback[data-kind="slow-curse"] {
-  --token: url("/assets/ui/pickup-icons/slow-curse.webp");
-}
-.pickup-feedback[data-kind="spin-curse"] {
-  --token: url("/assets/ui/pickup-icons/spin-curse.webp");
-}
-.pickup-feedback[data-kind="swarm-curse"] {
-  --token: url("/assets/ui/pickup-icons/swarm-curse.webp");
-}
-.pickup-feedback[data-kind="time-freeze"] {
-  --token: url("/assets/ui/pickup-icons/time-freeze.webp");
-}
 /* Walking the floor */
 .play-hud {
   /* Keep the HUD near the centre on ultrawide displays, independent of CSS zoom. */
@@ -2185,8 +2140,7 @@ body {
   width: 46px;
   height: 46px;
   image-rendering: pixelated;
-  filter: grayscale(1) var(--old-metal);
-  mask-image: linear-gradient(#0004 var(--spent), black var(--spent));
+  flex: none;
 }
 .status-chip:not([hidden]) {
   animation: surface-in 0.6s ease-out;
@@ -2201,6 +2155,9 @@ body {
 }
 .status-chip {
   --spent: attr(data-spent type(<percentage>), 0%);
+}
+.play-hud:has(.map-panel.is-expanded) .status-chip__icon {
+  mask-image: linear-gradient(#000a var(--spent), black var(--spent));
 }
 .status-chip__copy {
   display: flex;
@@ -2301,33 +2258,26 @@ body {
   width: 40px;
   height: 56px;
 }
-[data-key="bone"] {
-  --token: url("/assets/ui/relicario/key0.webp");
+/* The canvas is a viewport into the shared 3D item scene. */
+.status-chip__icon,
+.inventory canvas,
+.end-treasure canvas,
+.pickup-feedback > canvas,
+.break-fragment {
+  image-rendering: auto;
+  pointer-events: none;
 }
-[data-key="iron"] {
-  --token: url("/assets/ui/relicario/key1.webp");
-}
-[data-key="eye"] {
-  --token: url("/assets/ui/relicario/key2.webp");
-}
-[data-key="crown"] {
-  --token: url("/assets/ui/relicario/key3.webp");
-}
-.key-slot:before,
-.end-treasure i:before {
-  content: "";
+.key-slot canvas,
+.end-treasure canvas {
   width: 32px;
   height: 48px;
-  background: var(--token) center/contain no-repeat;
-  image-rendering: pixelated;
-  filter: var(--old-metal);
 }
-.key-slot.is-held:before,
-.end-treasure i:before {
-  filter: var(--old-metal) drop-shadow(0 1px 2px #170d09);
+.key-slot.is-held canvas,
+.end-treasure canvas {
+  opacity: 1;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduce]) .end-treasure i:before {
+  :root:not([data-reduce]) .end-treasure canvas {
     animation: fall 0.23s steps(8);
   }
 }
@@ -2338,7 +2288,7 @@ body {
   }
   80% {
     translate: 0 6px;
-    filter: var(--old-metal);
+    filter: brightness(1.2);
   }
 }
 .shotgun-status {
@@ -2366,11 +2316,7 @@ body {
   margin-left: 4px;
 }
 [data-shotgun="false"] #shotgun-value:before {
-  content: "";
-  width: 12px;
-  height: 26px;
-  background: url("/assets/ui/relicario/shell.webp") center/contain no-repeat;
-  margin-right: 0;
+  content: none;
 }
 [data-shotgun="false"] #shotgun-value:not([data-spare="0"]):after {
   content: attr(data-spare);
@@ -2387,8 +2333,10 @@ body {
 #shotgun-value i {
   width: 14px;
   height: 32px;
-  filter: var(--old-metal);
-  background: url("/assets/ui/relicario/shell.webp") center/contain no-repeat;
+  & canvas {
+    width: 100%;
+    height: 100%;
+  }
 }
 #shotgun-value[data-rounds="1"] i:nth-child(n + 2),
 #shotgun-value[data-rounds="2"] i:nth-child(n + 3),
@@ -2396,6 +2344,9 @@ body {
 #shotgun-value[data-rounds="4"] i:nth-child(n + 5),
 #shotgun-value[data-rounds="5"] i:nth-child(n + 6) {
   display: none;
+}
+[data-shotgun="false"] #shotgun-value[data-rounds] i:first-child {
+  display: block;
 }
 .map-panel {
   right: 0;
@@ -2549,38 +2500,17 @@ body:has(.item-break:not([hidden]) .break-fragment) {
   font-size: 17px;
   grid-column: 2;
 }
-.pickup-feedback:after {
-  content: "";
-  grid-area: 1/1/3/2;
-  width: 52px;
-  height: 60px;
-  background: var(--token, url("/assets/ui/relicario/gate.webp")) center/contain no-repeat;
-}
 .pickup-feedback > canvas {
+  grid-area: 1/1/3/2;
+  width: 60px;
+  height: 60px;
+}
+.pickup-feedback[data-kind="notice"] > canvas {
   display: none;
 }
-.pickup-feedback[data-kind="abandoned-heart"] > canvas {
-  display: block;
-  grid-area: 1/1/3/2;
-  width: 36px;
-  height: 44px;
-}
-.pickup-feedback[data-kind="abandoned-heart"]:after,
-.pickup-feedback.model-label:not([data-kind="flask"]):after {
-  content: none;
-}
-.pickup-feedback.model-label:not([data-kind="abandoned-heart"], [data-kind="flask"])
-  :is(strong, small) {
-  grid-column: 1 / -1;
+.pickup-feedback[data-kind="notice"] :is(strong, small) {
+  grid-column: 1/-1;
   text-align: center;
-}
-.pickup-feedback[data-kind="hand-torch"] {
-  --token: url("/assets/ui/relicario/torch.webp");
-}
-.pickup-feedback[data-kind="shell"],
-.pickup-feedback[data-kind="shell-box"],
-.pickup-feedback[data-kind="shotgun"] {
-  --token: url("/assets/ui/relicario/shell.webp");
 }
 .app-shell:has(.map-panel.is-expanded)
   :is(.reticle, .interaction-prompt, .play-objective, .pickup-feedback) {
@@ -3227,9 +3157,10 @@ body:has(.item-break:not([hidden]) .break-line:not(:empty)) .pickup-feedback {
 }
 .break-fragment {
   position: absolute;
-  inset: 0;
-  background: center/contain no-repeat;
-  image-rendering: pixelated;
+  width: 200%;
+  height: 240%;
+  left: -50%;
+  top: -34%;
 }
 /* Automatic submissions keep their status and recovery action. */
 .end-leaderboard-form:has(#leaderboard-name:disabled) {
@@ -3272,8 +3203,7 @@ body:has(.item-break:not([hidden]) .break-line:not(:empty)) .pickup-feedback {
 .map-panel.is-expanded:after,
 .folding-plan:after,
 .mouse:before,
-.uc-slip:before,
-.pickup-feedback:after {
+.uc-slip:before {
   filter: var(--old-metal);
 }
 .options-toggle.is-active .options-toggle__value {

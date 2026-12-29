@@ -1,9 +1,10 @@
+import type { ItemModels } from "./ItemModels";
 import { motionPreference } from "../game/MotionPreference";
 import { mapLanguage } from "../systems/BiomeIdentity";
 import { lootName } from "./copy";
 import * as THREE from "three";
-import { ancientItemPieces, isAncientItem, type AncientItem } from "../world/AncientItems";
-import { ITEM_RULES, RELICS, type Relic, type Supply } from "../game/ItemRules";
+import { ancientItemPieces, isAncientItem } from "../world/AncientItems";
+import { ITEM_RULES, RELICS, type Relic } from "../game/ItemRules";
 import type { DungeonWorld } from "../world/DungeonWorld";
 import type { GameAudio } from "../audio/GameAudio";
 
@@ -11,7 +12,7 @@ const breakables = {
   ...RELICS,
   "shell-box": ["Shell Box", "paper", null],
 } as const;
-type Breakable = Relic | Exclude<Supply, "shell">;
+type Breakable = keyof typeof breakables;
 
 // Provisional material Foley from the local library. No additional audio graph.
 const sounds = {
@@ -30,15 +31,6 @@ const clocks = [
   ["clarity", "fogClearRemaining"],
   ["cull-brand", "cullBrandRemaining"],
 ] as const;
-const shards = [
-  "0 0,55% 0,43% 28%,54% 47%,0 32%",
-  "55% 0,100% 0,100% 28%,54% 47%,43% 28%",
-  "0 32%,54% 47%,29% 64%,0 71%",
-  "54% 47%,100% 28%,100% 74%,72% 62%",
-  "0 71%,29% 64%,54% 47%,45% 100%,0 100%",
-  "54% 47%,72% 62%,100% 74%,100% 100%,45% 100%",
-];
-
 function element(parent: HTMLElement, cls: string) {
   const node = document.createElement("div");
   node.className = cls;
@@ -46,24 +38,80 @@ function element(parent: HTMLElement, cls: string) {
   return node;
 }
 
-function preparePieces(kind: AncientItem) {
-  return ancientItemPieces(kind).map((mesh) => {
-    mesh.castShadow = false;
-    mesh.material.emissiveIntensity = 2;
-    return { mesh, start: mesh.position.clone(), scale: mesh.scale.clone() };
+// The medallion and glass flask have no authored cuts. Divide their
+// triangles into six sectors in model space. Keep every face, UV, normal
+// and material, including the separate glass, cage and liquid.
+function split(source: THREE.Group) {
+  const center = new THREE.Box3().setFromObject(source, true).getCenter(new THREE.Vector3());
+  const p = new THREE.Vector3(),
+    mid = new THREE.Vector3();
+  const sectors = Array.from({ length: 6 }, () => new THREE.Group());
+  const bounds = sectors.map(() => new THREE.Box3());
+  source.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+    const geometry = child.geometry as THREE.BufferGeometry;
+    const pos = geometry.getAttribute("position");
+    const indices = sectors.map(() => [] as number[]);
+    const index = (i: number) => (geometry.index ? geometry.index.getX(i) : i);
+    for (let i = 0; i < (geometry.index?.count ?? pos.count); i += 3) {
+      mid.setScalar(0);
+      for (let j = 0; j < 3; j++)
+        mid.add(p.fromBufferAttribute(pos, index(i + j)).applyMatrix4(child.matrixWorld));
+      mid.multiplyScalar(1 / 3).sub(center);
+      const angle = Math.atan2(mid.y, mid.x) + Math.PI;
+      indices[Math.floor((angle * 3) / Math.PI) % 6]!.push(index(i), index(i + 1), index(i + 2));
+    }
+    indices.forEach((faces, i) => {
+      if (!faces.length) return;
+      for (const index of faces)
+        bounds[i]!.expandByPoint(p.fromBufferAttribute(pos, index).applyMatrix4(child.matrixWorld));
+      const cut = new THREE.BufferGeometry();
+      for (const [name, attribute] of Object.entries(geometry.attributes))
+        cut.setAttribute(name, attribute);
+      cut.setIndex(faces);
+      const piece = new THREE.Mesh(cut, child.material);
+      piece.applyMatrix4(child.matrixWorld);
+      sectors[i]!.add(piece);
+    });
   });
+  return sectors.map((group, i) => {
+    const part = new THREE.Group();
+    part.position.copy(bounds[i]!.getCenter(p)).sub(center);
+    group.position.copy(p).negate();
+    part.add(group);
+    return part;
+  });
+}
+
+function preparePieces(models: ItemModels, kind: Exclude<Breakable, "shotgun">, ancient: boolean) {
+  const sculpted = isAncientItem(kind) && (kind !== "resolve" || ancient);
+  const source = models.solid(kind);
+  const size = new THREE.Box3().setFromObject(source, true).getSize(new THREE.Vector3());
+  const pieces = sculpted
+    ? ancientItemPieces(
+        kind,
+        (source.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>)
+          .material,
+      )
+    : split(source);
+  const scale = 0.88 / Math.max(size.x, size.y);
+  return pieces.map((mesh) => ({
+    mesh,
+    start: mesh.position.clone().multiplyScalar(scale),
+    scale: mesh.scale.clone().multiplyScalar(scale),
+  }));
 }
 
 export class ItemBreaks {
   private readonly root = element(document.body, "item-break");
   private readonly line = element(this.root, "break-line");
   private readonly pieces = element(this.root, "break-pieces");
-  private readonly chips = shards.map((clip) => {
-    const chip = document.createElement("div");
-    chip.className = "break-fragment";
-    chip.style.clipPath = "polygon(" + clip + ")";
-    return chip;
-  });
+  private readonly canvas = document.createElement("canvas");
+  get current() {
+    return this.parts && !this.root.hidden
+      ? { canvas: this.canvas, model: this.fragments }
+      : undefined;
+  }
   ancient = false;
   private readonly pending: { kind: Breakable; ancient: boolean }[] = [];
   private readonly fragments = new THREE.Group();
@@ -75,6 +123,16 @@ export class ItemBreaks {
   private age = 0;
   private breaking = false;
 
+  dispose() {
+    for (const model of this.models.values())
+      for (const { mesh } of model)
+        if (mesh instanceof THREE.Group)
+          mesh.traverse((part) => {
+            if (part instanceof THREE.Mesh) part.geometry.dispose();
+          });
+    this.models.clear();
+  }
+
   private readonly previous = new Float32Array(clocks.length);
   private shown?: Breakable;
   private left = 0;
@@ -84,14 +142,13 @@ export class ItemBreaks {
 
   private breakSoundDelay = 0;
   constructor(
+    private readonly items: ItemModels,
     private readonly audio: GameAudio,
     private readonly onBreak: () => void,
   ) {
     this.line.setAttribute("role", "status");
     this.pieces.setAttribute("aria-hidden", "true");
-    for (const kind of Object.keys(breakables)) {
-      if (kind !== "resolve" && isAncientItem(kind)) this.models.set(kind, preparePieces(kind));
-    }
+    this.canvas.className = "break-fragment";
   }
   reset(world: DungeonWorld) {
     this.previous.fill(0);
@@ -104,22 +161,8 @@ export class ItemBreaks {
     this.line.textContent = "";
     this.draw();
   }
-  // Keep real cut surfaces in the scene, below the reticle and above the caption.
-  present(scene: THREE.Object3D, camera: THREE.PerspectiveCamera) {
-    if (!this.parts || this.root.hidden) {
-      this.fragments.removeFromParent();
-      return;
-    }
-    const group = this.fragments;
-    if (group.parent !== scene) scene.add(group);
-    const d = 0.29,
-      half = d * Math.tan((camera.fov * Math.PI) / 360);
-    group.position
-      .set(0, -0.51 * half, -d)
-      .applyQuaternion(camera.quaternion)
-      .add(camera.position);
-    group.quaternion.copy(camera.quaternion);
-    group.scale.setScalar(half * 0.94);
+  private present() {
+    if (!this.parts) return;
     const reduced = motionPreference.matches;
     if (!this.breaking)
       this.opening = reduced
@@ -139,8 +182,8 @@ export class ItemBreaks {
       mesh.scale.copy(scale).multiplyScalar(this.breaking ? 1 - fade : 1);
       const sign = start.x < 0 ? -1 : 1;
       if (this.breaking) {
-        mesh.position.x += sign * flight * this.spread * (0.1 + 0.02 * i);
-        if (!reduced) mesh.position.y += 0.36 * t - 1.48 * t * t;
+        mesh.position.x += sign * flight * this.spread * (0.11 + 0.022 * i);
+        if (!reduced) mesh.position.y += 0.5 * t - 1.78 * t * t;
       }
       mesh.rotation.set(spread * (i - 2) * 0.46, spread * sign * 1.42, -spread * sign * 1.8);
     }
@@ -156,7 +199,7 @@ export class ItemBreaks {
     this.shown = kind;
     this.pieces.replaceChildren();
     if (!kind) return;
-    const [, material, icon] = breakables[kind];
+    const [, material] = breakables[kind];
     const spread = {
       glass: 1.32,
       stone: 0.53,
@@ -175,56 +218,19 @@ export class ItemBreaks {
       leather: 710,
       steel: 460,
     }[material];
-    const model = ancient && kind !== "resolve" && this.models.get(kind);
-    if (model) {
-      this.spread = spread;
-      this.duration = fall / 1000;
-      this.parts = model;
-      for (const { mesh } of model) this.fragments.add(mesh);
-      return;
+    if (kind === "shotgun") return;
+    const id = kind === "resolve" && ancient ? "ancient-heart" : kind;
+    let model = this.models.get(id);
+    if (!model) {
+      model = preparePieces(this.items, kind, ancient);
+      this.models.set(id, model);
     }
-    if (!icon) return;
-    this.pieces.append(...this.chips);
-    for (const [i, part] of this.chips.entries()) {
-      for (const animation of part.getAnimations()) animation.cancel();
-      part.style.transform = "";
-      part.style.backgroundImage = "url(/assets/ui/pickup-icons/" + icon + ".webp)";
-      const dx = (i % 2 ? 1 : -1) * (i < 2 ? 24 : 38);
-      const dy = (Math.floor(i / 2) - 1) * 30;
-      const move = (n: number, y: number) =>
-        "translate(" +
-        Math.round(dx * n * spread) +
-        "px," +
-        Math.round(dy * n + y) +
-        "px) rotate(" +
-        Math.round(dx * n) +
-        "deg)";
-      if (this.left > 0 && !motionPreference.matches) {
-        part.animate(
-          [
-            { transform: move(0.08, 0) },
-            { transform: move(0.16, -5), offset: 0.18 },
-            { transform: move(0.9, -12), offset: 0.46 },
-            { transform: move(material === "paper" ? 0.42 : 1.36, 22), opacity: 1, offset: 0.68 },
-            { transform: move(1.8, 188), opacity: 0 },
-          ],
-          { duration: fall + i * 27, fill: "forwards" },
-        );
-      } else if (motionPreference.matches) {
-        part.style.transform = move(this.left ? 0.38 : 0.085, 0);
-        if (this.left)
-          part.animate([{ opacity: 1 }, { opacity: 0 }], {
-            delay: 920,
-            duration: 550,
-            fill: "forwards",
-          });
-      } else
-        part.animate([{ transform: move(0.016, 0) }, { transform: move(0.094, 0) }], {
-          duration: ITEM_RULES.warning * 1000,
-          fill: "forwards",
-          easing: "steps(5)",
-        });
-    }
+    this.spread = spread;
+    this.duration = fall / 1000;
+    this.parts = model;
+    for (const { mesh } of model) this.fragments.add(mesh);
+    this.pieces.append(this.canvas);
+    this.present();
   }
   queue(kind: Breakable) {
     this.pending.push({ kind, ancient: this.ancient });
@@ -252,7 +258,7 @@ export class ItemBreaks {
       1550,
     );
     if ((kind === "phoenix-egg" && !ancient) || kind === "shotgun") {
-      this.draw();
+      this.draw(kind);
       return;
     }
     if (kind !== "resolve" && kind !== "annihilation-pulse" && kind !== "shell-box")
@@ -278,6 +284,7 @@ export class ItemBreaks {
     if (this.root.hidden) this.root.hidden = false;
     this.age += delta;
     this.advance(delta);
+    this.present();
     if (this.breakSoundDelay > 0) {
       this.breakSoundDelay = Math.max(0, this.breakSoundDelay - delta);
       if (!this.breakSoundDelay) this.audio.playShotgunBreak();

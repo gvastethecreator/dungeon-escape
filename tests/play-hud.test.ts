@@ -28,7 +28,26 @@ describe("Play HUD structure (Relicario)", () => {
     expect(host).toContain('id="shotgun-value"');
     expect(host).toContain('id="mobility-status"');
     expect(host).toContain('id="mobility-value"');
-    expect(host).toContain("/assets/ui/pickup-icons/mobility.webp");
+    expect(host).not.toContain("/assets/ui/pickup-icons/");
+    expect(
+      [...host.matchAll(/<canvas\s+class="status-chip__icon"\s+data-item="([\w-]+)"/g)].map(
+        (m) => m[1],
+      ),
+    ).toEqual([
+      "time-freeze",
+      "luminous-ward",
+      "annihilation-pulse",
+      "cull-brand",
+      "phoenix-egg",
+      "mobility",
+      "clarity",
+      "slow-curse",
+      "frenzy-curse",
+      "gloom-curse",
+      "swarm-curse",
+      "mirror-curse",
+      "spin-curse",
+    ]);
     expect(host).not.toContain("/assets/ui/stone-icons/");
     expect(host).toContain('id="slow-curse-status"');
     expect(host).toContain('id="frenzy-curse-status"');
@@ -170,7 +189,7 @@ describe("Play HUD structure (Relicario)", () => {
     const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
     expect(css).toContain(".play-vitals:is(.recent, .is-low)");
     expect(css).toContain('.play-vitals[data-damage-kind="fire"]');
-    expect(css).toContain(".key-slot.is-held:before");
+    expect(css).toContain(".key-slot.is-held canvas");
     expect(css).toContain(".play-progress");
     expect(css).toMatch(/\.run-timer\s*\{[^}]*top:[^}]*right:[^}]*text-shadow:/);
     expect(css).toContain(".status-chip");

@@ -20,7 +20,7 @@
     #shotgun-value i:nth-child(6) {
       --seat: 5;
     }
-    .key-slot.is-held:before {
+    .key-slot.is-held canvas {
       animation: key-catch 410ms ease-out;
     }
   }
@@ -34,7 +34,7 @@
   52% {
     translate: -2px 5px;
     rotate: -9deg;
-    filter: var(--old-metal) brightness(2.4);
+    filter: brightness(1.4);
   }
   76% {
     translate: 0 -3px;
@@ -49,7 +49,7 @@
   48% {
     translate: 0 7px;
     rotate: 11deg;
-    filter: var(--old-metal) brightness(2.6);
+    filter: brightness(1.5);
   }
   73% {
     translate: 0 -4px;

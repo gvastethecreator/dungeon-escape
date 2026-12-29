@@ -2,6 +2,7 @@ import { confirmLeave, leavePrompt } from "./ui/LeaveRun";
 import { motionPreference } from "./game/MotionPreference";
 import { pickupSessionEffects } from "./game/PickupSessionEffects";
 import { RELICS } from "./game/ItemRules";
+import { ItemModels } from "./ui/ItemModels";
 import { ItemBreaks } from "./ui/ItemBreaks";
 import { recordMapBest } from "./game/MapBest";
 import { mapResults, showMapResults } from "./ui/MapResults";
@@ -126,6 +127,8 @@ import { setShellInteraction } from "./ui/ShellInteraction";
 
 /** Play renderer surface used by the host after backend selection. */
 export type PlayHostRenderer = DungeonRenderer & {
+  getClearAlpha(): number;
+  setClearAlpha(alpha: number): void;
   initTexture(texture: THREE.Texture): void;
   copyTextureToTexture: THREE.WebGLRenderer["copyTextureToTexture"];
   backend?: {
@@ -457,7 +460,10 @@ const compositeReady =
 // applies the biome intensity when the mood arrives, regardless of order.
 const initialEnvironment = webGlRenderer ? lighting.bindEnvironment(renderer) : undefined;
 if (shellDescent()) await yieldMapLoadFrame();
-const itemBreaks = new ItemBreaks(audio, () => playView.feedback.impact(0.32, 0.018, -0.65));
+const itemModels = new ItemModels(world);
+const itemBreaks = new ItemBreaks(itemModels, audio, () =>
+  playView.feedback.impact(0.32, 0.018, -0.65),
+);
 const reloadHint = createReloadHint(elements.shotgunStatus);
 const powerMoment = new PowerMoment(povPost.power);
 const displayLab = createDisplayPostFxLab({
@@ -1712,6 +1718,7 @@ async function preparePlayDraw(current: () => boolean, onLinked?: () => void) {
   // for the real depth pass before the first torch appears.
   playView.setWarmupVisible(true);
   keyCamera.warm(renderer, scene, world, camera);
+  itemModels.draw(renderer, itemBreaks, 0);
   povPost.warmup(renderer, scene, camera);
 }
 
@@ -2044,7 +2051,7 @@ function applyDungeonMood(nextDungeon: DungeonData): ReturnType<typeof resolveDu
     runMetal(mood.id);
   }
   itemBreaks.ancient = mood.id === "ancient";
-  elements.pickupFeedback.classList.toggle("model-label", itemBreaks.ancient);
+  itemModels.reset();
   lighting.applyMood(mood);
   povPost.setMood(mood.id);
   playView.setMood(mood);
@@ -4272,7 +4279,7 @@ function frame(now: number): void {
       fade.style.opacity = String(cover);
     }
     itemBreaks.frame(running ? delta : 0, world, false, true);
-    itemBreaks.present(passage?.worldSpace ?? scene, walk.camera);
+    itemModels.draw(renderer, itemBreaks, running ? delta : 0, true);
     povPost.render(renderer, passage?.scene ?? scene, walk.camera);
     threeRenderCount += 1;
     if (!walk.active && !walk.continueRun()) crossed(walk.final);
@@ -4516,7 +4523,7 @@ function frame(now: number): void {
     powerMoment.step(camera, world, steppedUpdate, handsActive ? delta : 0, reducedMotion, inWorld);
   if (!crossing) itemBreaks.frame(frameDelta, world, handsActive, false);
   reloadHint(frameDelta, world, handsActive && !crossing);
-  itemBreaks.present(scene, camera);
+
   if (crossing) {
     if (!pause.open && !document.hidden) {
       playView.feedback.advance(frameDelta, reducedMotion, mapper, audio, world);
@@ -4635,6 +4642,7 @@ function frame(now: number): void {
   else keyCamera.hide();
   world.updateSight(simulationActive || crossing || flightView ? camera : null);
 
+  if (inWorld) itemModels.draw(renderer, itemBreaks, frameDelta);
   if (tools?.used) tools.scope.before();
   povPost.render(renderer, scene, camera);
   keyCamera.present(renderer);
@@ -4679,6 +4687,8 @@ window.addEventListener("pagehide", (event) => {
   playRuntime.dispose();
   textureRegistry.clear();
   heart.mount.dispose();
+  itemBreaks.dispose();
+  itemModels.dispose();
   keyCamera.dispose();
   povPost.dispose();
   lighting.dispose();

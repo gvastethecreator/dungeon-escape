@@ -48,13 +48,13 @@ export function keyBurst(biome: BiomeId, material: T.MeshBasicMaterial) {
     (_, i) => 0.5 + 0.5 * Math.sin(i * 71.31 + Math.cos(i * 5.88) * 4),
   );
   const tip = new T.Vector3();
-  const anchor = new T.Vector3();
   const end = new T.Vector3();
   const start = new T.Vector3();
   const axis = new T.Vector3(),
     normal = new T.Vector3(),
     binormal = new T.Vector3();
-  const worldUp = new T.Vector3(0, 1, 0);
+  const previousAxis = new T.Vector3();
+  const transport = new T.Quaternion();
   const corners = Array.from({ length: 6 }, () => new T.Vector3());
   function grain(
     x: number,
@@ -107,9 +107,12 @@ export function keyBurst(biome: BiomeId, material: T.MeshBasicMaterial) {
     const length = axis.length();
     if (length < 0.035) return;
     axis.normalize();
-    normal.crossVectors(axis, worldUp);
-    if (normal.lengthSq() < 0.001) normal.set(1, 0, 0);
-    normal.normalize();
+    // Parallel transport keeps each strand on its own side when the
+    // moving hand crosses vertical or swings behind the socket.
+    if (!previousAxis.lengthSq()) normal.set(1, 0, 0);
+    else normal.applyQuaternion(transport.setFromUnitVectors(previousAxis, axis));
+    normal.addScaledVector(axis, -normal.dot(axis)).normalize();
+    previousAxis.copy(axis);
     binormal.crossVectors(axis, normal);
     for (let k = 0; k < (power === 4 ? 3 : power >= 2 ? 2 : 1); k++) {
       for (let j = 0; j <= steps; j++) {
@@ -134,19 +137,35 @@ export function keyBurst(biome: BiomeId, material: T.MeshBasicMaterial) {
       }
     }
   }
-  function play(t: number, power: number, position: T.Vector3, reduced: boolean) {
+  function play(
+    t: number,
+    power: number,
+    position: T.Vector3,
+    reduced: boolean,
+    connected: number,
+  ) {
     root.visible = !reduced && t < 1;
-    if (!root.visible) return;
+    if (!root.visible) {
+      previousAxis.setScalar(0);
+      return;
+    }
     const release = smooth(t, 0.11, 0.35);
     const launch = smooth(t, 0.61, 0.96);
-    if (t < 0.62) anchor.copy(position);
-    start.set(0, 0.98, 0).lerp(anchor, launch);
+    start.set(0, 0.98, 0).lerp(position, launch);
     end.copy(position);
     // A dash can leave the stand several metres behind. Break the tether
     // from that end so it cannot stretch across the player's whole view.
     const span = start.distanceTo(end);
-    if (span > 1.65) start.lerp(end, 1 - 1.65 / span);
-    thread(t, power, smooth(t, 0.06, 0.21) * (1 - smooth(t, 0.82, 1)) * 0.63);
+    if (span > 1.35) start.lerp(end, 1 - (1.35 + 0.3 * Math.tanh((span - 1.35) / 0.3)) / span);
+    thread(
+      t,
+      power,
+      smooth(t, 0.06, 0.21) *
+        (1 - smooth(t, 0.82, 1)) *
+        0.63 *
+        connected *
+        smooth(span, 0.035, 0.18),
+    );
     const total = 16 + power * 9 + (power === 4 ? 20 : 0);
     for (let i = 0; i < total; i++) {
       const b = seed[i],
@@ -170,7 +189,7 @@ export function keyBurst(biome: BiomeId, material: T.MeshBasicMaterial) {
           .lerp(start, drift * 0.76)
           .addScaledVector(normal, Math.sin(a) * age * 0.35)
           .addScaledVector(binormal, Math.cos(a) * age * 0.32);
-      else if (wind) tip.lerp(position, drift * 0.8 * release);
+      else if (wind) tip.lerp(position, drift * 0.8 * release * connected);
       const glint = 1 + 0.88 * Math.exp(-Math.abs(age - 0.21 - 0.12 * b) * 17);
       const scale = (0.006 + c * 0.009) * (1 + power * 0.085) * Math.sin(Math.PI * age) * glint;
       grain(

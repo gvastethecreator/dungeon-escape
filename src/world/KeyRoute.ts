@@ -55,16 +55,21 @@ const lead = new Vector3(),
 
 export class KeyRoute {
   private readonly bends = points(128);
-  private readonly path = points(this.bends.length * 6);
-  private readonly lengths = new Float32Array(this.path.length);
+  private readonly path = points(this.bends.length * 9);
+  private readonly lengths = new Float64Array(this.path.length);
+  private readonly tangents = points(this.path.length);
   private count = 0;
   length = 0;
-  private add(p: Vector3) {
+  private add(p: Vector3, tangent?: Vector3) {
     if (this.count) {
       const distance = this.path[this.count - 1]!.distanceTo(p);
       if (distance < 0.0001) return;
       this.length += distance;
     }
+    const direction = this.tangents[this.count]!;
+    if (tangent) direction.copy(tangent);
+    else if (this.count) direction.subVectors(p, this.path[this.count - 1]!).normalize();
+    if (this.count === 1) this.tangents[0]!.subVectors(p, this.path[0]!).normalize();
     this.lengths[this.count] = this.length;
     this.path[this.count++]!.copy(p);
   }
@@ -97,7 +102,11 @@ export class KeyRoute {
     }
     if (!clear.clear(front, lock.x, lock.z, radius, true)) return false;
     // Don't loop back to the approach marker on a short throw.
-    if (start.distanceTo(lock) > 2 || !clear.clear(start, lock.x, lock.z, radius, true))
+    if (
+      (start.distanceTo(lock) > 2 &&
+        sample.subVectors(front, start).dot(next.subVectors(lock, front)) > 0) ||
+      !clear.clear(start, lock.x, lock.z, radius, true)
+    )
       bends[n++]!.copy(front);
     else n = 2;
     bends[n++]!.copy(lock);
@@ -129,6 +138,7 @@ export class KeyRoute {
         c = bends[i + 1]!;
       const before = a.distanceTo(b),
         after = b.distanceTo(c);
+      if (before < 0.0001 || after < 0.0001) continue;
       let cut = Math.min(before * 0.45, after * 0.45, 1.55);
       // Validate each chord of the quadratic, including thin scenery between samples.
       while (cut > 0.02) {
@@ -136,10 +146,10 @@ export class KeyRoute {
         right.lerpVectors(b, c, cut / after);
         const count = this.count,
           length = this.length;
-        this.add(left);
+        this.add(left, next.subVectors(b, a).normalize());
         let safe = true;
-        for (let j = 1; j <= 5; j++) {
-          const u = j / 5;
+        for (let j = 1; j <= 8; j++) {
+          const u = j / 8;
           sample
             .copy(left)
             .multiplyScalar((1 - u) ** 2)
@@ -149,20 +159,40 @@ export class KeyRoute {
             safe = false;
             break;
           }
-          this.add(sample);
+          // Shared unit tangents give adjacent arc-length spans the same
+          // velocity. Limit the cubic hull to the swept chord's spare 2 cm.
+          next.subVectors(b, left).lerp(lane.subVectors(right, b), u).normalize();
+          const previous = this.path[this.count - 1]!;
+          const chord = lane.subVectors(sample, previous);
+          const span = chord.length();
+          chord.normalize();
+          if (
+            span *
+              Math.max(chord.distanceTo(next), chord.distanceTo(this.tangents[this.count - 1]!)) >
+            0.054
+          ) {
+            safe = false;
+            break;
+          }
+          this.add(sample, next);
         }
         if (safe) break;
         this.count = count;
         this.length = length;
         cut *= 0.5;
       }
-      if (cut <= 0.02) this.add(b);
+      if (cut <= 0.02) {
+        // A pinch with no safe rounding comes to rest at the vertex.
+        this.add(b, next.setScalar(0));
+      }
     }
     this.add(lock);
     return true;
   }
 
   at(distance: number, out: Vector3) {
+    if (distance <= 0 || this.count === 1) return out.copy(this.path[0]!);
+    if (distance >= this.length) return out.copy(this.path[this.count - 1]!);
     let lo = 0,
       hi = this.count - 1;
     while (hi - lo > 1) {
@@ -170,12 +200,12 @@ export class KeyRoute {
       if (this.lengths[mid]! < distance) lo = mid;
       else hi = mid;
     }
-    const t = MathUtils.clamp(
-      (distance - this.lengths[lo]!) / (this.lengths[hi]! - this.lengths[lo]!),
-      0,
-      1,
-    );
-    out.lerpVectors(this.path[lo]!, this.path[hi]!, t);
+    const span = this.lengths[hi]! - this.lengths[lo]!;
+    const t = (distance - this.lengths[lo]!) / span;
+    out
+      .lerpVectors(this.path[lo]!, this.path[hi]!, t * t * (3 - 2 * t))
+      .addScaledVector(this.tangents[lo]!, span * t * (1 - t) * (1 - t))
+      .addScaledVector(this.tangents[hi]!, -span * t * t * (1 - t));
     const air = smooth(distance, 0, 1.8) * smooth(this.length - distance, 0, 2);
     out.y += air * (cruise - out.y);
     return out;

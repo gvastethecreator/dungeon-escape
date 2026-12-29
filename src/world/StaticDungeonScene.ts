@@ -4583,6 +4583,12 @@ export class StaticDungeonScene {
   }
 
   private createRewardObject(rewardKind: ChestRewardKind): THREE.Object3D {
+    return this.cloneRuntimeRewardTemplate(this.rewardTemplate(rewardKind));
+  }
+
+  // The HUD borrows the pristine geometry and finishes, even if a saved
+  // power is still active on a floor without this particular drop.
+  rewardTemplate(rewardKind: ChestRewardKind): THREE.Object3D {
     const sculpted =
       isAncientItem(rewardKind) && (rewardKind !== "resolve" || this.activeMood.id === "ancient");
     const key = this.activeMood.id === "ancient" ? "ancient:" + rewardKind : rewardKind;
@@ -4604,7 +4610,7 @@ export class StaticDungeonScene {
       markPickupMaterialsShared(template);
       this.runtimeRewardTemplates.set(key, template);
     }
-    return this.cloneRuntimeRewardTemplate(template);
+    return template;
   }
 
   /** Keep reward templates isolated from the world material palette once. */

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { holdKey, KeyFlights } from "./KeyFlight";
+import { holdKey, KeyHand, KeyFlights } from "./KeyFlight";
 import { PACE } from "../game/PaceTuning";
 import type { StaticChestActor, StaticPickupActor } from "./StaticDungeonScene";
 import { shotSurface, shotScenery, type ShotgunRoom } from "./ShotgunSurface";
@@ -50,6 +50,7 @@ function shape(body: THREE.Object3D) {
 
 export class ItemMotion {
   readonly keys = new KeyFlights();
+  private readonly keyHand = new KeyHand();
   private readonly pending: Take[] = [];
   private readonly seen = new Set<string>();
   private age = 0;
@@ -114,6 +115,7 @@ export class ItemMotion {
     // The permanent heart shares the heal effect, but isn't the first blood flask.
     if (!p.abandonedHeart) this.seen.add(kind);
     if (p.keySignal) {
+      this.keyHand.reset();
       this.urgency = take.brief ? 1 : 0;
       return;
     }
@@ -173,7 +175,10 @@ export class ItemMotion {
         : ease(t, this.holdEnd, this.holdEnd + PACE.pickupFinish);
     if (key) {
       if (take.brief) this.urgency = Math.min(1, this.urgency + delta * 7);
+      const elapsed = Math.max(0, t - 0.67) / (take.brief ? 1.32 : 1);
       this.hands = holdKey(
+        this.keyHand,
+        Math.max(0, delta - elapsed),
         p,
         Math.min(t, 0.67),
         player,
@@ -186,7 +191,7 @@ export class ItemMotion {
         reduced,
       );
       if (finish < 1) return;
-      this.keys.launch(p, settle, forward);
+      this.keys.launch(p, settle, forward, elapsed, reduced);
     }
     if (settle || finish >= 1) {
       this.pending.shift();

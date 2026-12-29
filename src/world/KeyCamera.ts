@@ -16,6 +16,11 @@ export class KeyCamera {
   private readonly lampColor = new T.Color();
   private lamp?: T.PointLight;
   private next = 0;
+  private order = 0;
+  private opened = 0;
+  private readonly boom = new T.Vector3();
+  private readonly offset = new T.Vector3();
+  private readonly probe = new T.Vector3();
   private readonly fullSize = new T.Vector3();
   private insetScale = 1;
   private live = false;
@@ -122,7 +127,6 @@ export class KeyCamera {
     const keys = world.itemMotion.keys;
     const flight = keys.follow();
     if (!flight || !keys.field || now < this.obscuredUntil) return this.hide();
-    if (now < this.next) return;
     // Yield the corner to approaching enemies instead of hiding a threat.
     viewer.updateMatrixWorld();
     for (const actor of world.getActiveEnemyRuntime()?.actors ?? []) {
@@ -140,29 +144,56 @@ export class KeyCamera {
         return this.hide();
       }
     }
-    this.next = now + 64;
+    if (this.order !== flight.order) {
+      this.order = flight.order;
+      if (this.live) {
+        this.obscuredUntil = now + 65;
+        return this.hide();
+      }
+    }
     const { route, point, distance } = flight,
       eye = this.lens.position;
     // The trim is DOM, the view itself is a quad. Open both on departure
     // and close them on approach without keeping a stale image over a threat.
+    if (!this.live) this.opened = now;
     const size = world.reducedMotion
       ? 1
-      : T.MathUtils.smoothstep(Math.min(distance - 0.65, route.length - distance), 0, 0.88);
+      : T.MathUtils.smoothstep(now - this.opened, 0, 165) *
+        T.MathUtils.smoothstep(Math.min(distance - 0.65, route.length - distance), 0, 0.88);
     if (this.insetScale !== size) {
       this.insetScale = size;
       this.image.scale.copy(this.fullSize).multiplyScalar(size);
       this.trim.style.scale = String(size);
     }
-    let back = Math.min(distance, 1.08);
-    // Shorten the boom around corners so the key never disappears behind stone.
-    for (;;) {
-      route.at(distance - back, eye);
-      if (back < 0.3 || keys.field.clearance.clear(point, eye.x, eye.z, 0.1)) break;
-      back *= 0.75;
-    }
-    const x = eye.x + 0.42 * (eye.z - point.z),
-      z = eye.z - 0.42 * (eye.x - point.x);
-    if (keys.field.clearance.clear(point, x, z, 0.12)) eye.set(x, 0, z);
+    // Sample the boom on the same route even while hidden by a wall.
+    // Ease the lateral component instead of swapping two camera positions.
+    if (now < this.next) return;
+    const elapsed = this.live ? (now - this.next + 32) / 1000 : 0;
+    this.next = now + 32;
+    const offset = this.offset;
+    route.at(distance - 1.08, offset).sub(point);
+    const x = offset.x;
+    offset.x += 0.42 * offset.z;
+    offset.z -= 0.42 * x;
+    offset.y = 0;
+    const clear = keys.field.clearance;
+    const fit = (arm: T.Vector3) => {
+      let lo = 0,
+        hi = 1;
+      for (let i = 0; i < 7; i++) {
+        const test = i === 0 ? 1 : (lo + hi) * 0.5;
+        this.probe.copy(point).addScaledVector(arm, test);
+        if (clear.clear(point, this.probe.x, this.probe.z, 0.12)) {
+          lo = test;
+          if (test === 1) break;
+        } else hi = test;
+      }
+      arm.multiplyScalar(lo);
+    };
+    fit(offset);
+    this.boom.lerp(offset, this.live ? 1 - Math.exp(-elapsed * 23) : 1);
+    fit(this.boom);
+    eye.copy(point).add(this.boom);
     eye.y = Math.min(2.54, point.y + 0.84);
     route.at(distance + 0.13, this.aim);
     this.lens.lookAt(this.aim);
@@ -171,6 +202,8 @@ export class KeyCamera {
     // view updates the entire scene once immediately afterwards.
     const update = scene.matrixWorldAutoUpdate;
     flight.pickup!.object.updateWorldMatrix(true, true);
+    for (const door of world.getActiveFloorRuntime()!.doors)
+      if (door.targetOpen && door.openness < 0.999) door.root.updateWorldMatrix(true, true);
     // The real light pool follows the player. Borrow one slot just for the
     // inset so the moving key still lights the walls far from the player.
     const lamp = this.lamp,

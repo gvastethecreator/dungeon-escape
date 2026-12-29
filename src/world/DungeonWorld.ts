@@ -152,6 +152,7 @@ import {
   type StaticDungeonSceneStats,
   type StaticFireEffect,
   type StaticPickupActor,
+  type ChestRewardKind,
   type StaticPickupKind,
 } from "./StaticDungeonScene";
 import { createResidentDungeonPlan, type ResidentDungeonPlan } from "./ResidentDungeonPlan";
@@ -601,6 +602,10 @@ export class DungeonWorld {
   /** Stable RDL-14 owner seam for consumers that need active-floor state. */
   getActiveFloorRuntime(): ResidentFloorRuntime | null {
     return this.activeFloorRuntime;
+  }
+
+  rewardTemplate(kind: ChestRewardKind) {
+    return this.staticScene.rewardTemplate(kind);
   }
 
   /** Stable RDL-15 owner seam for active, floor-local enemy state. */

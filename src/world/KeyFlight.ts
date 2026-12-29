@@ -20,7 +20,26 @@ const rotation = new T.Quaternion(),
 // The same key leaves the socket, turns in reach of the right hand, then
 // tips teeth-first into the bearing of its lock. All positions are local
 // to the stationary plinth. The camera and the player's input stay free.
+export class KeyHand {
+  readonly velocity = new T.Vector3();
+  readonly eye = new T.Vector3();
+  readonly aim = new T.Vector3();
+  time = 0;
+  connection = 1;
+  reset() {
+    this.time = 0;
+    this.velocity.setScalar(0);
+    this.connection = 1;
+  }
+}
+const impulse = new T.Vector3();
+const handEye = new T.Vector3(),
+  handAim = new T.Vector3();
+const turn = new T.Quaternion(),
+  partial = new T.Quaternion();
 export function holdKey(
+  hand: KeyHand,
+  dt: number,
   p: StaticPickupActor,
   t: number,
   player: T.Vector3Like,
@@ -31,6 +50,57 @@ export function holdKey(
   rank: number,
   urgency: number,
   reduced: boolean,
+) {
+  // Integrate the hand at the same cadence as flight. A sharp input
+  // turns along the shortest arc, even when the direction crosses -Z.
+  if (!hand.time) {
+    hand.eye.copy(player);
+    hand.aim.copy(aim);
+  }
+  turn.setFromUnitVectors(hand.aim, forward.copy(aim));
+  const steps = Math.max(1, Math.ceil(dt * 120 - 1e-8));
+  let pull = 0;
+  for (let i = 1; i <= steps; i++) {
+    const u = i / steps;
+    if (hand.eye.distanceToSquared(player) > 9) handEye.copy(player);
+    else handEye.copy(hand.eye).lerp(player, u);
+    handAim.copy(hand.aim).applyQuaternion(partial.identity().slerp(turn, u));
+    pull = poseKey(
+      hand,
+      dt / steps,
+      p,
+      T.MathUtils.lerp(hand.time, t, u),
+      handEye,
+      handAim,
+      room,
+      fov,
+      field,
+      rank,
+      urgency,
+      reduced,
+      i === steps,
+    );
+  }
+  hand.eye.copy(player);
+  hand.aim.copy(aim);
+  hand.time = t;
+  return pull;
+}
+
+function poseKey(
+  hand: KeyHand,
+  dt: number,
+  p: StaticPickupActor,
+  t: number,
+  player: T.Vector3Like,
+  aim: T.Vector3Like,
+  room: ShotgunRoom | undefined,
+  fov: number,
+  field: ReturnType<typeof keyField> | undefined,
+  rank: number,
+  urgency: number,
+  reduced: boolean,
+  present: boolean,
 ) {
   const key = p.keySignal!;
   const body = key.keyAssembly;
@@ -98,21 +168,40 @@ export function holdKey(
         key.root.position.z + destination.z,
         0.2,
       ));
-  if (behind) {
-    point.copy(destination);
-    point.y = Math.max(1.26, point.y - depth * half * 0.54);
-  }
   point.lerp(destination, draw);
+  // Exact critically damped response to a moving target. Retain velocity
+  // across changes of aim, shoulder clearance and camera side.
+  const rate = 39;
+  const decay = Math.exp(-rate * dt);
+  position.subVectors(before, point);
+  impulse.copy(hand.velocity).addScaledVector(position, rate);
+  point.addScaledVector(position, decay).addScaledVector(impulse, dt * decay);
+  hand.velocity.addScaledVector(impulse, -rate * dt).multiplyScalar(decay);
   // A dash, a sharp turn or a second pickup can put the hand on the
   // other side of a corner. Cast from the last reachable pose.
   if (field) {
     position.addVectors(before, key.root.position);
     ahead.addVectors(point, key.root.position);
     if (
-      before.distanceToSquared(point) > 4 ||
+      before.distanceToSquared(point) > (dt * 50) ** 2 ||
       !field.clearance.clear(position, ahead.x, ahead.z, 0.2)
-    )
+    ) {
       point.copy(before);
+      hand.velocity.setScalar(0);
+    }
+    hand.connection = T.MathUtils.damp(
+      hand.connection,
+      field.clearance.clear(
+        key.root.position,
+        point.x + key.root.position.x,
+        point.z + key.root.position.z,
+        0.16,
+      )
+        ? 1
+        : 0,
+      30,
+      dt,
+    );
   }
   const yaw = Math.atan2(-forward.x, -forward.z);
   const pitch = Math.asin(T.MathUtils.clamp(forward.y, -1, 1));
@@ -123,6 +212,7 @@ export function holdKey(
     from.setFromEuler(euler);
     rotation.slerp(from, 1 - draw);
   }
+  from.copy(body.quaternion);
   body.quaternion.copy(rotation);
   if (!reduced) {
     body.rotateZ(-0.53 * swing + 0.13 * Math.sin(t * 11) * draw - cast * 0.48);
@@ -130,12 +220,23 @@ export function holdKey(
     body.rotateY((final ? -0.52 : -1.45) * Math.sin(Math.PI * swing) + 0.12 * swing);
     body.rotateX(-0.18 * draw);
   }
+  body.quaternion.slerp(from, Math.exp(-dt * 42));
   const height = T.MathUtils.lerp(final && !reduced ? 0.46 : 0.32 + 0.014 * rank, 0.235, urgency);
-  const scale = (depth * half * height * 2) / 0.84;
+  const aperture = (half * height * 2) / 0.84;
+  const scale = depth * aperture;
+  // A turn can bring the key back across the lens at arm's length
+  // before the hand catches up. Bound its apparent height by the same
+  // framing as the held pose, easing out to the full plinth silhouette.
+  const separation = point.distanceTo(eye);
+  const limit = T.MathUtils.lerp(aperture, 2.1, smooth(separation, 0.36, 0.76));
+  const size = T.MathUtils.lerp(behind ? 0.01 : Math.min(1, startDepth * 1.22), scale, draw);
   body.scale.setScalar(
-    T.MathUtils.lerp(behind ? 0.01 : Math.min(1, startDepth * 1.22), scale, draw) *
-      (1 - 0.34 * cast),
+    Math.min(
+      T.MathUtils.damp(body.scale.x, size * (1 - 0.34 * cast), 42, dt),
+      Math.max(0.001, (separation - 0.08) * limit),
+    ),
   );
+  if (!present) return 0;
   key.gaze?.(-0.16 * (1 - draw));
   glow.material.opacity = key.baseGlowOpacity;
   glow.scale.y = 0.01 * (1 - 0.99 * smooth(t, 0.09, 0.35));
@@ -148,7 +249,7 @@ export function holdKey(
     .addScaledVector(forward, -0.42 * depth * (1 - cast));
   light.intensity =
     key.baseLightIntensity + (reduced ? 0 : strength + catchLight * (final ? 3.8 : 0.47));
-  burst.play(t + 0.33 * smooth(t, 0.26, 0.67), rank, point, reduced);
+  burst.play(t + 0.33 * smooth(t, 0.26, 0.67), rank, point, reduced, hand.connection);
   return reduced ? 0 : pull;
 }
 
@@ -161,15 +262,19 @@ export class KeyFlights {
   private yaw = 0;
   field?: ReturnType<typeof keyField>;
   private readonly flights = KEY_ORDER.map(() => ({
+    upcoming: Array.from({ length: 5 }, () => new T.Vector3()),
+    probes: 0,
     route: new KeyRoute(),
     pickup: undefined as StaticPickupActor | undefined,
     distance: 0,
     speed: 0,
     scale: 0,
+    order: 0,
     start: new T.Quaternion(),
     point: new T.Vector3(),
   }));
 
+  private serial = 0;
   private following?: (typeof this.flights)[number];
 
   follow() {
@@ -177,7 +282,7 @@ export class KeyFlights {
     if (this.following?.pickup && this.following.distance > 0.65) return this.following;
     let current;
     for (const f of this.flights) {
-      if (f.pickup && f.distance > 0.65 && (!current || f.distance > current.distance)) current = f;
+      if (f.pickup && f.distance > 0.65 && (!current || f.order < current.order)) current = f;
     }
     this.following = current;
     return current;
@@ -206,7 +311,13 @@ export class KeyFlights {
     );
   }
 
-  launch(p: StaticPickupActor, settle: boolean, aim: T.Vector3Like) {
+  launch(
+    p: StaticPickupActor,
+    settle: boolean,
+    aim: T.Vector3Like,
+    elapsed: number,
+    reduced: boolean,
+  ) {
     const i = KEY_ORDER.indexOf(p.keyId!);
     const f = this.flights[i]!;
     const body = p.keySignal!.keyAssembly;
@@ -223,9 +334,12 @@ export class KeyFlights {
       return;
     }
     f.pickup = p;
+    f.order = ++this.serial;
+    f.probes = 0;
     f.distance = f.speed = 0;
     f.scale = body.scale.x;
     f.start.copy(body.quaternion);
+    if (elapsed > 1e-8) this.integrate(elapsed, reduced, false, f);
   }
 
   private seat(p: StaticPickupActor) {
@@ -240,21 +354,42 @@ export class KeyFlights {
     for (const f of this.flights)
       if (f.pickup) {
         // Give the leaves time to swing away even at full cruising speed.
-        f.route.at(f.distance + f.speed * 0.32, ahead);
-        distance = Math.min(
-          distance,
-          Math.hypot(f.point.x - door.x, f.point.z - door.z),
-          Math.hypot(ahead.x - door.x, ahead.z - door.z),
-        );
+        distance = Math.min(distance, Math.hypot(f.point.x - door.x, f.point.z - door.z));
+        for (let i = 0; i < f.probes; i++) {
+          const target = f.upcoming[i]!;
+          distance = Math.min(distance, Math.hypot(target.x - door.x, target.z - door.z));
+        }
       }
     return distance;
   }
 
+  // Bound the swept chord even at low frame rates. The integrator uses
+  // the same 120 Hz steps at 30, 60 and 120 Hz, including banking.
   step(dt: number, reduced: boolean, settle: boolean) {
+    this.integrate(dt, reduced, settle);
+  }
+  private integrate(
+    dt: number,
+    reduced: boolean,
+    settle: boolean,
+    only?: (typeof this.flights)[number],
+  ) {
+    const steps = Math.max(1, Math.ceil(dt * 120));
+    for (let i = 0; i < steps; i++)
+      this.advance(dt / steps, reduced, settle, i === steps - 1, only);
+  }
+
+  private advance(
+    dt: number,
+    reduced: boolean,
+    settle: boolean,
+    present: boolean,
+    only?: (typeof this.flights)[number],
+  ) {
     if (!settle && dt <= 0) return;
     flight: for (const f of this.flights) {
       const p = f.pickup;
-      if (!p) continue;
+      if (!p || (only && only !== f)) continue;
       const k = p.keySignal!,
         body = k.keyAssembly;
       const r = f.route,
@@ -266,7 +401,8 @@ export class KeyFlights {
       const speed = Math.min(18, 8 + r.length * 0.09) * (1 - 0.42 * Math.abs(turn));
       const launch = 2.2 + 2.4 * Math.sqrt(d);
       const brake = 1.12 + 4.9 * Math.sqrt(remaining);
-      f.speed = Math.min(speed, launch + smooth(d, 3, 9) * speed, brake);
+      const target = Math.min(speed, launch + smooth(d, 3, 9) * speed, brake);
+      f.speed = T.MathUtils.damp(f.speed, target, 32, dt);
       let travel = Math.min(r.length, d + dt * f.speed);
       r.at(travel, position);
       // Never skip a corner between frames. If a latched door is still
@@ -274,7 +410,10 @@ export class KeyFlights {
       if (!settle) {
         const clear = this.field!.clearance;
         while (!clear.clear(f.point, position.x, position.z, 0.18)) {
-          if (travel - d < 0.001) continue flight;
+          if (travel - d < 0.001) {
+            f.speed = 0;
+            continue flight;
+          }
           travel = (d + travel) * 0.5;
           r.at(travel, position);
         }
@@ -298,11 +437,20 @@ export class KeyFlights {
       rotation.multiply(from.setFromEuler(euler));
       euler.set(Math.PI * 0.5, this.yaw, 0, "YXZ");
       rotation.slerp(from.setFromEuler(euler), seat);
-      body.quaternion.slerpQuaternions(f.start, rotation, air);
+      rotation.slerp(f.start, 1 - air);
+      body.quaternion.slerp(rotation, 1 - Math.exp(-dt * 42) * (1 - seat));
       body.scale.setScalar(T.MathUtils.lerp(f.scale, 0.4, air));
       k.light.position.copy(body.position);
       k.light.intensity = k.baseLightIntensity * (1 + 0.45 * air) * (1 - seat);
       k.finish.emissiveIntensity = keyBiomeFlightEmissive(k.biome, air, seat);
+      if (!present) continue;
+      // Cache the approach once per flight, shared by every door test.
+      f.probes = 0;
+      for (let look = 1.6; look <= f.speed * 0.36 + 1.6; look += 1.6) {
+        r.at(travel + look, f.upcoming[f.probes++]!);
+        if (travel + look >= r.length) break;
+      }
+
       k.burst.trail(r, travel, p.object.position, reduced ? 0 : air * (1 - seat) * 0.85);
     }
   }

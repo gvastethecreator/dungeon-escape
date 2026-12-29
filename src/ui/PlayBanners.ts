@@ -1,4 +1,4 @@
-import { heart, revealHud } from "./VitalsHud";
+import { revealHud } from "./VitalsHud";
 import { elements } from "./AppElements";
 import { COPY, lootName } from "./copy";
 import { projectPickupFeedback } from "./PickupFeedback";
@@ -70,7 +70,6 @@ export function showObjectiveBanner(
   }, holdMs);
 }
 
-elements.pickupFeedback.prepend(heart.makePickupIcon());
 let pickupFeedbackAnimation: Animation | null = null;
 
 /** Short line for loot and keys. */
