@@ -64,6 +64,23 @@ body,
   margin: 0;
 }
 
+html,
+body {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  caret-color: transparent;
+  cursor: default;
+}
+
+img,
+canvas,
+svg {
+  -webkit-user-drag: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 body {
   overflow: hidden;
   background: var(--ink);
@@ -446,24 +463,65 @@ kbd {
   /* Game shell: drag-select must not treat HUD copy like a web page. */
   user-select: none;
   -webkit-user-select: none;
+  caret-color: transparent;
+  cursor: default;
 }
 
-.app-shell input,
-.app-shell textarea,
-.app-shell [contenteditable="true"] {
+:is(
+  dialog,
+  #boot-screen,
+  #scene-fade,
+  #scene-loader,
+  .threshold,
+  .item-break,
+  .loading-delay,
+  .play-hud,
+  #death-screen,
+  #hazard-status,
+  #pickup-feedback,
+  #play-objective
+) {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  caret-color: transparent;
+  cursor: default;
+}
+
+:is(
+  input:not(
+    [type="range"],
+    [type="checkbox"],
+    [type="radio"],
+    [type="button"],
+    [type="submit"],
+    [type="reset"],
+    [type="color"],
+    [type="file"]
+  ),
+  textarea,
+  [contenteditable]:not([contenteditable="false"])
+):not(:disabled) {
   user-select: text;
   -webkit-user-select: text;
+  -webkit-touch-callout: default;
+  caret-color: var(--accent, var(--bone));
+  cursor: text;
 }
 
-.app-shell ::selection {
+input:disabled,
+textarea:disabled {
+  cursor: default;
+}
+
+::selection {
   background: transparent;
   color: inherit;
 }
 
-.app-shell input::selection,
-.app-shell textarea::selection {
-  background: rgb(201 197 184 / 35%);
-  color: var(--bone);
+:is(input, textarea, [contenteditable]:not([contenteditable="false"]))::selection {
+  background: rgb(242 204 124 / 32%);
+  color: var(--ink, var(--bone));
 }
 
 .app-shell:not(.crt-off) {
@@ -1341,7 +1399,7 @@ body {
   --lite: var(--ink);
   --old-metal: url("#alloy");
   --panel-frame: url("/assets/ui/relicario/panel.webp") 23;
-  --ash-cursor: url("/assets/ui/relicario/cursor.svg") 3 2, auto;
+  --ash-cursor: url("/assets/ui/relicario/cursor.svg") 3 2, default;
 }
 [hidden] {
   display: none !important;
@@ -2010,7 +2068,8 @@ body {
   --vista: url("/assets/ui/biome-screens/inferno-main.webp");
   /* Leave clearance for both rows of hearts carried into the last floor. */
   @media (width > 760px) and (not (pointer: coarse)) {
-    &:not(:has(.item-break:not([hidden]) .break-fragment)) #interaction-prompt[data-locked] {
+    &:not(:has(.item-break:not([hidden]) :is(.break-line:not(:empty), .break-fragment)))
+      #interaction-prompt[data-locked] {
       --bottom: 27dvh;
     }
   }
@@ -2434,8 +2493,9 @@ kbd {
 /* Keep both lines above the shards, including their upward kick before they fall. */
 body {
   --break-size: clamp(58px, 10vh, 105px);
+  --break-floor: 8dvh;
   --break-inset: 8dvh;
-  --break-rise: 72px;
+  --break-rise: clamp(46px, 6.7dvh, 72px);
 }
 body:has(.play-vitals.is-wide) {
   --break-inset: 23dvh;
@@ -2444,7 +2504,12 @@ body:has(.play-vitals.is-wide) {
   --bottom: calc(50dvh - var(--break-inset));
 }
 body:has(.item-break:not([hidden]) .break-fragment) {
-  --break-inset: calc(8dvh + var(--break-size) + var(--break-rise));
+  --break-inset: calc(var(--break-floor) + var(--break-size) + var(--break-rise));
+}
+body:has(.play-vitals.is-wide):has(.item-break:not([hidden]) .break-fragment) {
+  --break-size: clamp(46px, 6.8vh, 76px);
+  --break-floor: 13.5dvh;
+  --break-inset: calc(var(--break-floor) + var(--break-size) + var(--break-rise));
 }
 :where(body:has(.item-break:not([hidden]) :is(.break-line:not(:empty), .break-fragment)))
   #interaction-prompt {
@@ -2985,7 +3050,6 @@ body:has(.item-break:not([hidden]) .break-fragment) {
   :is(.welcome-content, .play-hud, .end-overlay, .options-menu, .uc) *:after,
   .app-shell:not(.crt-off) {
     animation: none !important;
-    transition: none !important;
   }
   .crt-overlay {
     animation: none;
@@ -3152,7 +3216,7 @@ body:has(.item-break:not([hidden]) .break-line:not(:empty)) .pickup-feedback {
     margin-left: -300px;
   }
   body:has(.play-vitals.is-wide) .break-pieces {
-    margin-left: 18vw;
+    margin-left: clamp(160px, 14.2vw, 272px);
   }
 }
 .break-fragment {
@@ -3226,11 +3290,25 @@ body:has(.item-break:not([hidden]) .break-line:not(:empty)) .pickup-feedback {
 .options-fx input[type="range"]::-webkit-slider-thumb {
   filter: var(--old-metal);
 }
-:is(.welcome-screen, .options-menu, .end-overlay, .uc) {
+:is(
+  .welcome-screen,
+  .options-menu,
+  .end-overlay,
+  .uc,
+  dialog.map-results,
+  #leave-run,
+  #player-name-dialog,
+  .reload-game
+) {
   cursor: var(--ash-cursor);
 }
-:is(.welcome-screen, .options-menu, .end-overlay, .uc, .play-hud) button:enabled {
+:is(.welcome-screen, .options-menu, .end-overlay, .uc, .play-hud, dialog)
+  button:enabled:not([aria-disabled="true"]) {
   cursor: var(--ash-cursor);
+}
+:is(.welcome-screen, .options-menu, .end-overlay, .uc, .play-hud, dialog)
+  :is(button:disabled, button[aria-disabled="true"], #interaction-prompt[data-locked]) {
+  cursor: default;
 }
 .end-card:not(:has(#end-details[aria-expanded="true"])) :is(.end-treasure, #end-leaderboard-delta) {
   display: none;

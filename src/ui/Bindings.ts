@@ -14,6 +14,7 @@ import {
 } from "../input/Remap";
 import { mapLanguage } from "../systems/BiomeIdentity";
 import { controls, input } from "./Controls";
+import { turnPanel } from "./Threshold";
 
 const names: Record<string, [string, string]> = {
   forward: ["Forward", "Avanzar"],
@@ -176,12 +177,16 @@ export function bindControlsTable(save: typeof controls.write) {
     row("pause", gamepad ? gamepadPlayerActionLabel("pause", id)! : "Esc");
   }
   keys.onclick = () => {
+    if (!gamepad) return;
     gamepad = false;
     draw();
+    turnPanel(list, true);
   };
   pad.onclick = () => {
+    if (gamepad) return;
     gamepad = true;
     draw();
+    turnPanel(list, false);
   };
   window.addEventListener("gamepadconnected", draw);
   window.addEventListener("gamepaddisconnected", draw);

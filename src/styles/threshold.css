@@ -214,7 +214,6 @@ body.is-booting:has(#boot-screen:not([hidden], .is-done)):not(:has(.threshold))
   .end-overlay *,
   .boot-screen * {
     animation: none !important;
-    transition: none !important;
   }
 }
 

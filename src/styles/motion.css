@@ -1,12 +1,14 @@
 /* The incoming surface owns input immediately. Discrete display keeps the last
    pixels of the outgoing one until the fade has actually finished. */
 body {
-  --depart: 140ms;
-  --lift: 6px;
+  --depart: 130ms;
+  --lift: 7px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --settle: cubic-bezier(0.2, 0.72, 0.3, 1);
   --surface-transition:
-    opacity var(--arrive) ease-out, translate var(--arrive) var(--settle),
-    display var(--arrive) allow-discrete, overlay var(--arrive) allow-discrete;
+    opacity var(--arrive) var(--ease-out), translate var(--arrive) var(--settle),
+    scale var(--arrive) var(--settle), display var(--arrive) allow-discrete,
+    overlay var(--arrive) allow-discrete;
 }
 
 :is(
@@ -24,7 +26,7 @@ body {
   #interaction-prompt
 ),
 [data-engine-mode="play"] #options-menu,
-dialog.map-results {
+dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
   transition: var(--surface-transition);
 
   &:is([hidden], dialog:not([open])) {
@@ -34,23 +36,33 @@ dialog.map-results {
     &:not(#options-menu) {
       interactivity: inert;
     }
+    & * {
+      pointer-events: none;
+    }
   }
 }
 :is(#welcome-home, #welcome-biome-picker, #welcome-profile) {
   grid-area: 1 / 1;
   &[hidden] {
-    transition-duration: 90ms;
+    transition-duration: 110ms;
   }
 }
 .app-shell.is-welcome {
   background: var(--ground);
   & #scene {
     opacity: 0;
-    transition: opacity var(--depart) ease-out;
+    transition: opacity var(--depart) var(--ease-out);
   }
 }
 #welcome-screen {
-  transition: opacity var(--arrive) ease-out;
+  transition:
+    opacity var(--arrive) var(--ease-out),
+    display var(--arrive) allow-discrete;
+  &[hidden] {
+    opacity: 0;
+    transition-duration: var(--depart);
+    pointer-events: none;
+  }
 }
 #welcome-screen,
 [data-engine-mode="play"] #options-menu {
@@ -62,13 +74,42 @@ dialog.map-results {
 .app-shell[data-crossing] #options-menu {
   z-index: 56;
 }
-#options-menu.is-closing[hidden] .options-card,
-#end-overlay[hidden] .end-card {
-  translate: 0 var(--lift);
+[data-engine-mode="play"] #options-menu {
+  & .options-backdrop {
+    transition: opacity var(--arrive) var(--ease-out);
+    @starting-style {
+      opacity: 0;
+    }
+  }
+  & #options-card {
+    transition:
+      opacity var(--arrive) var(--ease-out),
+      translate var(--arrive) var(--settle),
+      scale var(--arrive) var(--settle);
+    @starting-style {
+      opacity: 0;
+      translate: 0 var(--lift);
+      scale: 0.985;
+    }
+  }
+  &.is-closing[hidden] {
+    & .options-backdrop {
+      opacity: 0;
+      transition-duration: var(--depart);
+    }
+    & #options-card {
+      opacity: 0;
+      translate: 0 var(--lift);
+      scale: 0.985;
+      transition-duration: var(--depart);
+    }
+  }
 }
-#options-card,
-.end-card {
-  transition: translate var(--depart) ease-in;
+#end-overlay[hidden] .end-card {
+  opacity: 0;
+  translate: 0 var(--lift);
+  scale: 0.988;
+  transition-duration: var(--depart);
 }
 #end-overlay .end-card,
 #end-results,
@@ -87,27 +128,46 @@ dialog.map-results {
     opacity: 0;
   }
 }
-dialog.map-results {
+#end-overlay .end-card {
+  @starting-style {
+    scale: 0.988;
+  }
+}
+dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
   @starting-style {
     opacity: 0;
+    translate: 0 var(--lift);
+    scale: 0.985;
+  }
+  &:not([open]) {
+    translate: 0 var(--lift);
+    scale: 0.985;
   }
   & > div {
-    transition: translate var(--arrive) var(--settle);
+    transition:
+      opacity var(--arrive) var(--ease-out),
+      translate var(--arrive) var(--settle);
     @starting-style {
+      opacity: 0;
       translate: 0 var(--lift);
     }
   }
   &:not([open]) > div {
+    opacity: 0;
     translate: 0 var(--lift);
   }
   &::backdrop {
     transition:
-      opacity var(--depart),
-      overlay var(--depart) allow-discrete,
-      display var(--depart) allow-discrete;
+      opacity var(--arrive) var(--ease-out),
+      overlay var(--arrive) allow-discrete,
+      display var(--arrive) allow-discrete;
+    @starting-style {
+      opacity: 0;
+    }
   }
   &:not([open])::backdrop {
     opacity: 0;
+    transition-duration: var(--depart);
   }
 }
 
@@ -149,17 +209,57 @@ dialog.map-results {
 @media (prefers-reduced-motion: reduce) {
   body {
     --lift: 0px;
-    --depart: 100ms;
+    --depart: 90ms;
     --arrive: 100ms;
-    --response: 100ms;
+    --response: 90ms;
   }
-  .app-shell
+  :is(
+    #welcome-screen,
+    #welcome-home,
+    #welcome-biome-picker,
+    #welcome-profile,
+    #welcome-leaderboard,
+    #options-menu,
+    #options-card,
+    #end-overlay,
+    #end-overlay .end-card,
+    #end-results,
+    #control-tuning,
+    #hazard-status,
+    .play-progress .status-chip,
+    #shotgun-status,
+    #biome-event-status,
+    .play-hud,
+    #interaction-prompt,
+    #play-objective,
+    dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game)
+  ) {
+    scale: 1 !important;
+    translate: none !important;
+    transition:
+      opacity var(--arrive) linear,
+      display var(--arrive) allow-discrete,
+      overlay var(--arrive) allow-discrete !important;
+  }
+}
+:root[data-reduce] {
+  & body {
+    --lift: 0px;
+    --depart: 90ms;
+    --arrive: 100ms;
+    --response: 90ms;
+  }
+  &
     :is(
+      #welcome-screen,
       #welcome-home,
       #welcome-biome-picker,
       #welcome-profile,
+      #welcome-leaderboard,
       #options-menu,
+      #options-card,
       #end-overlay,
+      #end-overlay .end-card,
       #end-results,
       #control-tuning,
       #hazard-status,
@@ -168,11 +268,23 @@ dialog.map-results {
       #biome-event-status,
       .play-hud,
       #interaction-prompt,
-      #play-objective
+      #play-objective,
+      dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game)
     ) {
+    scale: 1 !important;
+    translate: none !important;
     transition:
-      opacity var(--arrive),
-      display var(--arrive) allow-discrete !important;
+      opacity var(--arrive) linear,
+      display var(--arrive) allow-discrete,
+      overlay var(--arrive) allow-discrete !important;
+  }
+  & .app-shell:not(.crt-off),
+  & .crt-overlay,
+  & .material-flakes {
+    animation: none !important;
+  }
+  & .material-flakes {
+    display: none;
   }
 }
 

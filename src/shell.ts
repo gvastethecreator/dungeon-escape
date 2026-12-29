@@ -22,6 +22,7 @@ import { bindDomInput } from "./input";
 import { input } from "./ui/Controls";
 import { startWelcomeInput } from "./ui/MenuInput";
 import { renderBiomePicker } from "./ui/BiomePicker";
+import { installUiSurfaceGuard } from "./ui/UiSurfaceGuard";
 
 import { closeThreshold, lightThreshold } from "./ui/Threshold";
 
@@ -69,6 +70,7 @@ const bootFill = element<HTMLElement>("boot-fill");
 const bootStatus = element<HTMLElement>("boot-status");
 const bootRetry = element<HTMLButtonElement>("boot-retry");
 const status = element<HTMLElement>("welcome-status");
+installUiSurfaceGuard();
 lightThreshold(welcome);
 bindMenuLanguage(welcome);
 let runtimeStarted = false;
@@ -76,11 +78,23 @@ let musicMuted = readMusicMuted();
 const shellEvents = new AbortController();
 bindSettingsPages();
 function showHome(): void {
-  mountSettings(false);
+  const wasProfileOpen = !welcomeProfile.hidden;
   welcomeHome.hidden = false;
   welcomeProfile.hidden = true;
   welcomeLeaderboard.hidden = false;
   welcomeContent.classList.add("is-ranked");
+  if (!wasProfileOpen) {
+    mountSettings(false);
+    return;
+  }
+  const animations = welcomeProfile.getAnimations();
+  if (!animations.length) {
+    mountSettings(false);
+    return;
+  }
+  void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+    if (welcomeProfile.hidden) mountSettings(false);
+  });
 }
 
 function showProfile(): void {

@@ -167,6 +167,7 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
   function closeEndOverlay(): void {
     death.clear();
     endScreenParticles.setActive(false);
+    elements.endOverlay.removeAttribute("aria-busy");
     elements.endOverlay.hidden = true;
     scoreForm.close();
     elements.endLeaderboardNote.hidden = true;

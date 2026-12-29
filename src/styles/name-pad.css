@@ -32,7 +32,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .name-pad {
+  :root:not([data-reduce]) .name-pad {
     mask: url("/assets/ui/relicario/fracture.webp") 0 0 / 100% 1600% no-repeat;
     animation: gather 210ms steps(7, end);
   }

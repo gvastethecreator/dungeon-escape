@@ -25,16 +25,31 @@ export function confirmLeave(restart: boolean, proceed: () => void) {
     : es
       ? "La partida se guarda en este dispositivo."
       : "Your run saves on this device.";
+  let settled = false;
   const stay = document.createElement("button");
+  stay.type = "button";
+  stay.className = "leave-run__cancel";
   stay.textContent = es ? "Cancelar" : "Cancel";
-  stay.onclick = () => leavePrompt.close();
+  stay.onclick = () => {
+    if (settled) return;
+    settled = true;
+    leavePrompt.close();
+  };
   const leave = document.createElement("button");
+  leave.type = "button";
+  leave.className = "leave-run__confirm";
+  leave.dataset.danger = String(restart);
   leave.textContent = restart ? (es ? "Reiniciar" : "Restart") : es ? "Salir" : "Leave";
   leave.onclick = () => {
+    if (settled) return;
+    settled = true;
     leavePrompt.close();
     proceed();
   };
-  leavePrompt.replaceChildren(title, detail, stay, leave);
+  const actions = document.createElement("div");
+  actions.className = "leave-run__actions";
+  actions.append(stay, leave);
+  leavePrompt.replaceChildren(title, detail, actions);
   leavePrompt.showModal();
   stay.focus();
 }

@@ -1,10 +1,10 @@
+import { motionPreference } from "../game/MotionPreference";
 import { mapLanguage } from "../systems/BiomeIdentity";
 import { elements } from "./AppElements";
 import { input } from "./Controls";
 import { heart } from "./VitalsHud";
 import { COPY } from "./copy";
 
-const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const RESULT_DELAY_MS = 1950;
 
 /** Keep the scene intact until the opaque result panel has faded over it. */
@@ -23,7 +23,7 @@ export class DeathScreen {
     elements.deathScreen.querySelector("span")!.textContent = COPY.end.loseTitle.toUpperCase();
     elements.deathScreen.hidden = false;
     elements.deathScreen.append(elements.playVitals);
-    heart.finishLoss(0, reduced.matches);
+    heart.finishLoss(0, motionPreference.matches);
     elements.endOverlay.inert = true;
     this.reveal = elements.endOverlay.animate([{ opacity: 0 }, { opacity: 1 }], {
       delay: RESULT_DELAY_MS,
@@ -43,7 +43,7 @@ export class DeathScreen {
   };
 
   step(delta: number): void {
-    heart.finishLoss(delta, reduced.matches);
+    heart.finishLoss(delta, motionPreference.matches);
     input.update(delta);
     if (input.padButtonPressed) this.skip();
   }

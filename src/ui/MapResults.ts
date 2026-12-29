@@ -66,8 +66,11 @@ export function showMapResults(
   mapResults.querySelector("#destination")!.before(elements.endLeaderboardForm);
   document.body.append(mapResults);
   const finish = showScore(seconds, distance, button);
+  let advancing = false;
   button.onclick = () => {
-    if (!mapResults.open || !finish()) return;
+    if (advancing || !mapResults.open || !finish()) return;
+    advancing = true;
+    button.disabled = true;
     mapResults.close();
     next();
   };

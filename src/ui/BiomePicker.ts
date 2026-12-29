@@ -33,6 +33,8 @@ export function renderBiomePicker(
   enter.className = "map-enter";
   enter.textContent = es ? "Entrar" : "Enter";
   button.append(title, best, enter);
+  let activating = false;
+  let denyTimer: ReturnType<typeof setTimeout> | null = null;
 
   function arrow(step: number, label: string) {
     const control = document.createElement("button");
@@ -114,7 +116,14 @@ export function renderBiomePicker(
     if (direction) {
       name.classList.add("is-changing");
       name.style.setProperty("--shift", direction * 18 + "px");
+      crest.classList.remove("is-changing");
+      crest.style.setProperty("--shift", direction * 18 + "px");
+      void crest.offsetWidth;
+      crest.classList.add("is-changing");
+    } else {
+      crest.classList.remove("is-changing");
     }
+    button.classList.remove("is-denied");
     title.replaceChildren(name);
     best.textContent = !unlocked
       ? (es ? "Bloqueado · Completá " : "Locked · Clear ") + maps[index - 1].label
@@ -139,8 +148,20 @@ export function renderBiomePicker(
   }
 
   button.onclick = () => {
+    if (activating) return;
     const id = maps[index].id;
-    if (!isBiomeUnlocked(playerProfile, id)) return;
+    if (!isBiomeUnlocked(playerProfile, id)) {
+      button.classList.remove("is-denied");
+      void button.offsetWidth;
+      button.classList.add("is-denied");
+      if (denyTimer !== null) clearTimeout(denyTimer);
+      denyTimer = setTimeout(() => {
+        button.classList.remove("is-denied");
+        denyTimer = null;
+      }, 240);
+      return;
+    }
+    activating = true;
     document.body.dataset.biomeId = id;
     for (const animation of title.getAnimations({ subtree: true })) animation.finish();
     crossThreshold(button);

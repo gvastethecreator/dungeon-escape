@@ -104,13 +104,15 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .map-results[open] .end-leaderboard-form,
-  .escape-ranks:not(:empty) {
-    mask: url("/assets/ui/relicario/fracture.webp") 0 0 / 100% 1600% no-repeat;
-    animation: gather 240ms steps(7, end) backwards;
-  }
+  :root:not([data-reduce]) {
+    .map-results[open] .end-leaderboard-form,
+    .escape-ranks:not(:empty) {
+      mask: url("/assets/ui/relicario/fracture.webp") 0 0 / 100% 1600% no-repeat;
+      animation: gather 240ms steps(7, end) backwards;
+    }
 
-  .map-results[open] .end-leaderboard-form {
-    animation-delay: 180ms;
+    .map-results[open] .end-leaderboard-form {
+      animation-delay: 180ms;
+    }
   }
 }

@@ -3,6 +3,14 @@
   inset: auto 3vw 4vh auto;
   font-size: var(--type-body);
   color: var(--quiet);
+  transition:
+    color var(--response) var(--ease-out),
+    background-color var(--response) var(--ease-out),
+    scale var(--response) var(--ease-out);
+  &:enabled:hover,
+  &:enabled:focus-visible {
+    color: var(--accent);
+  }
 }
 #welcome-screen #welcome-home #welcome-music-toggle {
   left: 3vw;
@@ -44,6 +52,21 @@
 #options-menu #options-card #options-settings-back {
   top: 1.5vh;
   left: 2vw;
+  padding: 0.25em 0.7em;
+  height: auto;
+  min-width: 0;
+  background: none;
+  &:before {
+    display: none;
+  }
+  &:enabled:hover {
+    background: linear-gradient(90deg, transparent, rgb(242 204 124 / 14%) 20% 80%, transparent);
+    color: var(--accent);
+  }
+  &:enabled:active {
+    translate: 0 1px;
+    filter: brightness(0.84);
+  }
 }
 :is(#welcome-screen, #options-menu) #pause-settings {
   --size: clamp(18px, 2.25vh, 26px);
@@ -71,7 +94,7 @@
     align-items: center;
     gap: 0.4em;
     border: 0;
-    border-bottom: 1px solid #61493177;
+    border-bottom: 1px solid #61493152;
     border-radius: 0;
     min-height: 4.7vh;
     height: auto;
@@ -85,6 +108,12 @@
     letter-spacing: 0;
     white-space: normal;
     text-align: left;
+    transition:
+      color var(--response) var(--ease-out),
+      background-color var(--response) var(--ease-out),
+      box-shadow var(--response) var(--ease-out),
+      translate var(--response) var(--ease-out),
+      opacity var(--response) var(--ease-out);
   }
   & button:before,
   & button:after,
@@ -141,12 +170,25 @@
   & .settings-pages button {
     font-size: 1.14em;
   }
-  & button:enabled:is(:focus, :hover),
+  & button:enabled:hover,
   & button[data-capturing] {
     background-color: #513d245e;
     color: var(--accent);
-    outline: 1px solid var(--accent);
-    outline-offset: -1px;
+    outline: none;
+  }
+  & button:enabled:focus-visible {
+    background-color: #513d245e;
+    color: var(--accent);
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  & button:enabled:active {
+    background-color: #6b4e2b7a;
+    translate: 0 1px;
+  }
+  & button:disabled {
+    color: var(--line);
+    opacity: 0.48;
   }
   & .options-volume {
     display: block;
@@ -281,28 +323,68 @@
   display: none;
 }
 #leave-run {
-  background: transparent;
+  background: radial-gradient(ellipse at center, #14100df2, #0b0908e8 72%);
   text-align: center;
   border: 0;
+  padding: clamp(22px, 3.6vh, 40px) clamp(26px, 4vw, 52px);
+  max-width: min(520px, 90vw);
   font: var(--type-body)/1.35 var(--font-pixel);
   color: var(--ink);
+  text-shadow: 0 2px 4px #000;
 }
 #leave-run::backdrop {
-  background: #090705f2;
+  background: #070505d8;
 }
 #leave-run h2 {
-  font: 2em var(--font-gothic);
+  font: clamp(30px, 4.4vh, 46px)/1.15 var(--font-gothic);
+  margin: 0 0 0.35em;
+  color: var(--ink);
+}
+#leave-run p {
+  margin: 0 0 1.25em;
+  color: var(--quiet);
+}
+#leave-run .leave-run__actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 #leave-run button {
   font: inherit;
+  min-width: 128px;
+  min-height: 44px;
   border: 0;
-  padding: 0.5em 1em;
-  background: none;
+  padding: 0.5em 1.25em;
+  background: rgb(255 245 225 / 6%);
   color: var(--ink);
+  transition:
+    color var(--response) var(--ease-out),
+    background-color var(--response) var(--ease-out),
+    translate var(--response) var(--ease-out),
+    filter var(--response) var(--ease-out);
 }
-#leave-run button:is(:focus, :hover) {
+#leave-run button:hover {
   color: var(--accent);
-  outline: 2px solid;
+  background: var(--choice);
+}
+#leave-run button[data-danger="true"] {
+  color: var(--warning);
+}
+#leave-run button[data-danger="true"]:hover,
+#leave-run button[data-danger="true"]:focus-visible {
+  color: #ffc2b0;
+  background: rgb(139 66 59 / 34%);
+}
+#leave-run button:focus-visible {
+  color: var(--accent);
+  background: var(--choice);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+#leave-run button:active {
+  translate: 0 1px;
+  filter: brightness(0.84);
 }
 [data-lit] #scene {
   filter: brightness(var(--brightness));
@@ -327,8 +409,7 @@
 [data-large] :is(#welcome-screen, #options-menu) #pause-settings {
   --size: clamp(22px, 2.75vh, 34px);
 }
-[data-reduce] :is(#welcome-screen, #options-menu, .end-card) * {
-  transition-duration: 0s !important;
+[data-reduce] :is(#welcome-screen, #options-menu, .end-card, dialog) * {
   animation-duration: 1ms !important;
   animation-iteration-count: 1 !important;
 }

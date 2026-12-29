@@ -54,23 +54,31 @@ body,
 :is(.welcome-content, [data-engine-mode="play"] .options-menu, .end-card, .map-results) {
   & :is(button, input) {
     transition:
-      color var(--response),
-      background-color var(--response);
+      color var(--response) var(--ease-out),
+      background-color var(--response) var(--ease-out),
+      translate var(--response) var(--ease-out),
+      filter var(--response) var(--ease-out),
+      opacity var(--response) var(--ease-out);
   }
-  & button:enabled:is(:hover, :focus-visible) {
+  & button:enabled:not([aria-disabled="true"]):is(:hover, :focus-visible) {
     color: var(--accent);
   }
   & :is(button, input):focus-visible {
     outline: var(--frame) solid var(--accent);
     outline-offset: 2px;
   }
-  & button:enabled:active {
-    filter: brightness(0.83);
+  & button:enabled:not([aria-disabled="true"]):active {
+    filter: brightness(0.84);
     translate: 0 1px;
   }
-  & button:disabled {
+  & button:is(:disabled, [aria-disabled="true"]) {
     color: var(--line);
+    opacity: 0.5;
   }
+}
+#end-overlay[aria-busy="true"] .end-actions {
+  pointer-events: none;
+  opacity: 0.68;
 }
 
 :is(.welcome-menu, .pause-commands, .options-session) {
@@ -94,6 +102,10 @@ body,
 
 :is(.welcome-menu, .pause-commands, .end-actions) button:enabled:is(:hover, :focus-visible) {
   background: linear-gradient(90deg, transparent, var(--choice) 24% 76%, transparent);
+}
+[data-engine-mode="play"] .pause-command:not(#options-resume):enabled:is(:hover, :focus-visible) {
+  background: linear-gradient(90deg, transparent, var(--choice) 24% 76%, transparent);
+  color: var(--accent);
 }
 :is(.welcome-content, .options-card, .end-card) button:focus:not(:focus-visible):after,
 :is(.welcome-menu, .pause-commands, .end-actions):has(button:enabled:hover)

@@ -219,6 +219,7 @@ import { createRendererInspector, type RendererDiagnostics } from "./debug/Rende
 import { elements } from "./ui/AppElements";
 import { createDisplayPostFxLab } from "./ui/DisplayPostFxLab";
 import { PauseSession } from "./ui/PauseSession";
+import { installUiSurfaceGuard } from "./ui/UiSurfaceGuard";
 import { createReloadHint } from "./ui/ReloadHint";
 import { input as mapper, controls } from "./ui/Controls";
 import { connectSettings, mountSettings, updateUserSettings } from "./ui/SettingsPages";
@@ -949,10 +950,17 @@ function setContinueCandidate(
 
 function setWelcomeTransitionBusy(busy: boolean, message?: string): void {
   if (busy) elements.welcomeScreen.setAttribute("aria-busy", "true");
-  else elements.welcomeScreen.removeAttribute("aria-busy");
+  else {
+    elements.welcomeScreen.removeAttribute("aria-busy");
+    elements.endOverlay.removeAttribute("aria-busy");
+  }
   elements.welcomeNew.disabled = busy;
   elements.welcomeContinue.disabled = busy || continueDomainState === null;
+  elements.welcomeProfileEdit.disabled = busy;
+  elements.welcomeHallToggle.disabled = busy;
   elements.biomePickerBack.disabled = busy;
+  const languageButton = document.getElementById("menu-language");
+  if (languageButton instanceof HTMLButtonElement) languageButton.disabled = busy;
   if (message) elements.welcomeStatus.textContent = message;
 }
 
@@ -1063,13 +1071,25 @@ function setWelcomeOpen(open: boolean): void {
 }
 
 function showWelcomeHome(): void {
-  mountSettings(false);
+  const wasProfileOpen = !elements.welcomeProfile.hidden;
   syncPlayerProfileUi();
   elements.welcomeHome.hidden = false;
   elements.welcomeProfile.hidden = true;
   elements.welcomeBiomePicker.hidden = true;
   syncWelcomeLeaderboardVisibility();
   syncWelcomeMusic();
+  if (!wasProfileOpen) {
+    mountSettings(false);
+    return;
+  }
+  const animations = elements.welcomeProfile.getAnimations();
+  if (!animations.length) {
+    mountSettings(false);
+    return;
+  }
+  void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+    if (elements.welcomeProfile.hidden && welcomeOpen) mountSettings(false);
+  });
 }
 
 function renderBiomePicker(): void {
@@ -3400,6 +3420,7 @@ elements.welcomeProfileForm.addEventListener("submit", (event) => {
     return;
   }
   showWelcomeHome();
+  elements.welcomeStatus.textContent = mapLanguage === "es" ? "Nombre guardado." : "Name saved.";
   window.requestAnimationFrame(() => elements.welcomeProfileEdit.focus());
 });
 elements.biomePickerBack.addEventListener("click", () => {
@@ -3407,6 +3428,7 @@ elements.biomePickerBack.addEventListener("click", () => {
   window.requestAnimationFrame(() => elements.welcomeNew.focus());
 });
 elements.welcomeContinue.addEventListener("click", () => {
+  if (elements.welcomeScreen.getAttribute("aria-busy") === "true") return;
   void (async () => {
     const save = readLocalRunSave();
     const validSave = canContinueCampaign(save) ? save : null;
@@ -3520,23 +3542,38 @@ elements.welcomeScreen.addEventListener("menulanguage", syncPreferences);
 elements.welcomeScreen.addEventListener("inputsettings", syncPreferences);
 
 elements.retry.addEventListener("click", () => {
-  void rebuildDungeonCovered(rebuildCurrentMap, true);
+  if (mapRebuildPending || elements.endOverlay.getAttribute("aria-busy") === "true") return;
+  elements.endOverlay.setAttribute("aria-busy", "true");
+  void rebuildDungeonCovered(rebuildCurrentMap, true).finally(() =>
+    elements.endOverlay.removeAttribute("aria-busy"),
+  );
 });
 elements.newDungeon.addEventListener("click", () => {
+  if (mapRebuildPending || elements.endOverlay.getAttribute("aria-busy") === "true") return;
   if (runSource === "custom") {
     setEngineMode("editor", { hydrate: false });
     return;
   }
+  elements.endOverlay.setAttribute("aria-busy", "true");
   elements.seed.value = makeSeed();
-  void rebuildDungeonCovered(() => buildDungeon());
+  void rebuildDungeonCovered(() => buildDungeon()).finally(() =>
+    elements.endOverlay.removeAttribute("aria-busy"),
+  );
 });
 elements.endHome.addEventListener("click", () => {
+  if (mapRebuildPending || elements.endOverlay.getAttribute("aria-busy") === "true") return;
   returnToMainScreen();
 });
 elements.endNextBiome.addEventListener("click", () => {
-  if (runSource !== "campaign" || elements.endNextBiome.disabled) return;
+  if (
+    runSource !== "campaign" ||
+    elements.endNextBiome.disabled ||
+    elements.endOverlay.getAttribute("aria-busy") === "true"
+  )
+    return;
   const biomeId = parseDungeonMoodId(elements.endNextBiome.dataset.biomeId);
   if (!biomeId) return;
+  elements.endOverlay.setAttribute("aria-busy", "true");
   startNewGameWithBiome(biomeId);
 });
 window.addEventListener("beforeunload", (event) => {
@@ -4817,6 +4854,7 @@ function consumeShellIntent(): void {
 }
 
 resize();
+installUiSurfaceGuard();
 setBootProgress(0.12, "Waking the hall");
 // Restore music preference before the welcome bed is requested.
 audio.setMusicMuted(readStoredMusicMuted());

@@ -6,6 +6,7 @@ import type { GameAudio } from "../audio/GameAudio";
 import type { FirstPersonController } from "../player/FirstPersonController";
 import { input } from "./Controls";
 import { elements } from "./AppElements";
+import { mountSettings } from "./SettingsPages";
 import { turnPanel } from "./Threshold";
 import { COPY } from "./copy";
 
@@ -117,6 +118,7 @@ export class PauseSession {
     this.openedByPointerUnlock = false;
     if (run.engineMode !== "play") {
       // Creation/Debug always show the docked tools shell.
+      mountSettings(false);
       this.open = false;
       this.suppressOnUnlock = false;
       this.setPane("menu", false);
@@ -149,6 +151,7 @@ export class PauseSession {
     elements.optionsCard.setAttribute("aria-modal", "true");
     // Keep the outgoing buttons and title intact during the fade.
     if (open) {
+      mountSettings(false);
       this.setPane("menu", false);
       controller.setEnabled(false);
       controller.releasePointerLock();

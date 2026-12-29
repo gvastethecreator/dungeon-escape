@@ -1,9 +1,8 @@
+import { motionPreference } from "../game/MotionPreference";
 import { revealHud } from "./VitalsHud";
 import { elements } from "./AppElements";
 import { COPY, lootName } from "./copy";
 import { projectPickupFeedback } from "./PickupFeedback";
-
-const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 let arrival: Animation | undefined;
 let objectiveBannerTimer: ReturnType<typeof setTimeout> | null = null;
@@ -53,7 +52,7 @@ export function showObjectiveBanner(
   if (!visible)
     arrival = el.animate(
       [
-        { opacity: 0, translate: REDUCED_MOTION.matches ? "none" : "0 -6px" },
+        { opacity: 0, translate: motionPreference.matches ? "none" : "0 -6px" },
         { opacity: 1, translate: "none" },
       ],
       { duration: 180, easing: "ease-out" },
@@ -97,7 +96,7 @@ export function showPickupFeedback(
     [
       {
         opacity: (1 - progress) / 0.2,
-        translate: REDUCED_MOTION.matches || progress < 1 ? "none" : "0 6px",
+        translate: motionPreference.matches || progress < 1 ? "none" : "0 6px",
       },
       { opacity: 1, translate: "none", offset: 0.1 },
       { opacity: 1, offset: 0.8 },
