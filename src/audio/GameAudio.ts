@@ -104,6 +104,7 @@ interface Voice {
   panner?: PannerNode;
   balance?: StereoPannerNode;
   filter?: BiquadFilterNode;
+  sweep?: BiquadFilterNode;
   dry?: GainNode;
   wet?: GainNode;
 }
@@ -2018,6 +2019,19 @@ export class GameAudio {
     if (phase !== "idle") this.playAsset(phase === "charge" ? "sun-charge" : "sun-fall");
   }
 
+  // Either cue can arrive first. Lift only the direct sear through the report
+  // and pump, leaving the pressure transient, room and spoken lines alone.
+  private revealSweep(sun: Voice, shot: Voice): void {
+    if (!sun.sweep || shot.id !== "shotgun-fire" || shot.gain.gain.value < 0.2) return;
+    const start = Math.max(sun.startedAt, shot.startedAt);
+    if (start - sun.startedAt >= 0.34) return;
+    const presence = sun.sweep.gain;
+    presence.setValueAtTime(0, start);
+    presence.linearRampToValueAtTime(10, start + 0.065);
+    presence.setValueAtTime(10, sun.startedAt + 0.56);
+    presence.linearRampToValueAtTime(0, sun.startedAt + 0.92);
+  }
+
   private lastRupture = -Infinity;
   playEnemySound(sound: EnemySound): void {
     if (sound.power && this.context) {
@@ -2366,6 +2380,7 @@ export class GameAudio {
       // and the second mechanical noise well after the report.
       gain.gain.setValueAtTime(gain.gain.value, when + 0.135);
       gain.gain.linearRampToValueAtTime(0, when + 0.245);
+      for (const active of this.voices) this.revealSweep(active, voice);
     }
     this.voices.add(voice);
     if (id === "player-boots" || (id === "dash" && take)) this.footing = voice;
@@ -2393,7 +2408,14 @@ export class GameAudio {
       voice.wet = context.createGain();
       this.place(voice, true);
       gain.connect(voice.filter).connect(panner);
-      panner.connect(voice.dry).connect(this.spatialOutput(destination));
+      panner.connect(voice.dry);
+      if (id === "sun-strike") {
+        voice.sweep = context.createBiquadFilter();
+        voice.sweep.type = "highshelf";
+        voice.sweep.frequency.value = 1400;
+        for (const active of this.voices) this.revealSweep(voice, active);
+        voice.dry.connect(voice.sweep).connect(this.spatialOutput(destination));
+      } else voice.dry.connect(this.spatialOutput(destination));
       if (room)
         panner.connect(voice.wet).connect(room.send(asset.group, this.outputLevel(asset.group)));
     } else if (take?.pan !== undefined) {
@@ -2472,6 +2494,7 @@ export class GameAudio {
       source.disconnect();
       gain.disconnect();
       voice.filter?.disconnect();
+      voice.sweep?.disconnect();
       voice.panner?.disconnect();
       voice.balance?.disconnect();
       voice.dry?.disconnect();
