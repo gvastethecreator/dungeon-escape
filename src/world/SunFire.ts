@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { preserveFlameCoverage } from "./ProceduralFlameVfx";
 
 const ease = THREE.MathUtils.smoothstep;
 const scaleFor = (body: number) => THREE.MathUtils.clamp(body * 0.69, 0.77, 1.12);
@@ -89,6 +90,9 @@ export class SunFire {
   readonly ash = fire(coalStart + coals * coalStride);
   constructor() {
     this.rays.material.map = flameSkin();
+    // Otherwise fog uses the corridor depth behind the flame and its sparks.
+    preserveFlameCoverage(this.rays.material);
+    preserveFlameCoverage(this.ash.material);
     const uv = new THREE.BufferAttribute(new Float32Array((sealVertices + flameVertices) * 2), 2);
     this.rays.geometry.setAttribute("uv", uv);
     const indices: number[] = [];
