@@ -2228,6 +2228,8 @@ export class DungeonWorld {
       this.reducedMotion,
       camera,
       this.staticHandles.stair?.landing,
+      this.activeEnemyRuntime?.path.clearance,
+      this.staticHandles.stair?.door,
     );
     this.updateLocalLight(viewerPosition ?? this.idleViewer, camera);
   }

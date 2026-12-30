@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { EnemyClearance } from "./EnemyClearance";
 import type { StairLanding } from "./FloorStair";
 import { SunColumn } from "./SunColumn";
 import { SunFragments } from "./SunFragments";
@@ -157,7 +158,14 @@ export class SunBlessing {
     return a;
   }
 
-  update(left: number, reduced: boolean, camera?: THREE.PerspectiveCamera, landing?: StairLanding) {
+  update(
+    left: number,
+    reduced: boolean,
+    camera?: THREE.PerspectiveCamera,
+    landing?: StairLanding,
+    clearance?: EnemyClearance,
+    grille?: THREE.Mesh,
+  ) {
     if (this.warm) return;
     this.radiance = 0;
     const age = this.interruptedAt < 0 ? this.age : this.interruptedAt;
@@ -173,7 +181,7 @@ export class SunBlessing {
     const nearby = fade(distance, 0.36, 2.6);
     const strength = opacity * (0.025 + 0.975 * nearby) * (this.crowded ? 0.62 : 1);
     this.light.copy(this.position);
-    this.light.y += 0.18 + this.column.place(this.position, this.width, landing);
+    this.light.y += 0.18 + this.column.place(this.position, this.width, landing, clearance, grille);
     // Re-enabling motion must not flash or relaunch a strike already fading.
     this.calm ||= reduced;
     this.radiance = this.column.update(

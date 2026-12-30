@@ -1,6 +1,11 @@
 import * as THREE from "three";
 import { stairProfile, type StairLanding } from "./FloorStair";
-import type { WorldPoint } from "../dungeon/gridCollision";
+import type { EnemyClearance } from "./EnemyClearance";
+import {
+  overlapsWorldCollider,
+  type WorldCollider,
+  type WorldPoint,
+} from "../dungeon/gridCollision";
 
 const fade = THREE.MathUtils.smoothstep;
 const sealScale = 1.02;
@@ -41,16 +46,39 @@ function snap(offset: number, center: number, cell: number, edges: number[]) {
   return offset;
 }
 
+// Sweep the whole quad from the target to its final position. A wall
+// blocks it when the two axes overlap at the same fraction of the sweep.
+// Testing just the centre or the vertices would leak around corners.
+function blocked(walls: WorldCollider[], left: number, right: number, near: number, far: number) {
+  for (const { minX, maxX, minZ, maxZ } of walls) {
+    if (
+      minX >= Math.max(right, 0) ||
+      maxX <= Math.min(left, 0) ||
+      minZ >= Math.max(far, 0) ||
+      maxZ <= Math.min(near, 0)
+    )
+      continue;
+    const enterX = minX > 0 ? minX / right : maxX < 0 ? maxX / left : 0;
+    const enterZ = minZ > 0 ? minZ / far : maxZ < 0 ? maxZ / near : 0;
+    const exitX = left > 0 ? maxX / left : right < 0 ? minX / right : 1;
+    const exitZ = near > 0 ? maxZ / near : far < 0 ? minZ / far : 1;
+    if (Math.max(enterX, enterZ) < Math.min(exitX, exitZ, 1)) return true;
+  }
+  return false;
+}
+
 function project(
   mesh: ReturnType<typeof panel>,
   scorch: boolean,
   side: number,
   depth: number,
-  diameter: number,
+  size: number,
+  walls: WorldCollider[],
+  raised: boolean,
 ) {
   const { geometry } = mesh;
   const n = geometry.parameters.widthSegments;
-  const cell = diameter / n;
+  const cell = size / n;
   const position = geometry.getAttribute("position");
   const tint = geometry.getAttribute("color");
   const index = geometry.index!;
@@ -62,13 +90,13 @@ function project(
     const row = Math.floor(i / (n + 1));
     const u = col / n - 0.5,
       v = 0.5 - row / n;
-    if (diameter) {
-      const dx = u * diameter,
-        dy = v * diameter;
+    if (raised) {
+      const dx = u * size,
+        dy = v * size;
       position.setXYZ(
         i,
-        snap(dx, side, cell, stairProfile.sides) / diameter,
-        snap(dy, depth, cell, stairProfile.edges) / diameter,
+        snap(dx, side, cell, stairProfile.sides) / size,
+        snap(dy, depth, cell, stairProfile.edges) / size,
         stairProfile.height(side + dx, depth + dy),
       );
     } else position.setXYZ(i, u, v, 0);
@@ -90,6 +118,17 @@ function project(
       d = a + 1;
     const h = position.getZ(i);
     if (h !== position.getZ(a) || h !== position.getZ(b) || h !== position.getZ(d)) continue;
+    if (
+      walls.length &&
+      blocked(
+        walls,
+        position.getX(a) * size,
+        position.getX(i) * size,
+        position.getY(i) * size,
+        position.getY(a) * size,
+      )
+    )
+      continue;
     index.array[count++] = a;
     index.array[count++] = b;
     index.array[count++] = d;
@@ -108,7 +147,10 @@ export class SunColumn {
   private side = 0;
   private depth = 0;
   private width = 0;
+  private raised = false;
   private base = 0;
+  private readonly nearby: WorldCollider[] = [];
+  private readonly walls: WorldCollider[] = [];
 
   constructor() {
     const color = new THREE.Color();
@@ -116,7 +158,7 @@ export class SunColumn {
     for (const mesh of [this.tile, this.scorch]) {
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.y = 0.018;
-      project(mesh, mesh === this.scorch, 0, 0, 0);
+      project(mesh, mesh === this.scorch, 0, 0, 0, this.walls, false);
     }
     const position = this.shaft.geometry.getAttribute("position");
     const tint = this.shaft.geometry.getAttribute("color");
@@ -130,30 +172,89 @@ export class SunColumn {
     }
   }
 
-  place(center: WorldPoint, width: number, landing?: StairLanding) {
+  private updateWalls(center: WorldPoint, yaw: number) {
+    if (!this.walls.length && !this.nearby.length) return false;
+    const c = Math.round(Math.cos(yaw)),
+      s = Math.round(Math.sin(yaw));
+    let changed = this.walls.length !== this.nearby.length;
+    for (let i = 0; i < this.nearby.length; i++) {
+      // Every landing is cardinal. Express both opposite corners in the
+      // panel axes, relative to the target, before testing the grid.
+      const box = this.nearby[i]!;
+      const x1 = box.minX - center.x,
+        x2 = box.maxX - center.x;
+      const z1 = box.minZ - center.z,
+        z2 = box.maxZ - center.z;
+      const u1 = c * x1 - s * z1,
+        u2 = c * x2 - s * z2;
+      const v1 = -s * x1 - c * z1,
+        v2 = -s * x2 - c * z2;
+      const minX = Math.min(u1, u2),
+        maxX = Math.max(u1, u2);
+      const minZ = Math.min(v1, v2),
+        maxZ = Math.max(v1, v2);
+      const w = this.walls[i];
+      if (w && w.minX === minX && w.maxX === maxX && w.minZ === minZ && w.maxZ === maxZ) continue;
+      if (w) {
+        w.minX = minX;
+        w.maxX = maxX;
+        w.minZ = minZ;
+        w.maxZ = maxZ;
+      } else this.walls.push({ minX, maxX, minZ, maxZ });
+      changed = true;
+    }
+    this.walls.length = this.nearby.length;
+    this.nearby.length = 0;
+    return changed;
+  }
+
+  place(
+    center: WorldPoint,
+    width: number,
+    landing?: StairLanding,
+    clearance?: EnemyClearance,
+    grille?: THREE.Mesh,
+  ) {
+    const radius = (width * sealScale) / 2;
     const side = landing?.side(center) ?? 0;
     const depth = landing?.depth(center) ?? 0;
-    const raised = landing && stairProfile.overlaps(side, depth, (width * sealScale) / 2);
-    if (!raised && !this.width) return 0;
+    const raised = !!landing && stairProfile.overlaps(side, depth, radius);
     const yaw = raised ? landing.yaw : 0;
+    clearance?.wallsAround(center, radius, this.nearby);
+    if (landing) {
+      if (!clearance)
+        for (const wall of landing.colliders)
+          if (overlapsWorldCollider(center, radius, wall)) this.nearby.push(wall);
+      for (const wall of landing.jambs)
+        if (overlapsWorldCollider(center, radius, wall)) this.nearby.push(wall);
+      if (
+        grille?.visible &&
+        grille.position.y < 0.01 &&
+        overlapsWorldCollider(center, radius, landing.shutter)
+      )
+        this.nearby.push(landing.shutter);
+    }
+    const changed = this.updateWalls(center, yaw);
+    const projectedWidth = raised || this.walls.length ? width : 0;
     if (
-      raised &&
-      this.width === width &&
-      this.side === side &&
-      this.depth === depth &&
-      this.tile.rotation.y === yaw
+      !changed &&
+      this.width === projectedWidth &&
+      raised === this.raised &&
+      (!raised || (this.side === side && this.depth === depth && this.tile.rotation.y === yaw))
     )
       return this.base;
     this.side = side;
     this.depth = depth;
-    this.width = raised ? width : 0;
+    this.width = projectedWidth;
+    this.raised = raised;
     this.base = raised ? stairProfile.height(side, depth) : 0;
     for (const mesh of [this.tile, this.scorch]) {
       mesh.rotation.set(-Math.PI / 2, yaw, 0, "YXZ");
       // The projecting stone lip stands 4.5 mm above each tread.
       mesh.position.y = raised ? 0.006 : 0.018;
       const scorch = mesh === this.scorch;
-      project(mesh, scorch, side, depth, this.width * (scorch ? scorchScale : sealScale));
+      const scale = scorch ? scorchScale : sealScale;
+      project(mesh, scorch, side, depth, width * scale, this.walls, raised);
     }
     return this.base;
   }

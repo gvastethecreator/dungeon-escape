@@ -10,6 +10,7 @@ import {
 import type { ResidentEnemyActor } from "../src/world/ResidentEnemyRuntime";
 import type { ShotgunRoom } from "../src/world/ShotgunSurface";
 import { createSunMedallion } from "../src/world/ItemFactory";
+import { EnemyClearance } from "../src/world/EnemyClearance";
 import { stairLanding } from "../src/world/FloorStair";
 import { SunColumn } from "../src/world/SunColumn";
 import { SunBlessing } from "../src/world/SunBlessing";
@@ -50,6 +51,7 @@ describe("sun blessing", () => {
       mesh.updateMatrixWorld();
       for (const [depth, stone] of [
         [1.19, 0.21],
+        [1.201, 0.2145],
         [1.21, 0.105],
         [1.59, 0.105],
         [1.61, 0],
@@ -69,6 +71,43 @@ describe("sun blessing", () => {
       ray.set(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0));
       expect(ray.intersectObject(mesh)[0].point.y).toBeCloseTo(0.018, 5);
     }
+  });
+
+  test("only projects on the target side of walls while following open thresholds", () => {
+    const dungeon = {
+      width: 7,
+      height: 7,
+      spawn: { x: 3, y: 3 },
+      grid: Array.from({ length: 7 }, () => new Uint8Array(7).fill(1)),
+    } as ShotgunRoom["dungeon"];
+    const landing = stairLanding(dungeon);
+    const door = {
+      root: new THREE.Group(),
+      left: new THREE.Group(),
+      right: new THREE.Group(),
+      openness: 0,
+      targetOpen: false,
+      runtimeBatch: null,
+    };
+    door.root.position.z = -2;
+    const clearance = new EnemyClearance(dungeon, 2.4, landing.colliders, [door]);
+    const sun = new SunColumn();
+    const check = (x: number, z: number, dx: number, dz: number, visible: boolean) => {
+      sun.place({ x, z }, 1.85, landing, clearance);
+      sun.update(100, 1.85, 4, 0, 1, false);
+      const ray = new THREE.Raycaster(new THREE.Vector3(dx, 1, dz), new THREE.Vector3(0, -1, 0));
+      for (const mesh of [sun.tile, sun.scorch]) {
+        mesh.updateMatrixWorld();
+        expect(ray.intersectObject(mesh).length > 0).toBe(visible);
+      }
+    };
+    const z = landing.anchor.z - 1.32;
+    check(-1.52, z, 0.6, 0, false);
+    check(-0.92, z, -0.6, 0, false);
+    check(0, landing.anchor.z - 1.98, 0, 0.53, true);
+    check(0, -1.65, 0, -0.59, false);
+    door.openness = 1;
+    check(0, -1.65, 0, -0.59, true);
   });
 
   test("the first strike after warmup stays visible with reduced motion and clears at expiry", () => {
