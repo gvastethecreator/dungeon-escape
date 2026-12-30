@@ -58,6 +58,10 @@ const LARGEST = 600;
 const MAX_BEADS = 150;
 /** The glass cannot carry a thicker film. What does not fit is lost. */
 const DEEPEST = 3.2;
+/** Film below this height clings. Above it, it runs. */
+const CLING = 1.05;
+/** Seconds without new liquid after which the film sheds no more drops. */
+const SPENT = 3;
 /** Share of the glass that may stay wet. Beyond it the older film dries sooner. */
 const FULL = 0.07;
 
@@ -104,6 +108,9 @@ export class LiquidFilm {
   private readonly grain = new Float32Array(W * H);
   private time = 0;
   private cover = 0;
+  /** Time since liquid last came from outside. */
+  private quiet = 0;
+  private rested = false;
   // Bounds of the film, one cell wider than the matter it holds.
   private x0 = W;
   private x1 = -1;
@@ -135,7 +142,8 @@ export class LiquidFilm {
     this.film.fill(0);
     this.stale.fill(0);
     this.beads.length = 0;
-    this.time = this.cover = 0;
+    this.time = this.cover = this.quiet = 0;
+    this.rested = false;
     this.x0 = W;
     this.y0 = H;
     this.x1 = this.y1 = -1;
@@ -151,6 +159,20 @@ export class LiquidFilm {
   fling(x: number, y: number, dx: number, dy: number, r: number, ink: number, wait = 0, bend = 0) {
     if (this.beads.length >= MAX_BEADS || r < 0.4) return;
     this.wet = true;
+    this.quiet = 0;
+    this.shed(x, y, dx, dy, r, ink, wait, bend);
+  }
+
+  private shed(
+    x: number,
+    y: number,
+    dx: number,
+    dy: number,
+    r: number,
+    ink: number,
+    wait: number,
+    bend: number,
+  ) {
     this.beads.push({
       x,
       y,
@@ -170,6 +192,7 @@ export class LiquidFilm {
   /** Keep a cell fresh and at this depth while something feeds it. */
   hold(i: number, thick: number, ink: number) {
     this.wet = true;
+    this.quiet = 0;
     this.film[i] = min(this.film[i]!, thick);
     this.lay(i % W, floor(i / W), thick, ink);
   }
@@ -200,9 +223,13 @@ export class LiquidFilm {
     if (!this.wet) return;
     // Motion can be reduced in the middle of a splash. It lands at once.
     if (!moving && this.beads.length) this.freeze(0.42);
+    // Blood that came to rest stays put when motion returns.
+    if (moving && this.rested) this.level();
+    this.rested = !moving;
     this.time += min(seconds, 0.1);
     while (this.time >= STEP) {
       this.time -= STEP;
+      this.quiet += STEP;
       if (moving) {
         this.flow();
         this.join();
@@ -210,6 +237,12 @@ export class LiquidFilm {
       this.settle(moving);
     }
     if (!this.beads.length && this.x1 < this.x0) this.wet = false;
+  }
+
+  private level() {
+    for (let y = this.y0; y <= this.y1; y++)
+      for (let i = y * W + this.x0; i <= y * W + this.x1; i++)
+        this.film[i] = min(CLING, this.film[i]!);
   }
 
   /**
@@ -387,9 +420,9 @@ export class LiquidFilm {
         const i = y * W + x;
         let h = film[i]!;
         if (h <= 0) continue;
-        if (moving && h > 1.05 && y < H - 1 && !shut[i + W]) {
+        if (moving && h > CLING && y < H - 1 && !shut[i + W]) {
           const under = film[i + W]!;
-          const loose = h - 1.05;
+          const loose = h - CLING;
           if (under > 0.1 || h > 1.7) {
             const q = min(loose * 0.5, loose * loose * 0.2 * this.pace[ink[i]!]!);
             h -= q;
@@ -398,11 +431,19 @@ export class LiquidFilm {
               ink[i + W] = ink[i]!;
               if (y + 1 > bottom) bottom = y + 1;
             }
-            film[i + W] = under + q;
+            film[i + W] = min(DEEPEST, under + q);
           }
           // A swollen lower lip lets go of a drop.
-          if (h > 2.05 && film[min(H - 1, y + 3) * W + x]! < 0.1 && beads.length < MAX_BEADS)
+          if (
+            h > 2.05 &&
+            this.quiet < SPENT &&
+            film[min(H - 1, y + 3) * W + x]! < 0.1 &&
+            beads.length < MAX_BEADS
+          ) {
+            film[i] = h;
             this.drip(x, y, ink[i]!);
+            h = film[i]!;
+          }
         }
         const inside = x >= x0 && x <= x1 && y > 0 && y < H - 1;
         const rim =
@@ -445,7 +486,7 @@ export class LiquidFilm {
         this.film[k]! -= take;
         mass += take;
       }
-    if (mass > 6) this.fling(x, y - 1, 0, 0, Math.cbrt(mass), ink, 0, x);
+    if (mass > 6) this.shed(x, y - 1, 0, 0, Math.cbrt(mass), ink, 0, x);
   }
 
   /** Height of a drop. The lower lobe is full and the shoulders slope into the track. */
@@ -526,7 +567,7 @@ export class LiquidFilm {
         const after = x < W - 1 ? film[i + 1]! + cap[i + 1]! : h;
         // Soft light from above. It models the drop without a glint.
         const slope = 0.17 * (below - above) + 0.07 * (after - before);
-        const look = min(7 * FINE, (h * FINE + 0.5) | 0);
+        const look = min(7 * FINE, h * FINE + 0.5) | 0;
         const value = lookValue[look]! + max(-0.3, min(0.16, slope)) + grain[i]! * 0.03;
         const tone = value > 0.74 ? 4 : value > 0.56 ? 3 : value > 0.39 ? 2 : value > 0.23 ? 1 : 0;
         const age = stale[i]! * (1 - min(1, dome * 1.4));
