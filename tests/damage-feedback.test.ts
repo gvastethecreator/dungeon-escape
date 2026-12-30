@@ -124,6 +124,42 @@ describe("damage feedback — HUD markup and styles", () => {
     film.texture.dispose();
   });
 
+  test("gas and frost keep the aim clear, go away and hold still with motion reduced", () => {
+    const film = new HurtFilm();
+    const { width, height } = film.texture.image;
+    const hazards = { fire: "fire", ice: "ice" } as const;
+    for (const cause of ["fire", "ice", "imp", "ghost", "white-eyed-shadow"] as const)
+      for (const reduced of [false, true]) {
+        const state = new HurtState();
+        const kind = cause === "fire" || cause === "ice" ? hazards[cause] : null;
+        if (!kind) state.hit("enemy", 16, cause, 1, 0, 0);
+        const run = (frames: number, on: boolean) => {
+          for (let i = 0; i < frames; i++) {
+            state.step(1 / 60, on ? kind : null, false, reduced, () => {});
+            film.update(state, true);
+          }
+        };
+        const shape = () => {
+          const cells: number[] = [];
+          for (let i = 0; i < width * height; i++) if (film.data[i * 4 + 3]! > 90) cells.push(i);
+          return cells;
+        };
+        run(kind ? 50 : 12, true);
+        const first = shape();
+        run(8, true);
+        const second = shape();
+        expect(first.length).toBeGreaterThan(400);
+        const inAim = (i: number) =>
+          Math.abs((i % width) - width / 2) < width * 0.1 &&
+          Math.abs(Math.floor(i / width) - height / 2) < height * 0.12;
+        expect([...first, ...second].some(inAim)).toBe(false);
+        if (reduced) expect(second).toEqual(first);
+        run(150, false);
+        expect(film.params.x).toBe(0);
+      }
+    film.texture.dispose();
+  });
+
   test("a left hit uploads its marks away from the aim point, even with motion reduced", async () => {
     const film = new HurtFilm();
     const state = new HurtState();

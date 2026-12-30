@@ -1,5 +1,7 @@
 import { DataTexture, LinearFilter, Vector4 } from "three";
 import { type HurtState, type Contact, type HitMark, MARK_LIFE, sat, smooth } from "./HurtState";
+import { FrostFilm } from "./FrostFilm";
+import { type Gas, GasFilm } from "./GasFilm";
 import { cloud, H, LiquidFilm, type Matter, noise, W } from "./LiquidFilm";
 
 const { sin, cos, abs, min, max, sqrt, floor } = Math;
@@ -46,12 +48,43 @@ const liquids: Partial<Record<Contact, number>> = {
   slime: SLIME,
   toxin: TOXIN,
 };
-const pigments = {
-  fire: { body: 0x92330c, lip: 0xe6862d },
-  ghost: { body: 0x423862, lip: 0xb8e9d8 },
-  frost: { body: 0x4b5e85, lip: 0xdaf7ff },
+const FLAME: Gas = {
+  tones: [
+    [0x35110d, 0.34],
+    [0x54180f, 0.62],
+    [0x7b2512, 0.8],
+    [0x9d3816, 0.88],
+    [0xbb511d, 0.92],
+    [0xcf6e29, 0.94],
+    [0xdd8d3d, 0.95],
+    [0xe6aa5a, 0.95],
+  ],
+  levels: [0.07, 0.15, 0.27, 0.4, 0.54, 0.68, 0.82, 0.95],
+  rise: 104,
+  curl: 40,
+  cool: 1.75,
+  ragged: 1,
+  grain: 0.05,
+  burns: true,
 };
-type Mark = keyof typeof pigments;
+// The dead leave a cold breath, thinner than smoke.
+const MIST: Gas = {
+  tones: [
+    [0x23272f, 0.18],
+    [0x2f373d, 0.32],
+    [0x414e50, 0.44],
+    [0x586a67, 0.54],
+    [0x72867d, 0.62],
+    [0x8fa396, 0.68],
+  ],
+  levels: [0.05, 0.13, 0.25, 0.4, 0.58, 0.78],
+  rise: 12,
+  curl: 62,
+  cool: 0.62,
+  ragged: 0.9,
+  grain: 0.06,
+  burns: false,
+};
 
 /**
  * Height of the liquid that gathers at the rim. It swells behind the lip and
@@ -111,16 +144,15 @@ export class HurtFilm extends Film {
   readonly texture = new DataTexture(this.data, W, H);
   readonly params = new Vector4(0, 0, 0, 0);
   private readonly liquid = new LiquidFilm();
+  private readonly flame = new GasFilm(FLAME);
+  private readonly mist = new GasFilm(MIST);
+  private readonly frost = new FrostFilm();
   private readonly wounds = pool(cornerLip, 40);
   private readonly bile = pool(sideLip, 640);
   private clock = 0;
-  private next = 0;
   private lastHit = -1;
   private lastSpray = -1;
   private lastBeat = 0;
-  private readonly trace = new Uint8Array(this.data.length);
-  private traceSeed = -1;
-  private traceScale = 0;
   constructor() {
     super();
     matters.forEach((matter, i) => this.liquid.setMatter(i, matter));
@@ -128,39 +160,28 @@ export class HurtFilm extends Film {
     this.texture.needsUpdate = true;
   }
   update(s: HurtState, active: boolean, aspect = W / H) {
-    const { liquid } = this;
+    const { liquid, flame, mist, frost } = this;
     // A new run starts its own clock on clean glass.
     if (s.clock < this.clock) {
-      liquid.clear();
-      this.next = 0;
+      for (const layer of [liquid, flame, mist, frost]) layer.clear();
       this.lastHit = this.lastSpray = -1;
     }
     const dt = max(0, s.clock - this.clock);
     this.clock = s.clock;
-    this.scaleX = liquid.scaleX = min(1, W / (H * aspect));
+    this.scaleX = min(1, W / (H * aspect));
+    liquid.scaleX = flame.scaleX = mist.scaleX = frost.scaleX = this.scaleX;
     if (active) this.pour(s, dt);
-    const enabled = active && (s.visible || liquid.wet);
+    const live = liquid.wet || flame.alive || mist.alive || frost.alive;
+    const enabled = active && (s.visible || live);
     this.params.set(+enabled, s.reduced ? 0 : 1, active ? s.toxin : 0, active ? s.fire : 0);
-    if (!enabled) {
-      this.next = 0;
-      this.traceSeed = -1;
-      return;
-    }
-    if (s.clock < this.next && s.age > 0.06) return;
-    // Liquid needs every frame. Embers and ice crystals keep their slower beat.
-    this.next = s.clock + (liquid.wet && !s.fire && !s.ice ? 1 / 70 : 1 / 35);
-    if (!(s.previous.contact in liquids) && s.previous.age < MARK_LIFE && s.age < 0.42)
-      this.afterimage(s);
-    else {
-      this.traceSeed = -1;
-      this.data.fill(0);
-    }
-    if (s.ice > 0) this.crystals(s.ice);
-    if (s.fire > 0) this.burn(s);
+    if (!enabled) return;
+    this.data.fill(0);
+    frost.paint(this.data);
+    flame.paint(this.data);
+    mist.paint(this.data);
     if (s.age < MARK_LIFE) {
       this.flush(s);
-      if (!(s.contact in liquids)) this.wound(s, s.reduced, 1);
-      else if (s.contact === "spikes") {
+      if (s.contact === "spikes") {
         this.aim(s);
         this.spikes(s.reduced ? 1 : smooth(s.age, 0, 0.05), s.reduced ? 0.4 : s.age);
       }
@@ -171,7 +192,7 @@ export class HurtFilm extends Film {
 
   /** Turn new blows, shots and hazards into matter on the glass, then let it move. */
   private pour(s: HurtState, dt: number) {
-    const { liquid } = this;
+    const { liquid, flame, mist, frost } = this;
     if (s.vital > 0.02 && s.cleanse < 0.05) this.soak(this.wounds, s.vital, BLOOD);
     if (s.toxin > 0.02) this.soak(this.bile, s.toxin, TOXIN);
     if (!s.reduced) {
@@ -190,13 +211,25 @@ export class HurtFilm extends Film {
     }
     if (s.age < 0.3 && s.seed !== this.lastHit) {
       this.lastHit = s.seed;
+      this.aim(s);
+      const { side, sign } = this;
+      // Like blood, a frontal blow opens beside the enemy's face.
+      const swerve = side
+        ? 0
+        : (noise(s.seed * 13 + 3) > 0.5 ? 0.17 : -0.17) * (1 - abs(s.source.x));
+      const at = this.center / (side ? H : W) + swerve;
       if (s.contact in liquids) {
-        this.aim(s);
         this.strike(s, liquids[s.contact]!);
         if (s.reduced) liquid.freeze(0.42);
-      }
+      } else if (s.contact === "fire") flame.blow(side, sign, at, s.strength, s.seed);
+      else if (s.contact === "ghost") mist.blow(side, sign, at, s.strength, s.seed);
+      else frost.strike(side, sign, at, s.strength, s.seed, s.clock);
     }
     liquid.advance(dt, !s.reduced);
+    // Each burn makes the fire at the rim flare up before it settles again.
+    flame.advance(dt, s.fire && min(1, s.fire * (0.82 + 0.3 * s.tick)), !s.reduced);
+    mist.advance(dt, 0, !s.reduced);
+    frost.advance(s.clock, s.ice, !s.reduced);
   }
 
   /** Hold a pool at the rim while its cause lasts. */
@@ -241,20 +274,6 @@ export class HurtFilm extends Film {
     }
   }
 
-  // Only the newest impact keeps moving. Freeze the old mark without the
-  // hazard and critical-health layers so those can recover independently.
-  private afterimage(s: HurtState) {
-    const last = s.previous;
-    if (last.seed !== this.traceSeed || this.traceScale !== this.scaleX) {
-      this.traceSeed = last.seed;
-      this.traceScale = this.scaleX;
-      this.data.fill(0);
-      this.wound(last, s.reduced, 0.52);
-      this.trace.set(this.data);
-    } else this.data.set(this.trace);
-    const fade = 1 - smooth(s.age, 0, min(0.42, MARK_LIFE - last.age + s.age));
-    for (let i = 3; i < this.data.length; i += 4) this.data[i] = this.data[i]! * fade;
-  }
   // The two local axes measure penetration from the rim and distance along it.
   // Keep the middle clear even with a second impact or an ultrawide viewport.
   private side = false;
@@ -460,73 +479,6 @@ export class HurtFilm extends Film {
     }
   }
 
-  private wound(hit: HitMark, reduced: boolean, opacity: number) {
-    const { contact, strength: k, age } = hit;
-    if (contact in liquids) return;
-    const mark = contact as Mark;
-    this.aim(hit);
-    const t = reduced ? 0.16 : age;
-    const reach = 0.32 + 0.68 * smooth(t, 0, contact === "frost" ? 0.21 : 0.085);
-    this.opacity = opacity * (0.73 + 0.27 * k) * (1 - smooth(age, 0.31 + 0.17 * k, MARK_LIFE));
-
-    this.pressure(mark, reach, reduced ? 0 : 1 - smooth(t, 0.016, 0.19));
-    switch (mark) {
-      case "frost":
-        for (let i = 0; i < 19; i++) {
-          const v = 8 * i - 72,
-            len = (31 + 61 * noise(i + this.seed)) * reach;
-          const tilt = (noise(i + 824) - 0.5) * 0.66 + v * 0.004;
-          this.shard(
-            this.x(0, v),
-            this.y(0, v),
-            this.x(len, v + tilt * len),
-            this.y(len, v + tilt * len),
-            3 + noise(i) * 6,
-          );
-          for (let j = 1; j < 6; j++) {
-            const u = len * j * 0.13,
-              a = v + u * tilt;
-            this.shard(
-              this.x(u, a),
-              this.y(u, a),
-              this.x(u + len * 0.19, a + (j % 2 ? 1 : -1) * len * 0.16),
-              this.y(u + len * 0.19, a + (j % 2 ? 1 : -1) * len * 0.16),
-              1.8,
-            );
-          }
-        }
-        break;
-      case "ghost":
-      case "fire":
-        this.flow(mark, reach, t);
-        break;
-    }
-    this.flecks(mark, t, reach, k, reduced);
-  }
-
-  // Fill one line per tangent coordinate, fading in from the struck edge.
-  private pressure(contact: Mark, reach: number, heat: number) {
-    const tint = pigments[contact];
-    const { side, depth, sign, center, origin, opacity, data } = this;
-    const step = 4 * (side ? sign : sign * W);
-    for (let v = -104; v <= 104; v++) {
-      const along = Math.round(center + (side ? v : v * this.scaleX));
-      if (along < 0 || along >= (side ? H : W)) continue;
-      const span = 1 - (v / 104) ** 2;
-      const len = (58 + 9 * sin(v * 0.09) + 5 * sin(v * 0.29)) * span * reach * depth;
-      let k = 4 * (side ? along * W + origin : origin * W + along);
-      for (let u = 0; u < len; u++, k += step) {
-        const grit = noise(this.seed + u + v * 211);
-        const f = (1 - u / len) * span;
-        const color = grit + heat * f > 1 ? tint.lip : tint.body;
-        data[k] = color >> 16;
-        data[k + 1] = color >> 8;
-        data[k + 2] = color;
-        data[k + 3] = 255 * opacity * f * f * (0.26 + grit * 0.19 + 0.38 * heat);
-      }
-    }
-  }
-
   /** Iron drives in from below and pulls back. The liquid does the rest. */
   private spikes(reach: number, t: number) {
     this.opacity = 1 - smooth(t, 0.24, 0.34);
@@ -552,175 +504,5 @@ export class HurtFilm extends Film {
       }
     }
     this.opacity = 1;
-  }
-
-  private flow(contact: "ghost" | "fire", reach: number, t: number) {
-    // Ghost fingers curl around a hollow palm. Tar burns away from its bright
-    // front.
-    for (let v = -77; v <= 77; v++) {
-      const wave = 0.54 * sin(v * 0.18) + 0.28 * cos(v * 0.31) + 0.18 * sin(v * 0.74);
-      const taper = 1 - (v / 78) ** 2;
-      const digit = cos(v * 0.22 + sin(v * 0.079) * 0.75);
-      const length =
-        (contact === "ghost"
-          ? 25 + 6 * wave + (61 + 7 * sin(v * 0.11)) * max(0, digit) ** 0.58
-          : 46 + 30 * wave + 12 * sin(v * 0.22 + t * 13)) *
-        reach *
-        taper ** (contact === "fire" ? 0.9 : 0.5);
-      for (let u = 0; u < length; u++) {
-        const n = noise(this.seed + u + v * 211),
-          d = length - u + n * 2,
-          f = u / length;
-        if (contact === "ghost") {
-          const curl = sin(u * 0.068 + t * 4 + 0.026 * v) * 7 + u * 0.13;
-          const wisp = sin(u * 0.16 + v * 0.4 - t * 7);
-          const bone = digit > 0.9 && u > 18 && wisp + n * 0.31 > -0.63;
-          this.ink(
-            u,
-            v + curl,
-            bone ? 0xc5e2d4 : d < 6 || wisp > 0.6 ? 0x659692 : 0x382f4e,
-            (0.21 + n * 0.24 + 0.25 * f + 0.14 * wisp) * (1 - smooth(t, 0.45, 1.27) * n),
-          );
-        } else {
-          const char = d + n * 6 + 7 * sin(0.39 * v + u * 0.17 - t * 11) - 19 * t;
-          const c =
-            d < 2 && n > 0.55
-              ? 0xe99139
-              : char < 1
-                ? 0xdb571b
-                : char < 7
-                  ? 0xa43713
-                  : char < 14
-                    ? 0x701b10
-                    : n > 0.8
-                      ? 0x452220
-                      : 0x170e12;
-          this.ink(u, v, c, 0.64 + 0.33 * n);
-        }
-      }
-    }
-  }
-
-  private flecks(contact: Mark, t: number, reach: number, k: number, reduced: boolean) {
-    const pigment = pigments[contact];
-    for (let j = 0; j < 56 * k; j++) {
-      const a = noise(j + this.seed),
-        b = noise(j + 84 + this.seed),
-        c = noise(j + 900 + this.seed);
-      const u = (5 + 94 * a) * reach,
-        v = (b - 0.5) * (106 + 98 * a) + (noise(this.seed + 25) - 0.5) * 49 * a;
-      const x = this.x(u, v),
-        y = this.y(u, v) - (reduced ? 0 : min(31, t * 38) * a);
-      if (abs(y - H * 0.5) < H * 0.21 && abs(x - W * 0.5) < W * 0.22) continue;
-      const color = j % 4 === 0 ? pigment.body : pigment.lip;
-      // Single grains with a short tail. A round spark reads as an icon.
-      this.pixel(x, y, color, 0.54 + c * 0.44);
-      if (c > 0.6) this.pixel(x, y + 1, pigment.body, 0.3 + 0.4 * c);
-    }
-  }
-  private shard(x: number, y: number, tx: number, ty: number, r: number) {
-    const dx = tx - x,
-      dy = ty - y,
-      l = Math.hypot(dx, dy);
-    for (let i = 0; i < l; i += 0.7) {
-      const w = r * (1 - i / l);
-      for (let j = -w; j <= w; j += 0.8) {
-        this.pixel(
-          x + (i * dx - j * dy) / l,
-          y + (i * dy + j * dx) / l,
-          j < 1 - w ? 0xb7c9ca : j < 0 ? 0x93b3d1 : j < 1 ? 0x9db4bf : 0x526d92,
-          j < 1 - w ? 0.92 : 0.6,
-        );
-      }
-    }
-  }
-  private crystals(level: number) {
-    this.opacity = level * 0.68;
-    for (let i = 0; i < 84; i++) {
-      const dx = i % 2 ? 1 : -1,
-        dy = i % 4 < 2 ? 1 : -1;
-      const x = dx > 0 ? 0 : W,
-        y = dy > 0 ? 0 : H;
-      const along = i % 8 < 4,
-        u = noise(i) * 92,
-        v = noise(i + 134) * 48;
-      const rootX = x + (along ? dx * u : 0),
-        rootY = y + (!along ? dy * v : 0);
-      const length = (13 + noise(i + 734) * 38) * level;
-      this.shard(
-        rootX,
-        rootY,
-        rootX + dx * length * (along ? 0.65 : 1),
-        rootY + dy * length * (along ? 1 : 0.58),
-        3 + noise(i + 38) * 7,
-      );
-    }
-  }
-
-  // The uneven char front eats along the paper fibres. Hotter pockets lag
-  // behind the rim, then turn to soot. Only the sparks travel freely.
-  private burn(s: HurtState) {
-    const t = s.reduced ? 0 : s.clock,
-      heat = s.fire,
-      tick = s.reduced ? 0 : s.tick;
-    this.opacity = heat * 0.81;
-    const linger = 1 - smooth(heat, 0.22, 0.8);
-    for (let y = 0; y < H; y++) {
-      const dy = min(y, H - 1 - y);
-      for (let x = 0; x < W; x++) {
-        const dx = min(x, W - 1 - x);
-        if (dy > 38 && dx > 46) {
-          x = W - 47;
-          continue;
-        }
-        const d = min(dx * 0.84, dy) - max(0, 52 - dx - dy) * 0.38;
-        const f =
-          sin(x * 0.071 + y * 0.093 + t * 2.8) +
-          0.53 * sin(x * 0.23 - y * 0.21 + t * 4.8) +
-          0.24 * cos(x * 0.55 + y * 0.47 + t * 7);
-        const n = noise(y * W + x);
-        const depth =
-          (9 + f * 8 + tick * 4 + 9 * max(0, 1 - dx / 64) * max(0, 1 - dy / 70)) * heat - d + n * 2;
-        if (depth < -5) continue;
-        const coal = noise((y >> 1) * W + (x >> 1));
-        const hot = depth + n * 3 + (coal - 0.5) * 4 + sin(x * 0.28 + y * 0.24 - t * 4) * 2;
-        if (linger > 0.54 && depth > 0) this.pixel(x, y, n > 0.77 ? 0x5b2819 : 0x291c1c, 0.93);
-        else if (depth < 0) this.pixel(x, y, 0xbd4015, 0.25 * (1 + depth / 5) ** 2);
-        else
-          this.pixel(
-            x,
-            y,
-            depth < 2.5 && coal > 0.68
-              ? 0xe58a37
-              : hot < 4
-                ? 0xca5821
-                : hot < 7
-                  ? 0xa23a1b
-                  : hot < 10
-                    ? 0x75261a
-                    : hot < 15
-                      ? 0x491715
-                      : n > 0.67
-                        ? 0x261318
-                        : 0x120e13,
-            0.96,
-          );
-      }
-    }
-    // Embers are single hot grains with a cooling tail. Dark ash rides with them.
-    for (let j = 0; j < 40; j++) {
-      const f = (noise(j + 214) + t * (0.3 + 0.42 * noise(j))) % 1;
-      const drift = noise(j + 114) ** 1.6 * 62 + sin(j + t * 3 + f * 5) * 5 * f;
-      const x = j % 2 ? W - 1 - drift : drift;
-      const y = H * (1 - f);
-      const glow = (1 - f) ** 1.5;
-      if (j % 3 === 0) {
-        this.spot(x, y, 0.6 + noise(j + 9), 0x1a1210, 0.8 * (1 - f));
-        continue;
-      }
-      this.pixel(x, y, f < 0.35 ? 0xc9642a : 0x9c3a17, glow);
-      const tail = 1 + floor(3 * noise(j + 61));
-      for (let k = 1; k <= tail; k++) this.pixel(x, y + k, 0x5e2010, glow * (1 - k / (tail + 1)));
-    }
   }
 }
