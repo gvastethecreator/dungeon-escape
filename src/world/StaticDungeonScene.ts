@@ -127,7 +127,7 @@ import {
   getDungeonMaterialVariant,
   type DungeonMaterials,
 } from "./MaterialLibrary";
-import { createDungeonDoor, doorwayPlacement } from "./DoorFactory";
+import { createDungeonDoor, doorwayPlacement, type DoorwayPlacement } from "./DoorFactory";
 import { addChestHardware, weatherChest } from "./ChestHardware";
 import { ChestSeatPlanner, clearChestLanes } from "./ChestPlacement";
 import { rotationToNearestDoor } from "./PropPlacement";
@@ -1573,16 +1573,17 @@ export class StaticDungeonScene {
 
   private registerDoor(
     door: THREE.Group,
-    position: { x: number; z: number },
-    rotation: number,
-    open: boolean,
+    position: DoorwayPlacement,
+    circuit: DungeonData["options"]["circuit"],
+    outside: GridCell,
   ): void {
     const left = door.getObjectByName("Door leaf hinge");
     const right = door.getObjectByName("Right door leaf hinge");
     if (!(left instanceof THREE.Group) || !(right instanceof THREE.Group)) return;
     door.position.set(position.x, 0, position.z);
-    door.rotation.y = rotation;
+    door.rotation.y = position.rotation;
     const runtime = this.requireCurrentResidentFloor("Door registration");
+    const open = !!circuit;
     const actor: StaticDoorActor = {
       root: door,
       left,
@@ -1592,8 +1593,33 @@ export class StaticDungeonScene {
       runtimeBatch: null,
     };
     if (open) {
-      left.rotation.y = left.userData.openRotation;
-      right.rotation.y = right.userData.openRotation;
+      if (circuit === "campaign" && this.activeMood.id === "ancient") {
+        // The campaign leaves never swing shut. Hang them just clear of the
+        // stone reveal (0.34 m plus the hinge lip), room-side if a sconce
+        // already occupies the corridor. Keep the centre of the tile walkable.
+        const side = this.isObjectOccupiedCell(outside) ? 1 : -1;
+        door.updateWorldMatrix(false, false);
+        for (const leaf of [left, right]) {
+          const angle = side * Math.sign(leaf.position.x) * (Math.PI / 2);
+          leaf.position.z = side * 0.38;
+          leaf.userData.openRotation = angle;
+          leaf.userData.socket.limit = angle < 0 ? [angle, 0] : [0, angle];
+          leaf.rotation.y = angle;
+          const { min, max } = this.runtimeBoundsScratch.setFromObject(leaf);
+          this.addSolidColliders({
+            minX: min.x,
+            maxX: max.x,
+            minY: min.y,
+            maxY: max.y,
+            minZ: min.z,
+            maxZ: max.z,
+            doorLeaf: true,
+          });
+        }
+      } else {
+        left.rotation.y = left.userData.openRotation;
+        right.rotation.y = right.userData.openRotation;
+      }
       door.userData.passable = true;
       door.userData.closed = false;
     }
@@ -1954,7 +1980,7 @@ export class StaticDungeonScene {
         door.userData.edgeIndex = doorway.edgeIndex;
         door.userData.connectedRoomId = doorway.connectedRoomId;
         // Open arches keep the locked gate and shrines in view from the junctions.
-        this.registerDoor(door, placement, placement.rotation, !!dungeon.options.circuit);
+        this.registerDoor(door, placement, dungeon.options.circuit, doorway.outside);
         occupancy.mark(doorway.cell.x, doorway.cell.y, FloorOccupancyBit.Object);
         this.stats.props += 1;
       }

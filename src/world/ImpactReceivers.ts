@@ -124,6 +124,7 @@ export function supports(floor: ResidentFloorRuntime) {
     list.push(new Support(root, lid, 0, 0.025, -lid.position.z, w, 0.055, r * 1.9, true, false));
   }
   for (const b of floor.colliders) {
+    if (b.doorLeaf) continue;
     const x = (b.minX + b.maxX) / 2,
       z = (b.minZ + b.maxZ) / 2;
     // Player clearance around a chest is larger than the cabinet.

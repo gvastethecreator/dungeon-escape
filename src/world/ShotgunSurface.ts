@@ -47,6 +47,7 @@ export function shotScenery(
     const t = hit.distanceTo(ray.origin);
     if (t >= best) continue;
     best = t;
+    if (material) material.wood = !!box.doorLeaf;
     if (Math.abs(hit.x - box.minX) < 1e-4 || Math.abs(hit.x - box.maxX) < 1e-4)
       n.set(-Math.sign(d.x), 0, 0);
     else if (Math.abs(hit.z - box.minZ) < 1e-4 || Math.abs(hit.z - box.maxZ) < 1e-4)

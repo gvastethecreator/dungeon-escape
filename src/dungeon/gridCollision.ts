@@ -8,6 +8,8 @@ export interface WorldPoint {
 }
 
 export interface WorldCollider {
+  /** Fixed open leaf. Its hinge already supplies the wood impact receiver. */
+  doorLeaf?: true;
   minX: number;
   maxX: number;
   /** World-space vertical bounds. Missing values keep legacy full-height blocking. */
