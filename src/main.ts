@@ -234,6 +234,7 @@ import { setToggleValue } from "./ui/toggleValue";
 import { preloadImage, waitAnimationFrames } from "./ui/bootSteps";
 import { hideObjectiveBanner, showObjectiveBanner, showPickupFeedback } from "./ui/PlayBanners";
 import { heart, resetVitalsHud, showResolve } from "./ui/VitalsHud";
+import { seatReadouts } from "./ui/Readouts";
 import "./styles/editor.css";
 
 let tools: import("./debug/PlayTools").PlayTools | undefined;
@@ -4815,6 +4816,7 @@ function frame(now: number): void {
     povPost.bodycamPanini,
     povPost.bodycamBarrel,
   );
+  seatReadouts(povPost.power.hurt, heart.mount.seat, now, reflected);
   if (tools?.sandbox.view) tools.sandbox.camera();
   if (userSettings.keyCamera && inWorld && !mapExpanded && !crossing)
     keyCamera.capture(renderer, scene, world, camera, now);

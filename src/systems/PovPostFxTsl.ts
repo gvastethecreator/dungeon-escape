@@ -71,6 +71,7 @@ export interface PovPostFxTslUniformState {
   power: any[];
   film: any;
   hurt: any;
+  life: any;
   depth?: any;
   uAir: any;
   uClip: any;
@@ -112,6 +113,7 @@ export function createPovPostFxTslUniforms(p: PovPostFx["power"]): PovPostFxTslU
   return {
     film: texture(p.hurt.texture),
     hurt: uniform(p.hurt.params),
+    life: uniform(p.hurt.life),
     power: [
       texture(p.tile),
       texture(p.ink),
@@ -213,12 +215,14 @@ const heatwaveOffset = /*@__PURE__*/ Fn(([uvCoord, amount, time]: [any, any, any
   return select(amount.lessThan(0.001), vec2(0, 0), vec2(wave, lift).mul(amount));
 });
 
-function periphery(v: any) {
+function periphery(v: any, u: PovPostFxTslUniformState) {
   const m = v.mul(2).sub(1).abs();
-  return smoothstep(0.45, 1, max(m.x, m.y));
+  // The hearts sit in the scene. Nothing here may bend, double or darken them.
+  const away = max(v.sub(u.life.xy).abs().sub(u.life.zw), 0).length();
+  return smoothstep(0.45, 1, max(m.x, m.y)).mul(smoothstep(0.015, 0.08, away));
 }
 function hurtWarp(v: any, u: PovPostFxTslUniformState) {
-  const edge = periphery(v);
+  const edge = periphery(v, u);
   const heat = heatwaveOffset(
     v,
     max(u.uHeatwave, u.hurt.w.mul(0.5)).mul(u.hurt.y).mul(edge),
@@ -232,7 +236,7 @@ function hurtWarp(v: any, u: PovPostFxTslUniformState) {
   );
 }
 function hurtGrade(c: any, v: any, sample: any, scene: any, u: PovPostFxTslUniformState) {
-  const edge = periphery(v);
+  const edge = periphery(v, u);
   If(u.hurt.z.greaterThan(0), () => {
     const swim = u.hurt.z.mul(u.hurt.y).mul(edge);
     const ghost = scene.sample(clamp(sample.add(vec2(0.029, 0.009).mul(swim)), 0, 1)).rgb;

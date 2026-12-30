@@ -5,6 +5,8 @@ import { type Gas, GasFilm } from "./GasFilm";
 import { cloud, H, LiquidFilm, type Matter, noise, W } from "./LiquidFilm";
 
 const { sin, cos, abs, min, max, sqrt, floor } = Math;
+/** Rows of glass over which an effect gives way to an instrument. */
+const PART = 10;
 
 // Paint the damage mask in logical pixels. The film sampler softens the rim.
 export class Film {
@@ -143,10 +145,23 @@ function sideLip(x: number, y: number) {
   return max(1 - (dx + 0.5) / edge, runs(x, y, 900, 34, 26, 190));
 }
 
+/** A part of the screen that has to be read: left, top, right and bottom, from 0 to 1. */
+export type Seat = readonly [number, number, number, number];
+const NO_SEAT: Seat = [0, 0, 0, 0];
+
 /** A single reusable linear texture. Only repaint while the glass is marked. */
 export class HurtFilm extends Film {
   readonly texture = new DataTexture(this.data, W, H);
   readonly params = new Vector4(0, 0, 0, 0);
+  /** Centre and half size of the hearts. They sit in the scene, so the lens leaves them still. */
+  readonly life = new Vector4(0, 0, -9, -9);
+  /** Notices, shells and the lone heart of a small screen. */
+  seats: readonly Seat[] = [];
+  private hearts = NO_SEAT;
+  private seated = "";
+  private readonly room = new Float32Array(W * H);
+  private readonly open = new Float32Array(W * H);
+  private kept: number[] = [];
   private readonly liquid = new LiquidFilm();
   private readonly flame = new GasFilm(FLAME);
   private readonly mist = new GasFilm(MIST);
@@ -177,6 +192,7 @@ export class HurtFilm extends Film {
     if (active) this.pour(s, dt);
     const live = liquid.wet || flame.alive || mist.alive || frost.alive;
     const enabled = active && (s.visible || live);
+    const fresh = !this.params.x;
     this.params.set(+enabled, s.reduced ? 0 : 1, active ? s.toxin : 0, active ? s.fire : 0);
     if (!enabled) return;
     this.data.fill(0);
@@ -192,7 +208,59 @@ export class HurtFilm extends Film {
       }
     }
     liquid.paint(this.data);
+    this.part(fresh ? 1 : 1 - Math.exp(-14 * dt), aspect);
     this.texture.needsUpdate = true;
+  }
+
+  /** Where the hearts are drawn, or nothing while they are away. */
+  seatLife(seat: Seat | null) {
+    const [left, top, right, bottom] = (this.hearts = seat ?? NO_SEAT);
+    if (!seat) this.life.set(0, 0, -9, -9);
+    else
+      this.life.set((left + right) / 2, (top + bottom) / 2, (right - left) / 2, (bottom - top) / 2);
+  }
+
+  /**
+   * One rule for every effect: the paint parts around what has to be read. It runs
+   * last, so no layer needs to know about the instruments.
+   */
+  private part(ease: number, aspect: number) {
+    const { room, open, data } = this;
+    this.survey(aspect);
+    for (const i of this.kept) {
+      open[i]! += (room[i]! - open[i]!) * ease;
+      data[4 * i + 3]! *= 1 - open[i]!;
+    }
+  }
+  private survey(aspect: number) {
+    const cells = [this.hearts, ...this.seats]
+      .filter(([left, top, right, bottom]) => right > left && bottom > top)
+      .map(([left, top, right, bottom]) => [
+        floor(left * W),
+        floor(top * H),
+        Math.ceil(right * W),
+        Math.ceil(bottom * H),
+      ]);
+    const key = aspect.toFixed(3) + cells.join("|");
+    if (key === this.seated) return;
+    this.seated = key;
+    const { room, open } = this;
+    // Distances are in rows, so the opening is as wide on any screen.
+    const wide = (H * aspect) / W;
+    room.fill(0);
+    for (const [left, top, right, bottom] of cells) {
+      const reach = Math.ceil(PART / wide);
+      for (let y = max(0, top! - PART); y < min(H, bottom! + PART); y++)
+        for (let x = max(0, left! - reach); x < min(W, right! + reach); x++) {
+          const dx = max(0, left! - x, x + 1 - right!) * wide,
+            dy = max(0, top! - y, y + 1 - bottom!);
+          const torn = 4 * cloud(x * wide, y, 6, 51);
+          const near = 1 - smooth(sqrt(dx * dx + dy * dy) + torn, 4, PART);
+          room[y * W + x] = max(room[y * W + x]!, near);
+        }
+    }
+    this.kept = [];
+    for (let i = 0; i < room.length; i++) if (room[i]! + open[i]! > 0.002) this.kept.push(i);
   }
 
   /** Turn new blows, shots and hazards into matter on the glass, then let it move. */

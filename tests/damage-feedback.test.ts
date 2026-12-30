@@ -201,6 +201,66 @@ describe("damage feedback — HUD markup and styles", () => {
     film.texture.dispose();
   });
 
+  const causes = ["fire", "ice", "toxin", "goblin", "imp", "ghost", "white-eyed-shadow", "spikes"];
+  test.each(causes.map((cause, n) => [cause, n] as const))(
+    "%s parts around the hearts and the notices and keeps the rest of its paint",
+    (cause, n) => {
+      const hearts = [0.05, 0.88, 0.22, 0.94] as const;
+      const notice = [0.8, 0.8, 0.96, 0.93] as const;
+      const aspect = [16 / 9, 21 / 9, 390 / 844][n % 3]!;
+      const film = new HurtFilm();
+      const bare = new HurtFilm();
+      const state = new HurtState();
+      const floor = n < 3 ? (cause as "fire" | "ice" | "toxin") : null;
+      film.seatLife(hearts);
+      let hidden = 0;
+      for (let i = 0; i < 28; i++) {
+        if (!floor && i % 5 === 0 && i < 20) {
+          const [x, z] = [
+            [-0.7, 1],
+            [0, -1],
+            [-1, -0.7],
+            [0.8, 1],
+          ][i / 5]!;
+          state.hit(
+            cause === "spikes" ? cause : "enemy",
+            20,
+            cause === "spikes" ? null : cause,
+            x!,
+            z!,
+            0,
+          );
+        }
+        // The notice arrives in the middle of the effect.
+        if (i === 8) film.seats = [notice];
+        state.step(1 / 60, floor, true, false, () => {});
+        film.update(state, true, aspect);
+        bare.update(state, true, aspect);
+        const { width, height } = film.texture.image;
+        for (const [seat, from] of [
+          [hearts, 0],
+          [notice, 27],
+        ] as const) {
+          if (i < from) continue;
+          for (let y = Math.floor(seat[1] * height); y < seat[3] * height; y++)
+            for (let x = Math.floor(seat[0] * width); x < seat[2] * width; x++) {
+              const k = 4 * (y * width + x) + 3;
+              if (film.data[k]! > 12) throw new Error(`${cause} covers ${x},${y} at ${i}`);
+              if (bare.data[k]! > 60) hidden++;
+            }
+        }
+        // Away from the instruments nothing changes. The upper half holds none.
+        const half = 4 * width * (height / 2);
+        expect(Buffer.compare(film.data.subarray(0, half), bare.data.subarray(0, half))).toBe(0);
+      }
+      if (cause !== "toxin") expect(hidden).toBeGreaterThan(0);
+      film.seatLife(null);
+      expect(film.life.z).toBeLessThan(0);
+      film.texture.dispose();
+      bare.texture.dispose();
+    },
+  );
+
   test("a left hit uploads its marks away from the aim point, even with motion reduced", async () => {
     const film = new HurtFilm();
     const state = new HurtState();
