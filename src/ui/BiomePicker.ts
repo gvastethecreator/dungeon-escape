@@ -156,7 +156,7 @@ export function renderBiomePicker(
     activating = true;
     document.body.dataset.biomeId = id;
     for (const animation of title.getAnimations({ subtree: true })) animation.finish();
-    crossThreshold(button);
+    crossThreshold(button, id, campaignMapLabel(id, playerProfile));
     select(id);
   };
   update(0);

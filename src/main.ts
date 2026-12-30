@@ -1242,19 +1242,19 @@ const runIntroDirector = new RunIntroDirector({
     const trace = runIntroLoadTraces.get(request);
     activeRunIntroTrace = trace && dungeonLoadTraces.isActive(trace) ? trace : undefined;
     elements.shell.dataset.runIntroInputGate = "true";
+    if (request.runSource) setRunSource(request.runSource);
     if (request.skip) {
       closeThreshold();
       arrival.reset();
     } else {
-      const mood = resolveSceneLoaderMoodId();
+      const mood = parseDungeonMoodId(resolveSceneLoaderMoodId()) ?? menuCorridor.lastPlayed;
       const restore = trace && introRestores.get(trace);
       runHasStarted = false;
-      arrival.begin(mood, !!restore?.playerPose);
+      arrival.begin(mood, activeMapLabel(mood), !!restore?.playerPose);
       // Retire any veil left over from a previous session.
       if (isSceneFadeCovering()) void setSceneFadeOpaque(false, { instant: true });
     }
     void audio.unlock();
-    if (request.runSource) setRunSource(request.runSource);
     elements.seed.value = request.seed;
     setWelcomeOpen(false);
     if (forcedPlayMoodId) showMetal(forcedPlayMoodId);
@@ -1316,7 +1316,8 @@ const runIntroDirector = new RunIntroDirector({
     return renderWarmupReady ? "ready" : "degraded";
   },
   async startPresentation({ dungeon: map }, signal) {
-    return arrival.present(resolveActiveMood(map).id, signal);
+    const mood = resolveActiveMood(map).id;
+    return arrival.present(mood, activeMapLabel(mood), signal);
   },
   activatePlayMode() {
     setEngineMode("play", { hydrate: false, deferController: true });

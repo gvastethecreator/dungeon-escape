@@ -1,7 +1,7 @@
 import { motionPreference } from "../game/MotionPreference";
 import { restoreMetal, showMetal } from "./Patina";
 import { enterPieces, leavePieces, leavingFor } from "./Motion";
-import { getBiomeIdentity, parseBiomeId } from "../systems/BiomeIdentity";
+import type { BiomeId } from "../systems/BiomeIdentity";
 import { menuCorridor } from "../world/MenuCorridor";
 
 /** The hall lives in the light shell. Keep it mounted through engine handoff. */
@@ -137,24 +137,23 @@ export function closeThreshold() {
   threshold = undefined;
 }
 
-export function holdThreshold(biome: string, label?: string) {
+export function holdThreshold(biome: BiomeId, label: string) {
   return threshold ?? crossThreshold(undefined, biome, label);
 }
 
-export function crossThreshold(from?: HTMLElement, biome = from?.dataset.biomeId, label?: string) {
+export function crossThreshold(from: HTMLElement | undefined, biome: BiomeId, label: string) {
   closeThreshold();
   const surface = document.createElement("div");
   surface.className = "threshold";
   surface.setAttribute("role", "status");
-  if (biome) surface.dataset.biomeId = biome;
+  surface.dataset.biomeId = biome;
   const motion = motionPreference;
   const events = new AbortController();
   const shorten = new AbortController();
   const signal = events.signal;
-  const id = parseBiomeId(biome);
   const caption = document.createElement("div");
   caption.className = "threshold-caption";
-  if (id) caption.textContent = label ?? getBiomeIdentity(id).label;
+  caption.textContent = label;
   surface.append(caption);
   const panel = from?.closest<HTMLElement>("#welcome-biome-picker");
   const name = panel?.querySelector<HTMLElement>(".map-name");

@@ -38,8 +38,10 @@ describe("Dungeon Hierro typography", () => {
     expect(main).toContain("elements.welcomeSave.hidden = state === null");
     // Continue title is the biome in pixel font (not a gothic fantasy name).
     expect(main).toContain("continueDungeonLabel");
-    expect(main).toContain("getBiomeIdentity");
-    expect(shell).toContain("getBiomeIdentity");
+    const labels = await Bun.file(new URL("../src/systems/BiomeUi.ts", import.meta.url)).text();
+    expect(main).toContain("return campaignMapLabel(id)");
+    expect(shell).toContain("const biomeLabel = campaignMapLabel(id)");
+    expect(labels).toContain("return getBiomeIdentity(id).label");
     expect(styles).toMatch(/\.welcome-save\s*>\s*strong[\s\S]*font-family:\s*var\(--font-pixel\)/);
   });
 });

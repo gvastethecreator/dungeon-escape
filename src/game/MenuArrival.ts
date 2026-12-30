@@ -3,7 +3,7 @@ import { advanceStride, footPlanted, sampleWalk } from "../player/WalkCycle";
 import type { InputMapper } from "../input";
 import type { GameAudio } from "../audio/GameAudio";
 import type { DungeonData } from "../dungeon/types";
-import { parseBiomeId } from "../systems/BiomeIdentity";
+import type { BiomeId } from "../systems/BiomeIdentity";
 import { waitForFrame } from "../ui/waitForFrame";
 import { holdThreshold, takeArrivalMovement } from "../ui/Threshold";
 import { menuCorridor } from "../world/MenuCorridor";
@@ -62,10 +62,10 @@ export class MenuArrival {
     this.movement = undefined;
   }
 
-  begin(mood: string, resume: boolean) {
+  begin(mood: BiomeId, label: string, resume: boolean) {
     this.listenForMovement();
     if (!this.veil) menuCorridor.mount();
-    const crossing = menuCorridor.setBiome(parseBiomeId(mood) ?? menuCorridor.lastPlayed);
+    const crossing = menuCorridor.setBiome(mood);
     this.crossing = crossing;
     if (this.veil) {
       const cover = this.veil;
@@ -85,7 +85,7 @@ export class MenuArrival {
     this.resumed = resume;
     const line = document.createElement("div");
     line.className = "arrival-progress";
-    holdThreshold(mood).surface.append(line);
+    holdThreshold(mood, label).surface.append(line);
   }
 
   approach(map: DungeonData, world: DungeonWorld) {
@@ -102,8 +102,8 @@ export class MenuArrival {
     return route.lookYaw;
   }
 
-  present(mood: string, signal: AbortSignal): MapPresentationStart {
-    const caption = holdThreshold(mood);
+  present(mood: BiomeId, label: string, signal: AbortSignal): MapPresentationStart {
+    const caption = holdThreshold(mood, label);
     const completion = Promise.all([this.crossing, caption.ready]).then(([ready]) => {
       if (signal.aborted) return "cancelled" as const;
       if (!ready) throw new Error("The corridor could not reach the dungeon.");

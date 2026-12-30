@@ -62,7 +62,9 @@ describe("new-game corridor", () => {
     expect(source).toContain("runIntroInputGate");
 
     expect(source).not.toContain("presentMap(");
-    expect(source).toContain("arrival.present(resolveActiveMood(map).id, signal)");
+    expect(source).toMatch(
+      /const mood = resolveActiveMood\(map\).id;\s*return arrival.present\(mood, activeMapLabel\(mood\), signal\)/,
+    );
     expect(director).toContain('path: "corridor"');
     expect(director).toContain("restorePlayInputAndFocus");
   });

@@ -95,7 +95,9 @@ describe("welcome and map flow", () => {
     );
     expect(continueHandler).not.toContain("setSceneFadeOpaque(");
     expect(main).toContain("await waitForRendererWarmup(timeoutMs, signal)");
-    expect(main).toContain("arrival.begin(mood, !!restore?.playerPose)");
+    expect(main).toContain("arrival.begin(mood, activeMapLabel(mood), !!restore?.playerPose)");
+    const arrival = await Bun.file(new URL("../src/game/MenuArrival.ts", import.meta.url)).text();
+    expect(arrival).toContain("holdThreshold(mood, label).surface.append(line)");
     expect(main).toContain("if (!walk.final) menuCorridor.prepareLanding(destinationMood())");
   });
 
