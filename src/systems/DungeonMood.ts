@@ -1,11 +1,6 @@
 import { ancientPalette } from "./AncientPalette";
 import type { DungeonData } from "../dungeon/types";
-import {
-  getBiomeIdentity,
-  listBiomeIds,
-  parseBiomeId,
-  type BiomeId,
-} from "./BiomeIdentity";
+import { getBiomeIdentity, listBiomeIds, parseBiomeId, type BiomeId } from "./BiomeIdentity";
 
 /** Dungeon-wide look, from the profile or the seed. */
 export type DungeonMoodId = BiomeId;
