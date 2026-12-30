@@ -1096,6 +1096,8 @@ export class DungeonWorld {
       this.floorWear.threshold.copy(this.surfaceMaterials.corridor.floor.color);
       this.floorWear.apply(dungeon, this.tileSize, this.activeMood.id, wear);
       this.activeEnemyRuntime = prepared?.enemies ?? this.buildResidentEnemyRuntime(dungeon, floor);
+      // A saved run can spawn pursuers before the first simulation tick.
+      this.activeEnemyRuntime.path.setGate(this.getLockedGateCollider());
       this.effects = prepared?.effects ?? new FloorEffects();
       if (!prepared) {
         yield;
