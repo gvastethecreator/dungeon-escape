@@ -9,7 +9,6 @@ const { sin, cos, abs, min, max, sqrt, floor } = Math;
 // Paint the damage mask in logical pixels. The film sampler softens the rim.
 export class Film {
   readonly data = new Uint8Array(W * H * 4);
-  opacity = 1;
   pixel(x: number, y: number, c: number, a = 1) {
     x = Math.round(x);
     y = Math.round(y);
@@ -18,7 +17,7 @@ export class Film {
     this.data[k] = c >> 16;
     this.data[k + 1] = c >> 8;
     this.data[k + 2] = c;
-    this.data[k + 3] = Math.round(255 * sat(a * this.opacity));
+    this.data[k + 3] = Math.round(255 * sat(a));
   }
   spot(x: number, y: number, r: number, c: number, a = 1, stretch = 1) {
     for (let dy = -floor(r * stretch); dy <= r * stretch; dy++) {
@@ -40,6 +39,11 @@ const matters: Matter[] = [
   { tones: [0x151b0a, 0x20290e, 0x2e3a13, 0x3e4b1a, 0x505c25], dry: 0x24270f, pace: 0.36 },
   { tones: [0x10150b, 0x191f0f, 0x242b13, 0x303819, 0x3e4622], dry: 0x1c1f12, pace: 0.3 },
 ];
+// Forged iron, old rust and the blood it drew. None of them shines.
+const SPIKES = 6;
+const IRON = [0x110e0f, 0x211c1c, 0x383130, 0x544a45, 0x756960];
+const RUST = [0x130d0b, 0x261712, 0x40261b, 0x5a3725, 0x734b34];
+const GORE = [0x1a0706, 0x330b0a, 0x4c100e, 0x641713, 0x7a2a20];
 const liquids: Partial<Record<Contact, number>> = {
   claw: BLOOD,
   bite: BLOOD,
@@ -183,7 +187,8 @@ export class HurtFilm extends Film {
       this.flush(s);
       if (s.contact === "spikes") {
         this.aim(s);
-        this.spikes(s.reduced ? 1 : smooth(s.age, 0, 0.05), s.reduced ? 0.4 : s.age);
+        // With motion reduced only the blood tells of the spikes.
+        if (!s.reduced) this.spikes(s.age, s.seed);
       }
     }
     liquid.paint(this.data);
@@ -355,8 +360,21 @@ export class HurtFilm extends Film {
       this.burst(shift, 9 + 34 * might, 32 + 54 * k, 1.2 + 2.9 * might, 2.2, ink);
       this.core(shift, might * 0.6, ink);
     } else if (contact === "spikes") {
-      for (let j = -2; j <= 2; j++)
-        this.throwAt(0, 51 * j, 0.1 * j, 44 + 46 * k - 7 * abs(j), 2 + 2.4 * k, ink, 0.02);
+      // Each spike opens its own wound: a few run far, the rest only well up.
+      for (let j = 0; j < SPIKES; j++) {
+        const { at, lean, late } = this.spike(j, seed);
+        const deep = n(j + 30) ** 2;
+        for (let i = 0; i < 4; i++)
+          this.throwAt(
+            2 + 10 * n(j * 5 + i + 50),
+            at + 26 * (n(j * 5 + i + 80) - 0.5),
+            lean + 1.5 * (n(j * 5 + i + 110) - 0.5),
+            (i ? 8 + 26 * n(j * 5 + i + 140) : 12 + 62 * deep) * (0.5 + 0.5 * k),
+            (i ? 1 + 2.2 * n(j * 5 + i + 170) : 2.2 + 2.6 * deep) * (0.6 + 0.6 * k),
+            ink,
+            late + 0.02 * i,
+          );
+      }
       this.burst(0, 10 + 24 * might, 40 + 50 * k, 1.3 + 2.4 * might, 2.4, ink);
     } else if (contact === "toxin") {
       // Two fangs leave two wells. The venom runs from both.
@@ -481,29 +499,44 @@ export class HurtFilm extends Film {
   }
 
   /** Iron drives in from below and pulls back. The liquid does the rest. */
-  private spikes(reach: number, t: number) {
-    this.opacity = 1 - smooth(t, 0.24, 0.34);
-    if (this.opacity <= 0) return;
-    const retract = smooth(t, 0.105, 0.32);
-    for (let j = -2; j <= 2; j++) {
-      const len = (86 - 10 * abs(j) + 8 * sin(j * 13)) * reach;
-      for (let u = 0; u < len; u++) {
-        const metal = (len * (1 - retract) - u) * 0.16;
-        for (let b = -floor(metal) - 1; b <= metal + 1; b++) {
-          const grit = noise(531 * u + j * 87 + b);
-          if (abs(b) >= metal || u >= len - 2 - grit * 8) continue;
-          const steel =
-            b < 1 - metal
-              ? 0x9a8573
-              : b < -0.34 * metal
-                ? 0x6f6058
-                : b < metal - 1
-                  ? 0x312427
-                  : 0x170f14;
-          this.ink(u, 51 * j * (1 - u * 0.002) + b, steel, 0.89 + grit * 0.11);
+  /** Uneven forged iron. No two spikes share height, lean or thickness. */
+  private spike(j: number, seed: number) {
+    const n = (i: number) => noise(seed * 7 + j * 19 + i);
+    const off = j - (SPIKES - 1) / 2;
+    return {
+      at: off * 47 + 22 * (n(1) - 0.5),
+      long: (62 + 46 * n(2)) * (1 - 0.055 * abs(off)),
+      lean: 0.07 * off + 0.16 * (n(3) - 0.5),
+      wide: 9 + 5 * n(4),
+      late: 0.03 * n(5),
+    };
+  }
+
+  private spikes(t: number, seed: number) {
+    if (t >= 0.36) return;
+    for (let j = 0; j < SPIKES; j++) {
+      const { at, long, lean, wide, late } = this.spike(j, seed);
+      const out = smooth(t - late, 0, 0.045) * (1 - smooth(t - late, 0.12, 0.32) ** 1.5);
+      const tip = long * out;
+      for (let u = 0; u < tip; u++) {
+        const left = tip - u;
+        // A long taper that ends in a blunt, chipped point.
+        const half = min(wide, wide * (left / long) ** 0.8 + 0.4);
+        const from = at + lean * u;
+        for (let b = Math.ceil(from - half); b <= from + half; b++) {
+          const x = (b - from) / half;
+          const grit = noise(531 * floor(left) + j * 87 + floor(x * 9));
+          const rust = cloud(b, left, 7, seed + j);
+          // Square section: one face takes the light, the other stays dark.
+          let lit = x < -0.12 ? 0.62 - 0.2 * abs(x + 0.55) : 0.24 - 0.12 * x;
+          lit += 0.16 * (rust - 0.5) + 0.09 * (grit - 0.5);
+          // The floor swallows the base.
+          lit *= 0.42 + 0.58 * smooth(u, 0, 34);
+          const wet = left < long * (0.08 + 0.4 * cloud(b * 3, j * 31, 9, seed + 60));
+          const tones = wet ? GORE : rust > 0.6 ? RUST : IRON;
+          this.ink(u, b, tones[min(4, max(0, floor(lit * 6.5)))]!, 1);
         }
       }
     }
-    this.opacity = 1;
   }
 }
