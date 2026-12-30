@@ -4569,6 +4569,7 @@ function frame(now: number): void {
       // Freeze the world without the old live row behind the final break.
       if (engineMode === "play") world.syncLocalLight(viewer, camera);
       heart.mount.mesh.visible = false;
+      playView.runner.reset();
       povPost.render(renderer, scene, camera);
       return;
     }
