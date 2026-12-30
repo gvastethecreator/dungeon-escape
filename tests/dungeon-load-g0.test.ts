@@ -310,6 +310,7 @@ describe("RDL-02 specs and result contracts", () => {
     const inherited = {
       QA_STATE: "critical",
       DUNGEON_LOAD_G0_RESULT_PATH: "stale",
+      DUNGEON_LOAD_G0_SHELL: "stale",
       KEEP_ME: "yes",
     };
     const browser = createBrowserSampleSpec(
@@ -353,6 +354,8 @@ describe("RDL-02 specs and result contracts", () => {
       DUNGEON_LOAD_G0_RESULT_PATH: offline.resultPath,
     });
     expect(offline.environment.QA_STATE).toBeUndefined();
+    expect(browser.environment.DUNGEON_LOAD_G0_SHELL).toBeUndefined();
+    expect(offline.environment.DUNGEON_LOAD_G0_SHELL).toBeUndefined();
   });
 
   test("keeps the G0 CDP command timeout inside the sample deadline", async () => {

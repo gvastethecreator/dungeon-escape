@@ -22,10 +22,29 @@ function verifyDesktop(...args) {
 
 verifyDesktop();
 
+// Playwright evaluates with userGesture enabled. On Chromium that would
+// unlock autoplay before the smoke test dispatches its first input.
+export class SimulationError extends Error {}
+
+const guardSessions = new WeakMap();
 export async function verifySimulation(page) {
-  if (!(await page.evaluate(() => window.__cursorLockIsFake === true))) {
-    throw new Error("Missing pointer lock simulation. Stop before input.");
+  const context = page.context();
+  if (context.browser()?.browserType().name() === "firefox") {
+    if (await page.evaluate(() => window.__cursorLockIsFake === true)) return;
+  } else {
+    let session = guardSessions.get(page);
+    if (!session) {
+      session = await context.newCDPSession(page);
+      guardSessions.set(page, session);
+    }
+    const check = await send(session, "Runtime.evaluate", {
+      expression: "window.__cursorLockIsFake === true",
+      returnByValue: true,
+      userGesture: false,
+    });
+    if (!check.exceptionDetails && check.result?.value === true) return;
   }
+  throw new SimulationError("Missing pointer lock simulation. Stop before input.");
 }
 
 export async function navigate(page, url, timeout = 30_000) {
@@ -91,12 +110,41 @@ export async function openBrowser(engine = "chromium", options = {}) {
   };
 }
 
+// Each G0 worker connects only to the Playwright server owned by its parent.
+// Verify the actual browser before opening a context, just as on direct launch.
+async function connectToProfileShell({ endpoint, pid, executable }) {
+  const url = new URL(endpoint);
+  if (url.protocol !== "ws:" || url.hostname !== "127.0.0.1" || !Number.isSafeInteger(pid))
+    throw new Error("Invalid G0 browser endpoint or PID.");
+  const browser = await chromium.connect(endpoint, { timeout: 10_000 });
+  try {
+    const session = await browser.newBrowserCDPSession();
+    const { processInfo } = await send(session, "SystemInfo.getProcessInfo");
+    await session.detach();
+    if (processInfo.find((entry) => entry.type === "browser")?.id !== pid)
+      throw new Error("Unexpected G0 browser PID.");
+    if (
+      process.platform === "win32" &&
+      basename(executable).toLowerCase() !== "chrome-headless-shell.exe"
+    )
+      throw new Error("G0 requires Playwright Headless Shell.");
+    verifyDesktop(String(pid), executable);
+    // On a connected browser, close disconnects only this worker.
+    return { browser, child: null, close: () => browser.close() };
+  } catch (error) {
+    await browser.close();
+    throw error;
+  }
+}
+
 export async function openPage(
   viewport = { width: 1280, height: 720 },
   engine = "chromium",
   options = {},
 ) {
-  const run = await openBrowser(engine, options);
+  const run = options.sharedShell
+    ? await connectToProfileShell(options.sharedShell)
+    : await openBrowser(engine, options);
   let context;
   async function close() {
     try {

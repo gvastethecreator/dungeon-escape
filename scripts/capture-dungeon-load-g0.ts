@@ -1,3 +1,4 @@
+import type { Browser, BrowserServer } from "playwright";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -694,6 +695,7 @@ function inheritedEnvironment(base: NodeJS.ProcessEnv): Record<string, string> {
     "DUNGEON_LOAD_G0_SAMPLE_ID",
     "DUNGEON_LOAD_G0_WORKLOAD",
     "DUNGEON_LOAD_G0_RESULT_PATH",
+    "DUNGEON_LOAD_G0_SHELL",
     "DUNGEON_LOAD_G0_SEED",
     "DUNGEON_LOAD_G0_FLOORS",
   ]) {
@@ -1221,7 +1223,12 @@ export function renderBrowserMarkdown(
     );
   }
   lines.push(...reportFailures(report.failures));
-  lines.push("## Limits", "", "The browser report measures the controlled preview only.", "");
+  lines.push(
+    "## Limits",
+    "",
+    "The browser report measures the controlled preview only. Each sample uses a new context in one Headless Shell process. GPU caches may persist between samples.",
+    "",
+  );
   return lines.join("\n");
 }
 
@@ -1799,29 +1806,71 @@ async function waitForPreview(baseUrl: string, deadlineMs = 30_000): Promise<voi
   );
 }
 
-async function captureBrowserSamples(
+/** The profile owns the browser. Workers own only their Bun process and context. */
+export async function captureBrowserProfile(
   repositoryRoot: string,
   runRoot: string,
-  workload: DungeonLoadG0Workload,
   previewBaseUrl: string,
-): Promise<{
-  readonly samples: readonly BrowserSampleReference[];
-  readonly cleanupComplete: boolean;
-}> {
-  const samples: BrowserSampleReference[] = [];
-  let cleanupComplete = true;
-  for (let index = 1; index <= workload.expectedSamples; index += 1) {
-    const spec = createBrowserSampleSpec(runRoot, workload, index, previewBaseUrl);
-    const raw = await runRawG0Sample({
-      repositoryRoot,
-      spec,
-      workload,
-      kind: "browser",
-      deadlineMs: DUNGEON_LOAD_G0_SAMPLE_DEADLINE_MS,
+  shell: { browser: Browser; server: BrowserServer; close(): Promise<void> },
+) {
+  const child = shell.server.process();
+  const pending: { workload: DungeonLoadG0Workload; spec: G0SampleSpec; raw: RawSampleOutcome }[] =
+    [];
+  try {
+    const connection = JSON.stringify({
+      endpoint: shell.server.wsEndpoint(),
+      pid: child.pid,
+      executable: child.spawnfile,
     });
-    cleanupComplete &&= raw.cleanupComplete;
+    const session = await shell.browser.newBrowserCDPSession();
+    for (const workload of DUNGEON_LOAD_G0_WORKLOADS) {
+      for (let index = 1; index <= workload.expectedSamples; index += 1) {
+        const spec = createBrowserSampleSpec(runRoot, workload, index, previewBaseUrl);
+        spec.environment.DUNGEON_LOAD_G0_SHELL = connection;
+        const raw = await runRawG0Sample({
+          repositoryRoot,
+          spec,
+          workload,
+          kind: "browser",
+          deadlineMs: DUNGEON_LOAD_G0_SAMPLE_DEADLINE_MS,
+        });
+        const result = requireRecord(raw.value, "Browser G0 result");
+        const cleanup = requireRecord(result.cleanup, "Browser G0 cleanup");
+        const contexts = await waitForValue(session.send("Target.getBrowserContexts"), 10_000);
+        if (
+          !contexts.complete ||
+          contexts.value.browserContextIds.length ||
+          !raw.cleanupComplete ||
+          cleanup.contextClosed === false
+        )
+          throw new Error(spec.sampleId + " did not release its browser context or worker.");
+        if (result.failurePhase === "pointer-lock") throw new Error(String(result.error));
+        pending.push({ workload, spec, raw });
+      }
+    }
+    await session.detach();
+  } finally {
+    await shell.close();
+  }
+  if (child.exitCode !== 0) throw new Error("G0 Headless Shell failed to exit cleanly.");
+
+  // Publish the real shell PID and exit only after it is safe to do so.
+  // Until then the child result cannot pass validateBrowserSample.
+  const contextIds = new Set<string>();
+  const byWorkload = new Map<DungeonLoadG0Workload["id"], BrowserSampleReference[]>();
+  for (const { workload, spec, raw } of pending) {
+    const samples = byWorkload.get(workload.id) ?? [];
+    byWorkload.set(workload.id, samples);
+    const result = requireRecord(raw.value, "Browser G0 result");
+    const browser = isRecord(result.browser) ? result.browser : {};
+    const cleanup = requireRecord(result.cleanup, "Browser G0 cleanup");
+    result.cleanup = { ...cleanup, chromeExited: true };
+    result.pids = { ...requireRecord(result.pids, "Browser G0 PIDs"), chrome: child.pid };
+    result.exits = { bun: null, chrome: child.exitCode };
+    result.browser = { ...browser, sharedProcess: true, flags: child.spawnargs };
+    await writeJsonAtomically(spec.resultPath, result);
     const ref = canonicalRepositoryPath(relative(runRoot, spec.resultPath));
-    if (raw.status !== "passed" || raw.value === null) {
+    if (raw.status !== "passed") {
       samples.push({
         sampleId: spec.sampleId,
         ref,
@@ -1832,8 +1881,15 @@ async function captureBrowserSamples(
       continue;
     }
     try {
-      const trace = validateBrowserSample(raw.value, { sampleId: spec.sampleId, workload });
-      const result = requireRecord(raw.value, "Browser G0 result");
+      if (
+        cleanup.contextClosed !== true ||
+        typeof browser.contextId !== "string" ||
+        !browser.contextId ||
+        contextIds.has(browser.contextId)
+      )
+        throw new Error("G0 requires a distinct, closed context per sample.");
+      contextIds.add(browser.contextId);
+      const trace = validateBrowserSample(result, { sampleId: spec.sampleId, workload });
       const dataset = requireRecord(result.dataset, "Browser G0 dataset");
       samples.push({
         sampleId: spec.sampleId,
@@ -1853,7 +1909,7 @@ async function captureBrowserSamples(
       });
     }
   }
-  return { samples, cleanupComplete };
+  return byWorkload;
 }
 
 async function captureOfflineSamples(
@@ -2040,7 +2096,7 @@ export async function main(
   let preview: ManagedProcess | null = null;
   let previewCleanupComplete = true;
   let previewFailure: string | null = null;
-  const browserSamples = new Map<DungeonLoadG0Workload["id"], readonly BrowserSampleReference[]>();
+  let browserSamples = new Map<DungeonLoadG0Workload["id"], readonly BrowserSampleReference[]>();
   let browserCleanupComplete = true;
   try {
     const port = await findFreeLoopbackPort();
@@ -2054,17 +2110,17 @@ export async function main(
       join(runRoot, "logs", "preview.stderr.log"),
     );
     await waitForPreview(previewBaseUrl);
-    for (const workload of DUNGEON_LOAD_G0_WORKLOADS) {
-      const captured = await captureBrowserSamples(
-        repositoryRoot,
-        runRoot,
-        workload,
-        previewBaseUrl,
-      );
-      browserSamples.set(workload.id, captured.samples);
-      browserCleanupComplete &&= captured.cleanupComplete;
-    }
+    const { openBrowser } = await import(
+      new URL("./require-private-browser.mjs", import.meta.url).href
+    );
+    browserSamples = await captureBrowserProfile(
+      repositoryRoot,
+      runRoot,
+      previewBaseUrl,
+      await openBrowser(),
+    );
   } catch (error) {
+    browserCleanupComplete = false;
     previewFailure = error instanceof Error ? error.message : String(error);
   } finally {
     if (preview !== null) {

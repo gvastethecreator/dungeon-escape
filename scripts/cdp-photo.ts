@@ -1,5 +1,6 @@
-import type { CDPSession } from "playwright";
+import { errors, type CDPSession } from "playwright";
 import {
+  SimulationError,
   openPage,
   navigate,
   send as sendCommand,
@@ -137,6 +138,10 @@ function readG0Config(): G0Config | null {
 }
 
 const g0 = readG0Config();
+const sharedShell =
+  g0 && process.env.DUNGEON_LOAD_G0_SHELL
+    ? JSON.parse(process.env.DUNGEON_LOAD_G0_SHELL)
+    : undefined;
 
 const seed = process.argv[2] ?? "ash-demo";
 const outDir = g0?.sampleDir ?? process.argv[3] ?? ".proof-hud";
@@ -458,6 +463,8 @@ if (g0) {
 
 let capturePage: Awaited<ReturnType<typeof openPage>> | undefined;
 let g0ChromePid: number | null = null;
+let g0ContextId: string | null = null;
+let g0ContextClosed = false;
 let g0ChromeExitCode: number | null = null;
 let g0CleanupError: string | null = null;
 let g0RunError: unknown = null;
@@ -469,10 +476,13 @@ let g0Diagnostics: G0Diagnostics | null = null;
 let g0BrowserVersion: unknown = null;
 
 try {
-  capturePage = await openPage({ width: PHOTO_WIDTH, height: PHOTO_HEIGHT });
+  capturePage = await openPage({ width: PHOTO_WIDTH, height: PHOTO_HEIGHT }, "chromium", {
+    sharedShell,
+  });
   const { page, context, child } = capturePage;
   if (g0) {
-    g0ChromePid = child.pid ?? null;
+    // Only a directly launched process belongs to this sample's PID cleanup.
+    g0ChromePid = child?.pid ?? null;
     await writeG0JsonAtomically("started.json", {
       schema: "dungeon-load-g0-browser-started/v1",
       sampleId: g0.sampleId,
@@ -506,7 +516,14 @@ try {
     deviceScaleFactor: 1,
     mobile: false,
   });
-  if (g0) g0BrowserVersion = await send(ws, "Browser.getVersion");
+  if (g0) {
+    g0BrowserVersion = await send(ws, "Browser.getVersion");
+    const { targetInfo } = (await send(ws, "Target.getTargetInfo")) as {
+      targetInfo: { browserContextId?: string };
+    };
+    g0ContextId = targetInfo.browserContextId ?? null;
+    if (!g0ContextId) throw new Error("Missing G0 browser context ID.");
+  }
   // Photo runs are QA runs. Unlock the picker before application boot so any
   // requested biome uses the same real New Game path as a progressed profile.
   await send(ws, "Page.addScriptToEvaluateOnNewDocument", {
@@ -530,10 +547,17 @@ try {
   // deterministic while normal New Game continues to generate fresh seeds.
   const qaQuery = `&perfAudit=1${qaState ? `&qaState=${encodeURIComponent(qaState)}` : ""}`;
   // Playwright confirms the new document before the first guard check.
-  await navigate(
-    page,
-    `${BASE}/?mode=play&seed=${encodeURIComponent(seed)}&skipRunIntro=1${moodQuery}${rendererQuery}${qaQuery}`,
-  );
+  try {
+    await navigate(
+      page,
+      `${BASE}/?mode=play&seed=${encodeURIComponent(seed)}&skipRunIntro=1${moodQuery}${rendererQuery}${qaQuery}`,
+      CDP_COMMAND_TIMEOUT_MS,
+    );
+  } catch (error) {
+    if (error instanceof errors.TimeoutError)
+      throw new CdpCommandTimeoutError("Page.navigate", "Page.navigate", CDP_COMMAND_TIMEOUT_MS);
+    throw error;
+  }
   await sleep(1000);
   await waitForAppReady(ws);
   if (g0) {
@@ -1166,15 +1190,20 @@ try {
         ? error.phase
         : error instanceof G0TraceTimeoutError
           ? "trace"
-          : null;
+          : error instanceof SimulationError
+            ? "pointer-lock"
+            : null;
   }
   throw error;
 } finally {
   if (capturePage) {
     try {
       await capturePage.close();
-      g0ChromeExitCode = capturePage.child.exitCode;
-      if (g0 && g0ChromeExitCode === null) g0CleanupError = "Missing browser exit status.";
+      g0ContextClosed = true;
+      if (capturePage.child) {
+        g0ChromeExitCode = capturePage.child.exitCode;
+        if (g0 && g0ChromeExitCode === null) g0CleanupError = "Missing browser exit status.";
+      }
     } catch (error) {
       g0CleanupError = errorMessage(error);
       if (!g0) g0FinalizationError = new Error(g0CleanupError);
@@ -1199,6 +1228,7 @@ try {
         pids: { bun: process.pid, chrome: g0ChromePid },
         exits: { bun: null, chrome: g0ChromeExitCode },
         cleanup: {
+          contextClosed: g0ContextClosed,
           chromeExited: !!capturePage && g0ChromeExitCode !== null && g0CleanupError === null,
           error: g0CleanupError,
         },
@@ -1211,7 +1241,8 @@ try {
           location: g0Diagnostics?.location ?? null,
           devicePixelRatio: g0Diagnostics?.devicePixelRatio ?? null,
           canvas: g0Diagnostics?.canvas ?? null,
-          flags: capturePage?.child.spawnargs ?? [],
+          contextId: g0ContextId,
+          flags: capturePage?.child?.spawnargs ?? [],
         },
         gpu: g0Diagnostics?.webgl ?? null,
         dataset: g0Diagnostics?.dataset ?? null,

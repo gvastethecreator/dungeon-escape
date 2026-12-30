@@ -108,6 +108,23 @@ try {
     );
 
     await verifySimulation(page);
+    const beforeGesture = await evaluate(`(() => {
+      const audio = window.__THREE_GAME_DIAGNOSTICS__.getAudio();
+      return {
+        activated: navigator.userActivation.hasBeenActive,
+        contextState: audio.contextState,
+        ready: audio.ready,
+      };
+    })()`);
+    if (
+      beforeGesture.activated !== false ||
+      beforeGesture.ready !== false ||
+      !["uninitialized", "suspended"].includes(beforeGesture.contextState)
+    ) {
+      throw new Error(
+        `${biome}: unexpected activation before input: ${JSON.stringify(beforeGesture)}`,
+      );
+    }
     if (gesture === "pointer") {
       await Promise.all([
         send("Input.dispatchMouseEvent", {
@@ -160,7 +177,7 @@ try {
       30_000,
     );
     const audio = await evaluate("window.__THREE_GAME_DIAGNOSTICS__.getAudio()");
-    results.push({ biome, gesture, ...audio });
+    results.push({ biome, gesture, beforeGesture, ...audio });
   }
 } finally {
   await close();
