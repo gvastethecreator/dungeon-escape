@@ -1,4 +1,6 @@
 import { warmGeometry, warmWebGlMaterials } from "./WarmInstancePass";
+import { recordLoad } from "../ui/LoadRecovery";
+import { mapLanguage } from "./BiomeIdentity";
 import { LightVolume } from "./LightVolume";
 import { surfaceResponse } from "./SurfaceResponse";
 import { HurtFilm } from "./HurtFilm";
@@ -84,8 +86,8 @@ export class PovPostFx {
   private entryPass?: THREE.RawShaderMaterial;
   private pickupPass?: THREE.RawShaderMaterial;
   private primePickup = false;
-  private primeFull = false;
-  private linkFailure?: { error: unknown };
+  private fullLink: "unavailable" | "prime" | "ready" = "ready";
+  private fullFadeStart?: number;
   fullCompositeReady?: Promise<void>;
   private wavePass?: THREE.RawShaderMaterial;
   private readonly copyMaterial: THREE.ShaderMaterial | null;
@@ -175,6 +177,8 @@ export class PovPostFx {
     // conversion. Three supplies toneMappingExposure on material refresh.
     this.material = new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3,
+      blendSrc: THREE.ConstantAlphaFactor,
+      blendDst: THREE.OneMinusConstantAlphaFactor,
       uniforms: {
         uScreen: { value: false },
         uAir: { value: this.air },
@@ -835,15 +839,14 @@ export class PovPostFx {
   }
 
   private drawComposite(renderer: DungeonRenderer): void {
-    if (this.linkFailure) throw this.linkFailure.error;
-    // Prime the complete program once it has linked. The selected pass always
-    // overwrites this same target before presentation or a CRT history swap.
-    if (this.primeFull) {
-      this.primeFull = false;
-      const mesh = this.mesh!;
-      const selected = mesh.material;
-      if (selected !== this.material) {
-        mesh.material = this.material!;
+    const mesh = this.mesh!;
+    const selected = mesh.material;
+    const full = this.material!;
+    if (this.fullLink === "prime") {
+      this.fullLink = "ready";
+      // The selected draw overwrites this one before presentation or a history swap.
+      if (selected !== full) {
+        mesh.material = full;
         try {
           renderer.render(this.fsScene!, this.fsCamera!);
         } finally {
@@ -851,7 +854,41 @@ export class PovPostFx {
         }
       }
     }
+
+    if (selected !== full) {
+      this.fullFadeStart = undefined;
+    } else if (this.fullLink === "unavailable") {
+      // Even the first uniform lookup can block on an unfinished program.
+      mesh.material = this.partialComposite();
+      this.fullFadeStart = 0;
+    } else if (this.fullFadeStart !== undefined) {
+      const now = performance.now();
+      this.fullFadeStart ||= now;
+      const mix = THREE.MathUtils.smoothstep(now - this.fullFadeStart, 0, 140);
+      if (mix < 1) {
+        // Blend the missing detail over the same live frame, before any history swap.
+        mesh.material = this.partialComposite();
+        renderer.render(this.fsScene!, this.fsCamera!);
+        mesh.material = full;
+        full.blending = THREE.CustomBlending;
+        full.blendAlpha = mix;
+        renderer.autoClear = false;
+        try {
+          renderer.render(this.fsScene!, this.fsCamera!);
+        } finally {
+          renderer.autoClear = true;
+          full.blending = THREE.NormalBlending;
+        }
+        return;
+      }
+      this.fullFadeStart = undefined;
+    }
     renderer.render(this.fsScene!, this.fsCamera!);
+  }
+
+  private partialComposite(): THREE.RawShaderMaterial {
+    // Prioritize the rescue wave over pickup details. Both include the hurt film.
+    return this.power.clock.y >= 0 ? this.wavePass! : this.pickupPass!;
   }
 
   private renderGlsl(renderer: DungeonRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
@@ -936,16 +973,19 @@ export class PovPostFx {
       renderer.compileAsync(new THREE.Mesh(this.geometry!, this.pickupPass), this.fsCamera!),
       renderer.compileAsync(new THREE.Mesh(this.geometry!, this.wavePass), this.fsCamera!),
     ]);
-    // Start all five links together, but a normal entry never draws curses
-    // or a rescue overlapping another power. Keep those linking in parallel.
+    // Keep the first four passes usable even if the optional late link rejects.
+    this.fullLink = "unavailable";
     this.fullCompositeReady = renderer
       .compileAsync(new THREE.Mesh(this.geometry!, active), this.fsCamera!)
       .then(
         () => {
-          this.primeFull = true;
+          this.fullLink = "prime";
         },
         (error: unknown) => {
-          this.linkFailure = { error };
+          const label = mapLanguage === "es" ? "Enlace de efectos" : "Effect link";
+          const detail =
+            error instanceof Error ? error.message : typeof error === "string" ? error : "";
+          recordLoad("WebGL2 · " + label + (detail ? " · " + detail : ""));
         },
       );
     await entry;

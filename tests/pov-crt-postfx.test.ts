@@ -1,3 +1,4 @@
+import { loadReport } from "../src/ui/LoadRecovery";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { loadTslMaterialModules } from "../src/systems/TslMaterialModules";
 import * as THREE from "three";
@@ -218,6 +219,17 @@ describe("POV CRT post effect", () => {
       expect(draws).not.toContain(material);
       const entry = draws.at(-1)!;
       expect(entry).toBeDefined();
+      // The chest opens before the last link. A revive can overlap its curse.
+      post.power.clock.z = 1;
+      post.power.omens.elements[3] = 0;
+      post.render(renderer, scene, camera);
+      expect(draws.at(-1)!.defines).toEqual({ PICKUPS: 1 });
+      post.power.clock.y = 0.4;
+      post.power.blessings.elements[15] = 1;
+      post.render(renderer, scene, camera);
+      expect(draws.at(-1)!.defines.WAVE).toBe(1);
+      expect(draws).not.toContain(material);
+      post.power.clock.set(-1, -1, 0, 1);
       finish();
       await post.fullCompositeReady;
       draws.length = 0;
@@ -231,6 +243,37 @@ describe("POV CRT post effect", () => {
       post.power.omens.elements[3] = 0;
       post.render(renderer, scene, camera);
       expect(draws.at(-1)).toBe(material);
+
+      const retry = new PovPostFx();
+      const full = (retry as unknown as PovPostFxInternals).material;
+      let reject!: (error: Error) => void;
+      const late = new Promise<void>((_, fail) => {
+        reject = fail;
+      });
+      renderer.compileAsync = async (object) => {
+        if (object instanceof THREE.Mesh && object.material === full) await late;
+      };
+      try {
+        draws.length = 0;
+        await retry.compileComposite(renderer);
+        retry.warmup(renderer, scene, camera);
+        retry.render(renderer, scene, camera);
+        reject(new Error("rejected late composite"));
+        await retry.fullCompositeReady;
+        retry.render(renderer, scene, camera);
+        retry.setCrtEnabled(false);
+        retry.setSize(960, 540, 1);
+        retry.setMood("molten");
+        retry.power.clock.z = 1;
+        retry.power.omens.elements[3] = 0;
+        retry.warmup(renderer, scene, camera);
+        retry.render(renderer, scene, camera);
+        expect(draws).not.toContain(full);
+        expect(draws.at(-1)!.defines).toEqual({ PICKUPS: 1 });
+        expect(loadReport().match(/rejected late composite/g)).toHaveLength(1);
+      } finally {
+        retry.dispose();
+      }
     } finally {
       finish();
       post.dispose();
