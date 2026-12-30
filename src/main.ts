@@ -1778,6 +1778,19 @@ function startRendererWarmup(
         const drawStartedAt = performance.now();
         if (reuse) world.prepareVisibleZone(camera.position);
         else await preparePlayDraw(() => isCurrentRendererWarmup(sequence, trace));
+        // A resumed curse can need the complete WebGL pass on its first frame,
+        // even when the menu already prepared this floor.
+        if (
+          compositeReady &&
+          (world.slowCurseRemaining ||
+            world.frenzyCurseRemaining ||
+            world.mirrorCurseRemaining ||
+            world.spinCurseRemaining ||
+            world.gloomCurseRemaining)
+        ) {
+          await povPost.fullCompositeReady;
+          if (!isCurrentRendererWarmup(sequence, trace)) return;
+        }
         warmupWorkMs += performance.now() - drawStartedAt;
       } catch (error) {
         warmupError = error;

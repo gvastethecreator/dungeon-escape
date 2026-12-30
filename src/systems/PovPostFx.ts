@@ -84,6 +84,9 @@ export class PovPostFx {
   private entryPass?: THREE.RawShaderMaterial;
   private pickupPass?: THREE.RawShaderMaterial;
   private primePickup = false;
+  private primeFull = false;
+  private linkFailure?: { error: unknown };
+  fullCompositeReady?: Promise<void>;
   private wavePass?: THREE.RawShaderMaterial;
   private readonly copyMaterial: THREE.ShaderMaterial | null;
   private readonly geometry: THREE.PlaneGeometry | null;
@@ -831,6 +834,26 @@ export class PovPostFx {
     }
   }
 
+  private drawComposite(renderer: DungeonRenderer): void {
+    if (this.linkFailure) throw this.linkFailure.error;
+    // Prime the complete program once it has linked. The selected pass always
+    // overwrites this same target before presentation or a CRT history swap.
+    if (this.primeFull) {
+      this.primeFull = false;
+      const mesh = this.mesh!;
+      const selected = mesh.material;
+      if (selected !== this.material) {
+        mesh.material = this.material!;
+        try {
+          renderer.render(this.fsScene!, this.fsCamera!);
+        } finally {
+          mesh.material = selected;
+        }
+      }
+    }
+    renderer.render(this.fsScene!, this.fsCamera!);
+  }
+
   private renderGlsl(renderer: DungeonRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
     const prevTarget = renderer.getRenderTarget();
     if (!this.enabled) {
@@ -865,7 +888,7 @@ export class PovPostFx {
 
         renderer.setRenderTarget(historyWrite);
         renderer.clear();
-        renderer.render(this.fsScene!, this.fsCamera!);
+        this.drawComposite(renderer);
 
         this.copyMaterial!.uniforms.tDiffuse.value = historyWrite.texture;
         renderer.setRenderTarget(null);
@@ -874,7 +897,7 @@ export class PovPostFx {
         this.historyReady = true;
       } else {
         renderer.setRenderTarget(null);
-        renderer.render(this.fsScene!, this.fsCamera!);
+        this.drawComposite(renderer);
       }
     } finally {
       renderer.autoClear = prevAutoClear;
@@ -905,16 +928,27 @@ export class PovPostFx {
     this.mesh!.material = this.entryPass;
     // Submit every independent link now. Waiting for the first two links
     // before submitting the rest wastes the entire scene construction window.
-    await Promise.all([
+    const entry = Promise.all([
       renderer.compileAsync(this.fsScene!, this.fsCamera!),
       renderer.compileAsync(this.copyScene!, this.fsCamera!),
       // A key can be taken immediately. Its draw must never synchronously
       // query uniforms on the still-linking full curse and rescue program.
       renderer.compileAsync(new THREE.Mesh(this.geometry!, this.pickupPass), this.fsCamera!),
-      ...[this.wavePass, active].map((material) =>
-        renderer.compileAsync!(new THREE.Mesh(this.geometry!, material), this.fsCamera!),
-      ),
+      renderer.compileAsync(new THREE.Mesh(this.geometry!, this.wavePass), this.fsCamera!),
     ]);
+    // Start all five links together, but a normal entry never draws curses
+    // or a rescue overlapping another power. Keep those linking in parallel.
+    this.fullCompositeReady = renderer
+      .compileAsync(new THREE.Mesh(this.geometry!, active), this.fsCamera!)
+      .then(
+        () => {
+          this.primeFull = true;
+        },
+        (error: unknown) => {
+          this.linkFailure = { error };
+        },
+      );
+    await entry;
     this.primePickup = true;
   }
 
@@ -1125,7 +1159,7 @@ export class PovPostFx {
         // scene and depth textures, before the covered frame is replaced.
         if (this.primePickup) {
           this.primePickup = false;
-          for (const pass of [this.pickupPass!, this.wavePass!, this.material!]) {
+          for (const pass of [this.pickupPass!, this.wavePass!]) {
             this.mesh!.material = pass;
             renderer.render(this.fsScene!, this.fsCamera!);
           }

@@ -186,6 +186,57 @@ describe("POV CRT post effect", () => {
     post.dispose();
   });
 
+  test("entry can draw while curses link and the late warmup never replaces the live pass", async () => {
+    const post = new PovPostFx();
+    const { material } = post as unknown as PovPostFxInternals;
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+    const draws: THREE.ShaderMaterial[] = [];
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const renderer: DungeonRenderer = {
+      compileAsync: async (object) => {
+        if (object instanceof THREE.Mesh && object.material === material) await pending;
+      },
+      render(pass) {
+        const plane = pass.children[0];
+        if (plane instanceof THREE.Mesh && plane.material.uniforms.uClock)
+          draws.push(plane.material);
+      },
+      setRenderTarget() {},
+      getRenderTarget: () => null,
+      setAnimationLoop() {},
+      clear() {},
+      autoClear: true,
+      toneMapping: THREE.ACESFilmicToneMapping,
+    };
+    try {
+      await post.compileComposite(renderer);
+      post.warmup(renderer, scene, camera);
+      expect(draws).not.toContain(material);
+      const entry = draws.at(-1)!;
+      expect(entry).toBeDefined();
+      finish();
+      await post.fullCompositeReady;
+      draws.length = 0;
+      post.render(renderer, scene, camera);
+      post.render(renderer, scene, camera);
+      expect(draws).toHaveLength(3);
+      expect(draws[0]).toBe(material);
+      expect(draws[1]).toBe(entry);
+      expect(draws[2]).toBe(entry);
+      post.power.clock.z = 1;
+      post.power.omens.elements[3] = 0;
+      post.render(renderer, scene, camera);
+      expect(draws.at(-1)).toBe(material);
+    } finally {
+      finish();
+      post.dispose();
+    }
+  });
+
   test("sizes both history buffers at the effective render ratio", () => {
     const post = new PovPostFx();
     const internals = post as unknown as PovPostFxInternals;
