@@ -16,7 +16,6 @@ import {
   enableDungeonSurfaceShader,
   liftTextureLuminanceRgba,
   liftTextureRoughnessRgba,
-  normalMapRgbaFromAlbedo,
   registerDungeonSurfaceShaderFactory,
   registerTextureSource,
   textureEdgeMismatchRgba,
@@ -91,31 +90,6 @@ describe("texture seam treatment", () => {
       }
     }
     expect(textureEdgeMismatchRgba(data, size)).toBe(0);
-  });
-
-  test("normal maps encode outward Z and react to albedo height", () => {
-    const size = 32;
-    const albedo = new Uint8ClampedArray(size * size * 4);
-    for (let y = 0; y < size; y += 1) {
-      for (let x = 0; x < size; x += 1) {
-        const i = (y * size + x) * 4;
-        // Bright ridge on the left, dark mortar on the right.
-        const v = x < size / 2 ? 220 : 40;
-        albedo[i] = v;
-        albedo[i + 1] = v;
-        albedo[i + 2] = v;
-        albedo[i + 3] = 255;
-      }
-    }
-    const normals = normalMapRgbaFromAlbedo(albedo, size, 4);
-    const mid = (Math.floor(size / 2) * size + Math.floor(size / 2)) * 4;
-    // Flat-ish far-right interior should still point mostly outward (B high).
-    const far = (Math.floor(size / 2) * size + size - 2) * 4;
-    expect(normals[far + 2]!).toBeGreaterThan(200);
-    expect(normals[mid + 2]!).toBeGreaterThan(150);
-    // Near the bright/dark transition, X channel should deviate from neutral 128.
-    const edge = (Math.floor(size / 2) * size + Math.floor(size / 2) - 1) * 4;
-    expect(Math.abs(normals[edge]! - 128)).toBeGreaterThan(8);
   });
 
   test("boundary wall cells expose one face per floor adjacency", () => {

@@ -319,9 +319,7 @@ export function resolveTextureSource(texture: THREE.Texture): void {
   for (const linked of linkedState.linked) {
     linked.image = image;
     linked.needsUpdate = true;
-    refreshDerivedNormalMap(linked);
   }
-  refreshDerivedNormalMap(texture);
 }
 
 export function linkTextureClone(source: THREE.Texture, clone: THREE.Texture): void {
@@ -341,7 +339,6 @@ export function linkTextureClone(source: THREE.Texture, clone: THREE.Texture): v
     clone.image = linkedState.resolvedImage;
     clone.needsUpdate = true;
   }
-  refreshDerivedNormalMap(clone);
 }
 
 export function unlinkTextureClone(clone: THREE.Texture): void {
@@ -349,111 +346,6 @@ export function unlinkTextureClone(clone: THREE.Texture): void {
   if (!source) return;
   state(source)?.linked.delete(clone);
   delete clone.userData.linkedTextureSource;
-}
-
-/** Sobel height → tangent-space normal map (R=X, G=Y, B=Z). Seamless wrap. */
-export function normalMapRgbaFromAlbedo(
-  albedo: Uint8ClampedArray,
-  size: number,
-  strength = 3.2,
-): Uint8ClampedArray {
-  const out = new Uint8ClampedArray(size * size * 4);
-  const heightAt = (x: number, y: number): number => {
-    const sx = ((x % size) + size) % size;
-    const sy = ((y % size) + size) % size;
-    const i = (sy * size + sx) * 4;
-    // Luma as height — mortar (dark) sits lower than stone faces.
-    return (albedo[i]! * 0.299 + albedo[i + 1]! * 0.587 + albedo[i + 2]! * 0.114) / 255;
-  };
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const dx = (heightAt(x - 1, y) - heightAt(x + 1, y)) * strength;
-      const dy = (heightAt(x, y - 1) - heightAt(x, y + 1)) * strength;
-      // OpenGL-style normal map: +X right, +Y up, +Z out.
-      let nx = dx;
-      let ny = dy;
-      let nz = 1;
-      const len = Math.hypot(nx, ny, nz) || 1;
-      nx /= len;
-      ny /= len;
-      nz /= len;
-      const i = (y * size + x) * 4;
-      out[i] = Math.round((nx * 0.5 + 0.5) * 255);
-      out[i + 1] = Math.round((ny * 0.5 + 0.5) * 255);
-      out[i + 2] = Math.round((nz * 0.5 + 0.5) * 255);
-      out[i + 3] = 255;
-    }
-  }
-  return out;
-}
-
-export function bakeNormalMapCanvas(image: CanvasImageSource, strength = 3.2): HTMLCanvasElement {
-  const { width: srcW, height: srcH } = imageSize(image);
-  const size = Math.max(64, Math.min(512, Math.max(srcW, srcH) || 256));
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  const context = canvas.getContext("2d", { willReadFrequently: true });
-  if (!context) return canvas;
-  context.imageSmoothingEnabled = false;
-  context.drawImage(image, 0, 0, size, size);
-  const src = context.getImageData(0, 0, size, size);
-  const normals = normalMapRgbaFromAlbedo(src.data, size, strength);
-  const out = context.createImageData(size, size);
-  out.data.set(normals);
-  context.putImageData(out, 0, 0);
-  return canvas;
-}
-
-/**
- * Derive (or refresh) a normal map texture from an albedo map's current image.
- * Shared via albedo.userData.derivedNormalMap so clones can re-bake together.
- */
-export function ensureDerivedNormalMap(albedo: THREE.Texture, strength = 3.2): THREE.Texture {
-  let normal = albedo.userData.derivedNormalMap as THREE.Texture | undefined;
-  if (!normal) {
-    normal = new THREE.Texture();
-    normal.name = `${albedo.name || "albedo"}#normal`;
-    normal.colorSpace = THREE.NoColorSpace;
-    normal.wrapS = THREE.RepeatWrapping;
-    normal.wrapT = THREE.RepeatWrapping;
-    normal.magFilter = THREE.LinearFilter;
-    normal.minFilter = THREE.LinearMipmapLinearFilter;
-    normal.generateMipmaps = true;
-    albedo.userData.derivedNormalMap = normal;
-  }
-  normal.userData.normalStrength = strength;
-  refreshDerivedNormalMap(albedo);
-  return normal;
-}
-
-function refreshDerivedNormalMap(albedo: THREE.Texture): void {
-  const normal = albedo.userData.derivedNormalMap as THREE.Texture | undefined;
-  if (!normal || typeof document === "undefined") return;
-  const image = albedo.image as CanvasImageSource | undefined;
-  if (!image || !imageSize(image).width) return;
-  const strength = (normal.userData.normalStrength as number | undefined) ?? 3.2;
-  normal.image = bakeNormalMapCanvas(image, strength);
-  normal.needsUpdate = true;
-  // Keep UV transform in lockstep with albedo (world UV still overrides sampling).
-  normal.repeat.copy(albedo.repeat);
-  normal.offset.copy(albedo.offset);
-  normal.wrapS = albedo.wrapS;
-  normal.wrapT = albedo.wrapT;
-}
-
-/**
- * Minimal, safe fuse: after standard UV setup, add a per-instance tile offset.
- * Keeps mesh TBN valid (UV only translated) so normal maps keep working, while
- * neighboring cells continue the pattern instead of restarting at 0..1.
- *
- * Requires geometry attribute `aTileUvOffset` (InstancedBufferAttribute, vec2).
- */
-export function enableInstanceTileUvOffset(
-  material: DungeonSurfaceMaterial,
-  mode?: ShaderProgramMode,
-): void {
-  enableDungeonSurfaceShader(material, mode);
 }
 
 /**
@@ -796,23 +688,4 @@ export function enableDungeonSurfaceShader(
   }
 
   enableDungeonSurfaceShaderGlsl(material as THREE.MeshStandardMaterial, grid, wear, layer);
-}
-
-/** @deprecated */
-export function enableFusedSurfaceMaps(
-  material: DungeonSurfaceMaterial,
-  _surface: "floor" | "wall" | "ceiling",
-  _worldUnitsPerTile: number,
-): void {
-  enableInstanceTileUvOffset(material);
-}
-
-/** @deprecated */
-export function enableWorldSpaceMapUv(
-  material: DungeonSurfaceMaterial,
-  _axes: "xz" | "xy" | "zy",
-  _worldUnitsPerTile: number,
-  _themeOffset: readonly [number, number] = [0, 0],
-): void {
-  enableInstanceTileUvOffset(material);
 }
