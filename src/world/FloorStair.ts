@@ -16,7 +16,25 @@ const back = 0.48;
 const half = 1.12;
 const rise = 0.105;
 const steps = 4;
+const run = 0.4;
 export const stairDrop = steps * rise;
+
+// The stone treads are discrete. Only the player walks a smooth ramp.
+const edges = [-back, ...Array.from({ length: steps }, (_, i) => (i + 1) * run)];
+export const stairProfile = {
+  sides: [-half, half],
+  edges,
+  overlaps(side: number, depth: number, radius: number) {
+    return Math.abs(side) < half + radius && depth > -back - radius && depth < steps * run + radius;
+  },
+  height(side: number, depth: number) {
+    if (Math.abs(side) > half || depth < -back) return 0;
+    for (let i = 1; i <= steps; i++) {
+      if (depth < edges[i]) return (steps + 1 - i) * rise;
+    }
+    return 0;
+  },
+};
 
 export function stairLanding(map: DungeonData) {
   const origin = gridToWorld(map, map.spawn, tile);
@@ -68,13 +86,15 @@ export function stairLanding(map: DungeonData) {
   function depth(p: WorldPoint) {
     return (anchor.x - p.x) * x + (anchor.z - p.z) * z;
   }
+  function side(p: WorldPoint) {
+    return (p.x - anchor.x) * z - (p.z - anchor.z) * x;
+  }
   function elevation(p: WorldPoint) {
     const d = depth(p);
-    if (d < -back || d >= length || Math.abs((p.x - anchor.x) * z - (p.z - anchor.z) * x) > half)
-      return 0;
+    if (d < -back || d >= length || Math.abs(side(p)) > half) return 0;
     return stairDrop * (1 - THREE.MathUtils.clamp((d - 0.2) / 1.6, 0, 1));
   }
-  return { anchor, yaw, cell, colliders, depth, elevation };
+  return { anchor, yaw, cell, colliders, depth, side, elevation };
 }
 
 export type StairLanding = ReturnType<typeof stairLanding>;
@@ -137,8 +157,8 @@ export function buildFloorStair(stone: THREE.Material, paving: THREE.Material, p
   block(walls, 0, 2.93, -1.7, 2.4, 0.7, 0.36, 0.64);
   if (!preview) block(walls, 0, 1.45, back - 0.05, 2.4, 3.8, 0.1, 0.63);
   for (let i = 0; i <= steps; i++) {
-    const start = i === 0 ? -top : 0.4 * i;
-    const end = i === steps ? length : 0.4 * (i + 1);
+    const start = i === 0 ? -top : run * i;
+    const end = i === steps ? length : run * (i + 1);
     block(floor, 0, -i * rise - 0.1, -(start + end) / 2, 2.25, 0.2, end - start, 0.89);
     block(floor, 0, -i * rise - 0.02, -end + 0.026, 2.25, 0.049, 0.055, 1.26);
   }

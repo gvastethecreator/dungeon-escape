@@ -2223,7 +2223,12 @@ export class DungeonWorld {
   syncLocalLight(viewerPosition?: THREE.Vector3Like, camera?: THREE.PerspectiveCamera): void {
     this.localLightDeferred = false;
     // Present the captured pose on the same frame that removes the victim.
-    this.sunBlessing?.update(this.powers.luminousWardSeconds, this.reducedMotion, camera);
+    this.sunBlessing?.update(
+      this.powers.luminousWardSeconds,
+      this.reducedMotion,
+      camera,
+      this.staticHandles.stair?.landing,
+    );
     this.updateLocalLight(viewerPosition ?? this.idleViewer, camera);
   }
 

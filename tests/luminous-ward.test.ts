@@ -10,6 +10,8 @@ import {
 import type { ResidentEnemyActor } from "../src/world/ResidentEnemyRuntime";
 import type { ShotgunRoom } from "../src/world/ShotgunSurface";
 import { createSunMedallion } from "../src/world/ItemFactory";
+import { stairLanding } from "../src/world/FloorStair";
+import { SunColumn } from "../src/world/SunColumn";
 import { SunBlessing } from "../src/world/SunBlessing";
 
 describe("sun blessing", () => {
@@ -29,6 +31,44 @@ describe("sun blessing", () => {
     expect(runtime.sockets.glow).toBe(sun.getObjectByName("Sun glint"));
     expect(runtime.sockets.pickup.name).toBe("Sun pickup anchor");
     expect(runtime.colliders[0]).toMatchObject({ type: "sphere", isTrigger: true });
+  });
+
+  test("the seal and scorch sit on separate stair treads and return to the flat floor", () => {
+    const landing = stairLanding({
+      width: 7,
+      height: 7,
+      spawn: { x: 3, y: 3 },
+      grid: Array.from({ length: 7 }, () => new Uint8Array(7).fill(1)),
+    } as ShotgunRoom["dungeon"]);
+    const sun = new SunColumn();
+    const center = { x: landing.anchor.x, z: landing.anchor.z - 1.36 };
+    sun.place(center, 1.5, landing);
+    sun.update(100, 1.5, 4, 0, 1, false);
+    expect(sun.shaft.position.y - sun.shaft.scale.y / 2).toBeCloseTo(0.105, 5);
+    const ray = new THREE.Raycaster();
+    for (const mesh of [sun.tile, sun.scorch]) {
+      mesh.updateMatrixWorld();
+      for (const [depth, stone] of [
+        [1.19, 0.21],
+        [1.21, 0.105],
+        [1.59, 0.105],
+        [1.61, 0],
+      ]) {
+        ray.set(new THREE.Vector3(0, 1, 1.36 - depth), new THREE.Vector3(0, -1, 0));
+        const hit = ray.intersectObject(mesh)[0].point.y;
+        expect(hit).toBeGreaterThan(stone);
+        expect(hit).toBeLessThan(stone + 0.01);
+        ray.ray.origin.y = -1;
+        ray.ray.direction.y = 1;
+        expect(ray.intersectObject(mesh)).toHaveLength(0);
+      }
+    }
+    sun.place(center, 1.5);
+    for (const mesh of [sun.tile, sun.scorch]) {
+      mesh.updateMatrixWorld();
+      ray.set(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0));
+      expect(ray.intersectObject(mesh)[0].point.y).toBeCloseTo(0.018, 5);
+    }
   });
 
   test("the first strike after warmup stays visible with reduced motion and clears at expiry", () => {
