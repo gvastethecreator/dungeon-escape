@@ -54,7 +54,7 @@
     grid-area: 1/1;
   }
 }
-:is(#welcome-screen, .threshold) button {
+#welcome-screen button {
   position: relative;
   inset: auto;
   display: flex;
@@ -358,7 +358,7 @@
     inset: auto;
   }
 }
-:is(#welcome-screen, .threshold) .map-selector {
+#welcome-screen .map-selector {
   position: absolute;
   inset: 0;
   width: 100%;

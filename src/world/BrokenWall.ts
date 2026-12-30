@@ -88,6 +88,8 @@ export function brokenWall(
     back = -tile * 3 + 0.12,
     lip = -BREACH_DEPTH;
   const exposed = mood === "backrooms" ? "ceramic" : mood === "iron" ? "iron" : "stone";
+  // The Flesh closes both faces and the cut itself. No stone breaks through it.
+  const living = mood === "inferno";
   let piece = 0;
   let serial = d.seedHash;
   const rand = () => {
@@ -251,16 +253,16 @@ export function brokenWall(
     }
   }
   section.setAttribute("uv", uvCut);
-  put(exposed, section, 0, 0, 0, 0xcabdb0);
+  if (!living) put(exposed, section, 0, 0, 0, 0xcabdb0);
   // The same instanced surface shader applies the patina across the join.
   const panel = new T.InstancedMesh(slab, wall, 1);
   panel.setMatrixAt(0, new T.Matrix4());
   panel.name = "Masonry with broken return";
   panel.castShadow = panel.receiveShadow = true;
-  room.add(panel);
+  if (!living) room.add(panel);
   // A torn band follows every segment, with uneven thickness, steep
   // fractured facets and a dark undercut. Do not bridge the opening.
-  for (const front of [1, -1]) {
+  for (const front of living ? [] : [1, -1]) {
     const edge = h.edge.map(({ x, y }) => {
       const a = Math.atan2(y - base - 0.67, x);
       const r = 0.086 + rand() * 0.21;
@@ -292,7 +294,7 @@ export function brokenWall(
     }
   }
   // Splits taper into the unbroken courses beyond the spalled edge.
-  for (const sign of [-1, 1]) {
+  for (const sign of living ? [] : [-1, 1]) {
     for (let i = 0; i < 3; i++) {
       let x = sign * (0.49 + i * 0.24),
         y = base + 1.45 - i * i * 0.2;

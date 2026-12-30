@@ -361,6 +361,11 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
       display var(--arrive) allow-discrete,
       overlay var(--arrive) allow-discrete !important;
   }
+  /* One menu screen gives way to the next at once, so two texts never share a frame. */
+  :is(#welcome-home, #welcome-biome-picker, #welcome-profile)[hidden],
+  #welcome-leaderboard:not(.is-expanded) {
+    transition: none !important;
+  }
 }
 :root[data-reduce] {
   & body {
@@ -395,6 +400,10 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
       opacity var(--arrive) linear,
       display var(--arrive) allow-discrete,
       overlay var(--arrive) allow-discrete !important;
+  }
+  & :is(#welcome-home, #welcome-biome-picker, #welcome-profile)[hidden],
+  & #welcome-leaderboard:not(.is-expanded) {
+    transition: none !important;
   }
   & .app-shell:not(.crt-off),
   & .crt-overlay,

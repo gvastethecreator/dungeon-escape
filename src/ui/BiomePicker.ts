@@ -9,6 +9,7 @@ import {
 import { menuCorridor } from "../world/MenuCorridor";
 import { formatTime } from "./copy";
 import { createBiomeSymbol } from "./MenuSymbols";
+import { turning } from "./Motion";
 import { showMetal } from "./Patina";
 import { crossThreshold } from "./Threshold";
 
@@ -116,7 +117,8 @@ export function renderBiomePicker(
       crest.classList.remove("is-changing");
       crest.style.setProperty("--shift", direction * 18 + "px");
       void crest.offsetWidth;
-      crest.classList.add("is-changing");
+      // Changed before the selector was drawn, it only has its entrance to play.
+      if (!turning(crest)) crest.classList.add("is-changing");
     } else {
       crest.classList.remove("is-changing");
     }

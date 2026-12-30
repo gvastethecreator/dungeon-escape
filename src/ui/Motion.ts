@@ -64,6 +64,9 @@ function slip(el: Element, x: number, y: number, timing: KeyframeAnimationOption
   known.set(el, { way, x, y });
 }
 
+/** Still entering or leaving. */
+export const turning = (el: Element): boolean => running.has(el);
+
 function stop(el: Element) {
   const old = running.get(el);
   if (!old) return;
@@ -109,33 +112,58 @@ function leave(el: Element, way: Way = {}): void {
     }),
   ];
   running.set(el, parts);
-  // The surface is gone by now. Its pieces are ready for the next visit.
-  setTimeout(() => {
-    if (running.get(el) === parts) stop(el);
-  }, LEAVE + 80);
+  // Ready for the next visit, but never drawn again while its surface is still going.
+  const rest = () => {
+    if (running.get(el) !== parts) return;
+    if (seen(el)) setTimeout(rest, LEAVE);
+    else stop(el);
+  };
+  void parts[0].finished.then(rest, () => undefined);
 }
 
-/** The pieces a surface is made of, in reading order. A button is one piece. */
+/** The pieces a surface is made of, in reading order. A button is one piece. The row of
+    maps draws a band of its own behind its buttons, so it is one more. */
 const PIECES =
-  "button, label, h1, h2, h3, p, strong, li, i.relic-crest, .light-reference, .map-crest, .end-treasure, dl > div, .hall-columns, #play-bindings > div, #welcome-profile-name";
+  "button, label, h1, h2, h3, p, strong, li, i.relic-crest, .light-reference, .map-crest, .map-rank, .map-trail, .end-treasure, dl > div, .hall-columns, #play-bindings > div, #welcome-profile-name";
 function pieces(box: Element): Element[] {
   const found: Element[] = [];
   for (const el of [box, ...box.querySelectorAll(PIECES)]) {
-    if (!el.matches(PIECES) || found.at(-1)?.contains(el) || !seen(el)) continue;
+    const last = found.at(-1);
+    if (last?.contains(el) && !last.matches(".map-trail")) continue;
+    if (!el.matches(PIECES) || !seen(el)) continue;
     found.push(el);
   }
   return found;
 }
+/** The surfaces that are leaving. Another one may be asked for before they are gone. */
+const leaving = new Map<Element, Animation>();
+export const leavingFor = (): number =>
+  Math.max(0, ...[...leaving.values()].map((clock) => LEAVE - Number(clock.currentTime)));
+function stay(box: Element): void {
+  leaving.get(box)?.cancel();
+  leaving.delete(box);
+}
 export function enterPieces(boxes: Element[], turn: Turn, wait = 0): void {
+  boxes.forEach(stay);
   boxes
     .flatMap(pieces)
     .forEach((el, index) => enter(el, COMES[turn], wait + Math.min(index, 9) * 14));
 }
 export function leavePieces(boxes: Element[], turn: Turn): void {
-  for (const el of boxes.flatMap(pieces)) leave(el, GOES[turn]);
+  for (const box of boxes) {
+    stay(box);
+    if (!motionPreference.matches && inked(box)) {
+      const clock = box.animate([], { id: ID, duration: LEAVE });
+      clock.onfinish = () => leaving.delete(box);
+      leaving.set(box, clock);
+    }
+    for (const el of pieces(box)) leave(el, GOES[turn]);
+  }
 }
 
-/** One menu screen gives way to another. The first screen of a visit just appears. */
+/** One menu screen gives way to another. The new one works at once, but it is not drawn
+    until the last one is gone. The first screen of a visit just appears, unless a pause or
+    a result is still leaving. */
 export function turnScreen(
   from: HTMLElement[],
   to: HTMLElement,
@@ -143,9 +171,11 @@ export function turnScreen(
   change: () => void,
 ): void {
   const old = from.filter((el) => el !== to && !el.hidden && seen(el));
+  stay(to);
   leavePieces(old, turn);
   change();
-  if (old.length) enterPieces([to], turn);
+  const wait = leavingFor();
+  if (old.length || wait) enterPieces([to], turn, wait);
 }
 
 const inkOf = (el: HTMLElement) => parseFloat(getComputedStyle(el).fontSize) * el.currentCSSZoom;
@@ -246,7 +276,7 @@ function release(el: HTMLElement): void {
   pinned.get(el)?.undo();
   pinned.delete(el);
 }
-const inked = (el: HTMLElement) =>
+const inked = (el: Element) =>
   pieces(el).some((piece) => Number(getComputedStyle(piece).opacity) > 0.01);
 
 /** One pane gives way to another in the same host. The controls of the new one work at once,

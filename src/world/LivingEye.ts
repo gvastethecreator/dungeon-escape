@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { fleshBeat, fleshClock, fleshMotion } from "./FleshPulse";
 import { loadModel } from "./LoadModel";
 
 const model = await loadModel("/assets/models/watcher.glb");
@@ -60,7 +61,7 @@ function rhythm(socket: Socket) {
 
 // A single socket rides the gate. Stone sockets share two instanced draws.
 // Each keeps its own phase even when another eye has just blinked.
-export function livingEyes(sockets: Socket[], gate = false) {
+export function livingEyes(sockets: Socket[], gate = false, pulse = false) {
   const root = new THREE.Group();
   root.name = "Living eye";
   const globe = part("Globe"),
@@ -166,19 +167,25 @@ export function livingEyes(sockets: Socket[], gate = false) {
           .multiplyScalar(1 + ball.material.emissiveIntensity * 18);
       }
       const closing = gate ? smooth(travel, 1.47, 1.66) : 0;
+      const beat =
+        pulse && !calm && fleshMotion.value > 0
+          ? Math.max(0, fleshBeat(fleshClock.value, e.socket.position.x, e.socket.position.z))
+          : 0;
       pose(
         ball,
         i,
         e.yaw + jitter,
         e.pitch + 0.36 * jitter,
-        e.pupil * (1 - (calm ? 0 : 0.32 * whisper)),
+        e.pupil * (1 - (calm ? 0 : 0.32 * whisper)) * (1 - 0.075 * beat),
       );
       pose(
         folds,
         i,
         0.078 * e.yaw,
         0.095 * e.pitch,
-        shut ? 1 : Math.max(close, closing, 0.022 + breath + (calm ? 0 : 0.17 * whisper)),
+        shut
+          ? 1
+          : Math.max(close, closing, 0.022 + breath + 0.042 * beat + (calm ? 0 : 0.17 * whisper)),
       );
     }
     if (!changed) return;

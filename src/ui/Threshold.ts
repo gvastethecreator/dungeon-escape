@@ -1,5 +1,6 @@
 import { motionPreference } from "../game/MotionPreference";
 import { restoreMetal, showMetal } from "./Patina";
+import { enterPieces, leavePieces, leavingFor } from "./Motion";
 import { getBiomeIdentity, parseBiomeId } from "../systems/BiomeIdentity";
 import { menuCorridor } from "../world/MenuCorridor";
 
@@ -155,24 +156,21 @@ export function crossThreshold(from?: HTMLElement, biome = from?.dataset.biomeId
   caption.className = "threshold-caption";
   if (id) caption.textContent = getBiomeIdentity(id).label;
   surface.append(caption);
-  if (from && !motion.matches) {
-    const panel = from.closest<HTMLElement>("#welcome-biome-picker")!;
-    const exit = panel.cloneNode(true) as HTMLElement;
-    exit.inert = true;
-    exit.removeAttribute("id");
-    for (const node of exit.querySelectorAll("[id]")) node.removeAttribute("id");
-    exit.querySelector<HTMLElement>(".map-name")!.style.visibility = "hidden";
-    surface.append(exit);
-    const fade = exit.animate([{ opacity: 1 }, { opacity: 0, scale: 1.035 }], {
-      duration: 160,
-      fill: "both",
-    });
-    fade.onfinish = () => exit.remove();
+  const panel = from?.closest<HTMLElement>("#welcome-biome-picker");
+  const name = panel?.querySelector<HTMLElement>(".map-name");
+  // The caption is the name that was chosen, so it goes on from the pose the name had. A
+  // quick choice can come before the selector was drawn. Then it waits for the last screen.
+  const { opacity, scale } = from ? getComputedStyle(from) : { opacity: "0", scale: "none" };
+  let delay = Number(opacity) > 0.01 ? 0 : leavingFor();
+  if (document.querySelector(".map-results")?.checkVisibility()) delay = 100;
+  if (panel && name) {
+    name.style.visibility = "hidden";
+    leavePieces([panel], "deeper");
   }
   document.body.append(surface);
-  const opening = caption.animate([{ opacity: from ? 1 : 0 }, { opacity: 1 }], {
+  const opening = caption.animate([{ opacity, scale }, {}], {
     duration: motion.matches ? 100 : 160,
-    delay: !from && document.querySelector(".map-results")?.checkVisibility() ? 100 : 0,
+    delay,
     fill: "backwards",
   });
   let movement = from ? trackArrivalMovement() : undefined;
@@ -230,6 +228,11 @@ export function crossThreshold(from?: HTMLElement, biome = from?.dataset.biomeId
       opening.cancel();
       for (const animation of surface.getAnimations({ subtree: true })) animation.cancel();
       surface.remove();
+      // The game did not start and the selector is still here.
+      if (panel && name) {
+        name.style.visibility = "";
+        enterPieces([panel], "back");
+      }
     },
   };
   threshold = crossing;

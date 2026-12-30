@@ -4318,6 +4318,7 @@ function frame(now: number): void {
   smoothedFrameMs = THREE.MathUtils.lerp(smoothedFrameMs, frameDelta * 1000, 0.08);
   const reducedMotion = motionPreference.matches;
   world.reducedMotion = reducedMotion;
+  world.paused = pause.open;
   const criticalHealth = computeCriticalHealthFeel(
     playRuntime.state().resolve,
     now * 0.001,

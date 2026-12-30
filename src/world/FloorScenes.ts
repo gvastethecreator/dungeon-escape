@@ -40,6 +40,8 @@ import { stainTimber, washedEdge } from "./SunkenDetail";
 import { strandDebris } from "./SunkenBanks";
 import { torchlitRooms } from "./TorchlitRooms";
 import { BurntHalls } from "./BurntHalls";
+import { altarWrapParts } from "./InfernoRelief";
+import { oakGrain } from "./OakFurniture";
 
 export interface Floor {
   office?: RoomLife;
@@ -222,6 +224,19 @@ export function* dressFloor(floor: Floor) {
   const groups = new Groups(floor.materials, mood, floor.height);
   const props = mood === "obsidian" ? new ObsidianRelics(groups) : new SceneGeometry();
   const staged = dungeon.options.circuit === "campaign";
+  const infernoWraps =
+    mood === "inferno"
+      ? {
+          wall: altarWrapParts(true),
+          open: altarWrapParts(false),
+        }
+      : undefined;
+  if (infernoWraps) {
+    for (const pair of [infernoWraps.wall, infernoWraps.open]) {
+      oakGrain(pair.muscle);
+      oakGrain(pair.tendons);
+    }
+  }
   const halls = floor.joinery ? new BurntHalls(props, floor.height) : undefined;
   const glass = staged && mood === "backrooms" ? new SceneGeometry() : undefined;
   const spill = glass ? new BlindLight() : undefined;
@@ -530,8 +545,23 @@ export function* dressFloor(floor: Floor) {
         variant,
         kind === "altar" ? scene.bounds[0] : undefined,
       );
+    if (infernoWraps && kind !== "barricade") {
+      const wrap = againstWall ? infernoWraps.wall : infernoWraps.open;
+      groups.append(wrap.muscle, anchor.matrix, 0x9e3438);
+      groups.append(wrap.tendons, anchor.matrix, 0xc98274);
+      groups.endCell(x, z);
+    }
+    const contactHex = mood === "inferno" ? 0x1b0206 : 0x0b0806;
+    const contactScale = mood === "inferno" ? 1.18 : 1;
     for (const shadow of scene.contacts)
-      mark(shadow.x, shadow.z, shadow.w, shadow.d, shadow.yaw, 0x0b0806);
+      mark(
+        shadow.x,
+        shadow.z,
+        shadow.w * contactScale,
+        shadow.d * contactScale,
+        shadow.yaw,
+        contactHex,
+      );
     if (mood === "molten" && againstWall) halls?.furnace(place, variant);
     if (mood === "ash" && againstWall && kind !== "barricade") {
       halls?.burntBay(place, variant);
@@ -549,7 +579,7 @@ export function* dressFloor(floor: Floor) {
     floor.site(place, anchor);
     for (const bounds of scene.bounds) floor.solid(bounds, cell);
     if (kind === "cell") debris.wall(x - 0.954 * Math.sin(yaw), z - 0.954 * Math.cos(yaw), yaw);
-    mark(x, z, 2.56, 2.13, yaw, 0x100c0b);
+    mark(x, z, 2.56, 2.13, yaw, mood === "inferno" ? 0x1b0206 : 0x100c0b);
     debris.trail(x, z, yaw, kind);
     if (mood === "backrooms") {
       looseForms(groups, x, z, yaw, variant, kind);
@@ -826,6 +856,12 @@ export function* dressFloor(floor: Floor) {
   yield;
   yield* effects.batch(debris, floor.litter, "Floor drifts", floor);
   yield;
+  if (infernoWraps) {
+    infernoWraps.wall.muscle.dispose();
+    infernoWraps.wall.tendons.dispose();
+    infernoWraps.open.muscle.dispose();
+    infernoWraps.open.tendons.dispose();
+  }
   if (marks.count) floor.add(marks);
   effects.attach(floor);
   return effects;

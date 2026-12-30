@@ -80,6 +80,7 @@ export {
 
 import { createSeededRandom } from "../core/random";
 import { FloorSight } from "./FloorSight";
+import type { FloorWear } from "./FloorWear";
 import { FLOOR, WALL } from "../dungeon/generateDungeon";
 import {
   gridToWorld,
@@ -204,6 +205,8 @@ import {
 } from "./CorridorLootPlacement";
 import { createKey } from "./KeyKit";
 import { placeWatchers } from "./WatchingStone";
+import { growDoorways, growThroat, growTissue, type FleshMount } from "./FleshTissue";
+import { createFleshMaterial } from "./FleshMaterial";
 import { inferno } from "./Inferno";
 import { createEntryHatch, createGate } from "./GateKit";
 import {
@@ -365,6 +368,7 @@ export interface StaticDungeonSceneOptions {
   materials: DungeonMaterials;
   surfaceMaterials: Record<SurfaceTheme, RoomSurfaceSet>;
   lightGrid?: LocalLightGrid;
+  floorWear?: FloorWear;
   tileSize: number;
   wallHeight: number;
   resourceCatalog?: StaticResourceCatalog;
@@ -447,6 +451,7 @@ export class StaticDungeonScene {
   private readonly assets: AssetLibrary;
   private readonly materials: DungeonMaterials;
   private readonly lightGrid?: LocalLightGrid;
+  private readonly floorWear?: FloorWear;
   private readonly litProps = new Map<string, THREE.Material>();
   private readonly surfaceMaterials: Record<SurfaceTheme, RoomSurfaceSet>;
   private readonly tileSize: number;
@@ -563,6 +568,7 @@ export class StaticDungeonScene {
     this.materials = options.materials;
     this.surfaceMaterials = options.surfaceMaterials;
     this.lightGrid = options.lightGrid;
+    this.floorWear = options.floorWear;
     this.tileSize = options.tileSize;
     this.wallHeight = options.wallHeight;
     this.resourceCatalog = options.resourceCatalog ?? new StaticResourceCatalog();
@@ -1090,6 +1096,24 @@ export class StaticDungeonScene {
           this.wallHeight,
           floorBuild.runtime.fixedSceneEffects.floorScenes?.heat,
         );
+      if (mood.id === "inferno") {
+        const flesh = createFleshMaterial(this.lightGrid, this.floorWear);
+        const mounts = this.fleshMounts(dungeon, floorBuild);
+        const { tileSize, wallHeight } = this;
+        const tissue = yield* growTissue(dungeon, tileSize, wallHeight, mounts, flesh);
+        const doors = floorBuild.runtime.doors.map(({ root }) => ({
+          x: root.position.x,
+          z: root.position.z,
+          yaw: root.rotation.y,
+        }));
+        const rings = yield* growDoorways(dungeon, tileSize, wallHeight, doors, flesh);
+        for (const ring of rings) tissue.add(ring);
+        if (dungeon.hiddenRoom) {
+          const den = yield* growTissue(dungeon, tileSize, wallHeight, mounts, flesh, true);
+          tissue.add(...den.children, yield* growThroat(dungeon, tileSize, flesh));
+        }
+        this.add(tissue);
+      }
       this.commitStaticContactShadows();
       yield;
       tintResidentLights(
@@ -1748,6 +1772,15 @@ export class StaticDungeonScene {
         material.color.setHex(this.activeMood.id === "obsidian" ? 0x686b72 : 0xffffff);
         if (this.activeMood.id === "backrooms") material.color.multiplyScalar(0.46);
         material.roughness = doorSurface.roughness ? 1 : profile.doorRoughness;
+        // Deep red keeps one channel of the plate, so its pale stripes read as muscle.
+        // Without the oak base, litProp does not mix white back into the tint.
+        if (this.activeMood.id === "inferno") {
+          delete material.userData.baseDungeonColor;
+          material.color.setHex(0x8e1a14);
+          material.emissive.setHex(0x8e1a14);
+          material.emissiveIntensity = 0.12;
+          material.roughness = 0.42;
+        }
         material.metalness = doorSurface.metalness
           ? 1
           : this.activeMood.id === "iron"
@@ -1835,6 +1868,9 @@ export class StaticDungeonScene {
         if (part instanceof THREE.Mesh && part.material !== appearance.frameMaterial)
           part.material = this.litProp(part.material);
       });
+      // Living lips cover both faces. Only a thin core of the masonry stays inside.
+      if (this.activeMood.id === "inferno")
+        template.getObjectByName("Joined stone door frame")!.scale.z = 0.2;
       template.userData.staticDoorFrameTopology = topology;
       this.registerRuntimeDoorTemplateGeometry(template);
       this.runtimeDoorTemplates.set(key, template);
@@ -3091,14 +3127,28 @@ export class StaticDungeonScene {
    * the deep slots occlude the light behind the bars. */
   private addShaftOpening(beam: THREE.Object3D, color: number, radius: number): void {
     const size = radius * 2.4;
-    const plane = new THREE.PlaneGeometry(size, size, 13, 13);
+    const orifice = this.activeMood.id === "inferno";
+    const plane = orifice
+      ? new THREE.RingGeometry(0, size * 0.4, 28, 4)
+      : new THREE.PlaneGeometry(size, size, 13, 13);
     const mask = plane.toNonIndexed();
     plane.dispose();
     const colors = new THREE.BufferAttribute(
       new Float32Array(mask.attributes.position.count * 3),
       3,
     );
-    for (let i = 0; i < 13 * 13; i++) {
+    // A puckered hole in the vault. The tissue closes over its rim.
+    const spot = mask.attributes.position;
+    for (let i = 0; orifice && i < spot.count; i++) {
+      const x = spot.getX(i),
+        y = spot.getY(i),
+        angle = Math.atan2(y, x);
+      const rim = 0.86 + 0.09 * Math.sin(angle * 3 + 0.8) + 0.05 * Math.sin(angle * 7);
+      const value = Math.max(0, 1 - (Math.hypot(x, y) / (size * 0.4 * rim)) ** 2) ** 0.7;
+      spot.setXY(i, x * rim, y * rim);
+      colors.setXYZ(i, value, value * 0.8, value * 0.74);
+    }
+    for (let i = 0; !orifice && i < 13 * 13; i++) {
       const x = i % 13,
         y = Math.floor(i / 13);
       const edge = Math.min(x, y, 12 - x, 12 - y);
@@ -4198,6 +4248,69 @@ export class StaticDungeonScene {
     return picked.map((cell) => ({ cell }));
   }
 
+  /** Everything seated on the shell. The tissue keeps its original plane there. */
+  private fleshMounts(dungeon: DungeonData, { runtime, occupancy }: FloorBuildContext) {
+    const mounts: FleshMount[] = [];
+    const tile = this.tileSize,
+      half = this.wallHeight / 2;
+    const plate = (cell: GridCell, size: number) => {
+      const p = gridToWorld(dungeon, cell, tile);
+      mounts.push({
+        x: p.x,
+        y: 0,
+        z: p.z,
+        radius: 0.04,
+        box: { x: size, y: 0.1, z: size, yaw: 0 },
+      });
+    };
+    for (const { root } of runtime.doors) {
+      const { x, z } = root.position;
+      const box = { x: 1.36, y: half, z: 0.17, yaw: root.rotation.y };
+      mounts.push({ x, y: half, z, radius: 0.08, lift: 0.04, box });
+    }
+    const gate = this.gateRoot!;
+    const yaw = gate.rotation.y;
+    mounts.push({
+      x: gate.position.x - 0.36 * Math.sin(yaw),
+      y: half,
+      z: gate.position.z - 0.36 * Math.cos(yaw),
+      radius: 0.05,
+      box: { x: 1.95, y: half, z: 0.86, yaw },
+    });
+    const hole = dungeon.hiddenRoom;
+    if (hole) {
+      const p = gridToWorld(dungeon, hole.approach, tile);
+      mounts.push({
+        x: p.x + hole.dx * (tile / 2 + 0.38),
+        y: half,
+        z: p.z + hole.dy * (tile / 2 + 0.38),
+        radius: 0.05,
+        // Hold still around the hole, proud of its rim.
+        lift: 0.12,
+        box: { x: tile / 2, y: half, z: 0.46, yaw: Math.atan2(hole.dx, hole.dy) },
+      });
+    }
+    for (const { root } of runtime.fires) {
+      const { x, y, z } = root.position;
+      mounts.push({ x, y, z, radius: 0.16, lift: 0.01, burn: true });
+    }
+    for (const { cell } of runtime.hazardTileSystem?.placements ?? []) plate(cell, tile * 0.41);
+    for (const cell of dungeon.decoration ?? [])
+      if (cell.kind === "pool" || cell.kind === "lake") plate(cell, tile * 0.5);
+    for (let y = 0; y < dungeon.height; y++)
+      for (let x = 0; x < dungeon.width; x++) {
+        if (!occupancy.isOccupied(x, y, FloorOccupancyBit.CeilingDecoration)) continue;
+        const p = gridToWorld(dungeon, { x, y }, tile);
+        mounts.push({ x: p.x, y: this.wallHeight, z: p.z, radius: 0.24 });
+      }
+    if (this.watchers && "mounts" in this.watchers)
+      mounts.push(...(this.watchers.mounts as FleshMount[]));
+    else
+      for (const { x, y, z } of this.watchers?.positions ?? [])
+        mounts.push({ x, y, z, radius: 0.5, lift: 0.02 });
+    return mounts;
+  }
+
   private watchers?: ReturnType<typeof placeWatchers>;
   updateEyes(delta: number, player: THREE.Vector3, torch: boolean, calm: boolean, keys: number) {
     if (!this.watchers || delta <= 0) return;
@@ -4321,6 +4434,8 @@ export class StaticDungeonScene {
 
     const hatch = createEntryHatch(this.materials);
     hatch.root.position.set(entrance.x, this.wallHeight - 0.04, entrance.z);
+    // The living vault has already healed over the drop.
+    if (this.activeMood.id === "inferno") hatch.root.clear();
     this.handles.entryHatch = hatch;
     const molten = mood.id === "molten";
     const entranceLight = new THREE.PointLight(

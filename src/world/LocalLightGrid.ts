@@ -19,6 +19,7 @@ import {
 import type { ResidentFloorRuntime } from "./ResidentFloorRuntime";
 import { hasGridLineOfSight, clearFloorPath, blockedAtHole } from "./LightOcclusion";
 import { EscapeLight } from "./EscapeLight";
+import { fleshBeat, fleshClock, fleshMotion } from "./FleshPulse";
 
 // Pickup meshes become dormant immediately. Keep both the chest pool and
 // the light at the last hand position alive through the HUD transition.
@@ -341,7 +342,7 @@ export class LocalLightGrid {
         if (shaftTime !== undefined)
           energy *= wave
             ? 0.35 + 0.65 * Math.max(0, this.shaftColumns[i]! * rowWave)
-            : this.pattern(dx, dz, shaftTime);
+            : this.pattern(dx, dz, shaftTime, p.x + dx, p.z + dz);
         // Fade only this pool, per receiving texel. A distant source may
         // overlap the torch pool, which must retain its full contribution.
         if (trim) {
@@ -367,7 +368,7 @@ export class LocalLightGrid {
 
   // Shape the actual patch of light on masonry. All samples move with the
   // source in world space, so a camera turn cannot slide the pattern.
-  private pattern(x: number, z: number, t: number): number {
+  private pattern(x: number, z: number, t: number, wx = x, wz = z): number {
     switch (this.mood) {
       case "molten":
         return 0.17 + 0.83 * Math.exp(-Math.abs(z + Math.sin(x * 2.4) * 0.53) * 2.1);
@@ -388,8 +389,11 @@ export class LocalLightGrid {
       case "sunken":
         return 0.22 + 0.78 * Math.pow(Math.cos(2 * z + Math.sin(x * 2 + t * 0.7) + t * 0.45), 6);
 
-      case "inferno":
-        return 0.68 + 0.25 * Math.cos(2.1 * t - Math.hypot(x, z) * 1.8);
+      case "inferno": {
+        const beat = fleshMotion.value > 0 ? fleshBeat(fleshClock.value, wx, wz) : 0;
+        const core = Math.exp(-Math.hypot(x, z) * 0.42);
+        return THREE.MathUtils.clamp(0.58 + 0.28 * core + 0.24 * beat, 0.38, 1.18);
+      }
       case "backrooms":
         return Math.max(0, 1 - Math.abs(z) * 0.32);
       case "ash":
@@ -712,7 +716,9 @@ export class LocalLightGrid {
       if (air && exposed) {
         const high = profile.height >= 3.5;
         const aperture =
-          high && this.mood !== "frost" ? Number(beam.userData.sourceRadius) * 1.6 : 0;
+          high && this.mood !== "frost" && this.mood !== "inferno"
+            ? Number(beam.userData.sourceRadius) * 1.6
+            : 0;
         // A low grate uses the same aperture slot for rising steam.
         if (this.mood === "iron" && d < nearestGrate) {
           nearestGrate = d;
@@ -1282,7 +1288,7 @@ export class LocalLightGrid {
     const pulse = power > 0 ? flameStrength(time, 0, reduced) : 1;
     // Give wet relief a steady, occluded reflection between flashes. Crossfade
     // within the hand's single spill, without a second light or halo.
-    const reflected = this.mood === "inferno" ? 34 * (1 - power) : 0;
+    const reflected = this.mood === "inferno" ? 28 * (1 - power) : 0;
     if (power > 0 || reflected > 0) {
       this.color.setHex(torchTint(this.mood, 0xffbc75));
       if (muzzleFlash > 0)

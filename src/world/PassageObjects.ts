@@ -102,8 +102,10 @@ export function* passageObjects(
             ? "planks"
             : mood === "verdant" || mood === "fungal"
               ? "roots"
-              : "rocks",
-          0xddc4a6,
+              : mood === "inferno"
+                ? "bones"
+                : "rocks",
+          mood === "inferno" ? 0xb47d74 : 0xddc4a6,
           0,
           0,
           0.18,
@@ -111,7 +113,58 @@ export function* passageObjects(
           0.29,
           0.36,
         );
-        bay.carved("shards", 0xffe5bd, 0.24, 0, 0.37, 0.59, 0.08, 0.22, phase);
+        bay.carved(
+          mood === "inferno" ? "bones" : "shards",
+          mood === "inferno" ? 0x9c6d66 : 0xffe5bd,
+          0.24,
+          0,
+          0.37,
+          0.59,
+          0.08,
+          0.22,
+          phase,
+        );
+      } else if (mood === "inferno") {
+        // Organic embedded bone spurs and vascular wall nodule gripping the passage.
+        const h = 1.62 + phase * 0.16;
+        metal(
+          new THREE.SphereGeometry(0.29, 8, 6).scale(1.18, 1.38, 0.42),
+          0x84292e,
+          0,
+          h,
+          0.055,
+          phase * 0.2,
+        );
+        metal(
+          new THREE.SphereGeometry(0.19, 7, 5).scale(1.3, 0.88, 0.48),
+          0xa63a3e,
+          0.14 * phase,
+          h - 0.18,
+          0.085,
+          -phase * 0.25,
+        );
+        for (let j = -1; j <= 1; j++) {
+          const tilt = j * 0.36 + phase * 0.14;
+          const len = 0.56 - Math.abs(j) * 0.08;
+          metal(
+            new THREE.ConeGeometry(0.058, len, 6),
+            0xc4b5a3,
+            j * 0.16,
+            h + 0.12 + Math.abs(j) * 0.05,
+            0.125,
+            tilt,
+            0.34,
+          );
+          metal(
+            new THREE.CylinderGeometry(0.014, 0.022, len * 1.15, 5),
+            0xb06858,
+            j * 0.2,
+            h - 0.28,
+            0.092,
+            -tilt * 0.55,
+          );
+        }
+        bay.carved("bones", 0xa87c72, 0, 0, 0.19, 0.78, 0.19, 0.35);
       } else if (mood === "backrooms") {
         // Slotted steel mail pockets. A few envelopes have slipped out.
         bay.rail(0x494032, 0, 1.28, 0.04, 0.58, 0.94, 0.08);
@@ -267,7 +320,7 @@ export function* passageObjects(
           phase,
         );
       }
-      mark(a - dx * 0.26, b - dz * 0.26, 1.32, 0.93, yaw, 0x0c0704);
+      mark(a - dx * 0.26, b - dz * 0.26, 1.32, 0.93, yaw, mood === "inferno" ? 0x1b0206 : 0x0c0704);
       bay.finish(floor.site);
       used.add(group);
       if (++count === 5) return;
@@ -305,6 +358,55 @@ function pendant(bay: HallBay, floor: Floor, side: number) {
   ) {
     g.userData.bounce = gain;
     bay.geometry(oakGrain(g), c, x, y, z, roll, pitch);
+  }
+  if (mood === "inferno") {
+    // Organic suspended arterial-sac lantern cradled by curved bone ribs and
+    // braided sinew cords anchored into the living ceiling.
+    const top = h + 0.44;
+    const span = height + 0.08 - top;
+    for (let j = 0; j < 3; j++) {
+      const a = (j * Math.PI * 2) / 3 + side * 0.4;
+      const r = 0.075;
+      piece(
+        new THREE.CylinderGeometry(0.022, 0.036, span, 5),
+        j === 0 ? 0xc27a6c : 0x902e34,
+        Math.sin(a) * r,
+        top + span * 0.5,
+        Math.cos(a) * r,
+        8,
+        Math.cos(a) * 0.06,
+        Math.sin(a) * 0.06,
+      );
+    }
+    // Dark vascular calyx above and beneath the glowing sac.
+    piece(
+      new THREE.SphereGeometry(0.24, 8, 5).scale(1.06, 0.62, 1.06),
+      0x762228,
+      0,
+      h + 0.32,
+      0,
+      8,
+    );
+    piece(new THREE.SphereGeometry(0.18, 8, 5).scale(1, 0.68, 1), 0x6b1e24, 0, h - 0.33, 0, 8);
+    // Warm glowing organic sac core.
+    piece(new THREE.SphereGeometry(0.19, 9, 7).scale(1, 1.52, 1), 0xff8442, 0, h, 0, 260);
+    // Five curved aged-bone ribs cradling the glowing core.
+    for (let i = 0; i < 5; i++) {
+      const a = (i * Math.PI * 2) / 5 + side * 0.25;
+      const x = Math.sin(a),
+        z = Math.cos(a);
+      piece(
+        new THREE.CylinderGeometry(0.024, 0.032, 0.68, 5),
+        0xbfa998,
+        x * 0.245,
+        h,
+        z * 0.245,
+        12,
+        -z * 0.14,
+        x * 0.14,
+      );
+    }
+    return;
   }
   if (mood === "backrooms") {
     // A bank of service tubes on a pair of threaded ceiling rods.

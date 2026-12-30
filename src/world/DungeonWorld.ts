@@ -12,6 +12,7 @@ import { FLASK_HEAL, heartSteps } from "../game/Hearts";
 import { eyeSeats, type ItemProgress } from "../game/ItemRules";
 import { attachEye } from "./AncientScenery";
 import { response } from "./PowerReactions";
+import { advanceFlesh } from "./FleshPulse";
 import { FloorWear, type FloorWearField } from "./FloorWear";
 import { LocalLightGrid } from "./LocalLightGrid";
 import * as THREE from "three";
@@ -394,6 +395,8 @@ export class DungeonWorld {
   private readonly shotLosTarget = new THREE.Vector3();
   /** The play loop mirrors the system preference here. */
   reducedMotion = false;
+  /** The pause menu is open. Flames may flicker behind it, but the flesh holds its beat. */
+  paused = false;
   private readonly pickupBurstWarmupPosition = new THREE.Vector3();
   /** Reused only for immediate world-coordinate reads from resident floor roots. */
   private readonly residentWorldPosition = new THREE.Vector3();
@@ -651,6 +654,7 @@ export class DungeonWorld {
       assets: this.assets,
       materials: this.materials,
       surfaceMaterials: this.surfaceMaterials,
+      floorWear: this.floorWear,
       lightGrid: this.localLight,
       tileSize: this.tileSize,
       wallHeight: this.wallHeight,
@@ -2251,6 +2255,7 @@ export class DungeonWorld {
     this.elapsed += delta;
     const ambientDelta = this.powers.timeFreezeSeconds > 0 ? 0 : delta;
     this.ambientTime += ambientDelta;
+    advanceFlesh(this.paused ? 0 : ambientDelta, this.reducedMotion);
     const viewer = viewerPosition ?? this.idleViewer;
     this.effects?.timeFreezeVfx?.update(
       this.powers.timeFreezeSeconds,

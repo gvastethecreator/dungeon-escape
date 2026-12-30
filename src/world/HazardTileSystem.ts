@@ -825,6 +825,44 @@ function stoneKerb(tile: number) {
   return mergePlaced(blocks).rotateX(Math.PI / 2);
 }
 
+/** Organic wet muscular welt gripping forged spike frames in The Flesh. */
+function fleshKerb(tile: number) {
+  const half = tile * 0.42;
+  const ring: THREE.Vector3[] = [];
+  const knots = 24;
+  for (let i = 0; i < knots; i++) {
+    const a = (i / knots) * Math.PI * 2;
+    const ca = Math.cos(a),
+      sa = Math.sin(a);
+    const maxAxis = Math.max(Math.abs(ca), Math.abs(sa));
+    const swell = 1 + 0.055 * Math.sin(a * 5 + 0.7) + 0.032 * Math.cos(a * 9 - 0.4);
+    const r = (half / maxAxis) * 0.96 * swell;
+    ring.push(new THREE.Vector3(ca * r, sa * r, 0.055 + 0.022 * Math.sin(a * 6 + 0.9)));
+  }
+  const curve = new THREE.CatmullRomCurve3(ring, true);
+  const geometry = new THREE.TubeGeometry(curve, 36, 0.105, 6, true);
+  const pos = geometry.getAttribute("position"),
+    norm = geometry.getAttribute("normal");
+  const colors = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i),
+      y = pos.getY(i),
+      z = pos.getZ(i);
+    const radial = Math.hypot(x, y);
+    const lump = 1 + 0.18 * Math.sin(x * 11 + y * 9) * Math.cos(x * 7 - y * 13);
+    const zScaled = Math.max(-0.025, z * 0.78 * lump);
+    pos.setXYZ(i, x, y, zScaled);
+    // Darken the inner contact crease hugging the iron frame and the outer floor skirt.
+    const inner = THREE.MathUtils.smoothstep(radial, half * 0.78, half * 0.96);
+    const crest = 0.62 + 0.38 * THREE.MathUtils.clamp(norm.getZ(i), 0, 1);
+    const shade = (0.5 + 0.5 * inner) * crest;
+    colors.set([0.82 * shade, 0.24 * shade, 0.26 * shade], i * 3);
+  }
+  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 function createHazardTexture(
   kind: HazardTileKind,
   mood: DungeonMoodId,
@@ -923,6 +961,13 @@ export class HazardTileSystem {
     spikeMaterial.name = `${mood.id} inset blackened forged plate material`;
     const frameMaterial = createForgedFrameMaterial(forgedTextures);
     frameMaterial.name = `${mood.id} raised blackened forged frame material`;
+    if (mood.id === "inferno") {
+      // Dark wet blood patina on the forged socket frame; raised spikes keep crisp glint.
+      spikeMaterial.color.lerp(new THREE.Color(0x3a0b10), 0.28);
+      spikeMaterial.roughness = 0.4;
+      frameMaterial.color.lerp(new THREE.Color(0x4a1216), 0.26);
+      frameMaterial.roughness = 0.36;
+    }
     const raisedSpikeMaterial = createForgedSpikeMaterial(forgedTextures);
     raisedSpikeMaterial.name = `${mood.id} readable raised forged spike material`;
     const collarGeometry = createSpikeSocketCollarGeometry();
@@ -943,32 +988,38 @@ export class HazardTileSystem {
             : loadPlateMaps(this.textureLifecycle, true)
           : null;
       const texture = stone?.albedo ?? createHazardTexture(kind, mood.id, this.textureLifecycle);
+      const infernoKerb = mood.id === "inferno" && stone !== null;
       const material = new THREE.MeshStandardMaterial({
         map: texture,
         normalMap: stone?.normal ?? null,
         roughnessMap: stone?.roughness ?? null,
         aoMap: stone?.ao ?? null,
         emissiveMap: kind === "spikes" ? null : texture,
-        color: new THREE.Color(stone ? 0x76675c : 0xffffff).lerp(
-          new THREE.Color(BIOME_ACCENTS[mood.id][0]),
-          stone ? 0.045 : 0.08,
-        ),
+        vertexColors: infernoKerb,
+        color: infernoKerb
+          ? new THREE.Color(0xb86668)
+          : new THREE.Color(stone ? 0x76675c : 0xffffff).lerp(
+              new THREE.Color(BIOME_ACCENTS[mood.id][0]),
+              stone ? 0.045 : 0.08,
+            ),
         emissive: new THREE.Color(BIOME_ACCENTS[mood.id][0]),
         emissiveIntensity: stone ? 0 : response.emissiveBase,
-        roughness: stone ? 0.91 : response.roughness,
+        roughness: infernoKerb ? 0.48 : stone ? 0.91 : response.roughness,
         metalness: stone ? 0 : response.metalness,
-        envMapIntensity: kind === "ice" ? 0.42 : 0.24,
+        envMapIntensity: infernoKerb ? 0.3 : kind === "ice" ? 0.42 : 0.24,
         polygonOffset: true,
         polygonOffsetFactor: -2,
       });
       material.name = `${mood.id} ${kind} hazard material`;
       this.materials.set(kind, material);
       const batch = new THREE.InstancedMesh(
-        stone
-          ? stoneKerb(tileSize)
-          : mood.id === "fungal" && kind === "toxin"
-            ? fungalToxin(tileGeometry, material)
-            : tileGeometry,
+        infernoKerb
+          ? fleshKerb(tileSize)
+          : stone
+            ? stoneKerb(tileSize)
+            : mood.id === "fungal" && kind === "toxin"
+              ? fungalToxin(tileGeometry, material)
+              : tileGeometry,
         material,
         placements.length,
       );

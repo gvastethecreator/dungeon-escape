@@ -91,6 +91,9 @@ export function* buildResidentShell(
   floorCells: readonly GridCell[],
   wallCells: readonly GridCell[],
 ): Generator<void> {
+  // The Flesh grows its own skin once every fixture has a seat.
+  const living = options.mood === "inferno";
+  if (living) floorCells = [];
   const floorFootprint = options.tileSize * DUNGEON_SURFACE_TILE_SCALE;
   const wallFaceWidth = options.tileSize * DUNGEON_SURFACE_TILE_SCALE;
   // The vertical sides of adjacent boxes can show through the depth-biased
@@ -99,10 +102,7 @@ export function* buildResidentShell(
     .rotateX(-Math.PI / 2)
     .translate(0, 0.05, 0);
   // Plane faces +Z; rotate to face down (-Y) so players look at the textured underside.
-  const flesh = options.mood === "inferno";
-  const cuts = flesh ? 6 : 1;
-  const ceilingTemplate = new THREE.PlaneGeometry(floorFootprint, floorFootprint, cuts, cuts);
-  if (flesh) foldSkin(ceilingTemplate);
+  const ceilingTemplate = new THREE.PlaneGeometry(floorFootprint, floorFootprint);
   const ceilingOrientation = new THREE.Quaternion().setFromEuler(
     new THREE.Euler(Math.PI / 2, 0, 0),
   );
@@ -201,7 +201,7 @@ export function* buildResidentShell(
   // solid collider index.
 
   // Masonry as exposed face panels (not solid cubes) — kills the grid of vertical seams.
-  const faces = collectExposedWallFaces(dungeon, wallCells);
+  const faces = living ? [] : collectExposedWallFaces(dungeon, wallCells);
   const facesByTheme = new Map<SurfaceTheme, WallFaceSeat[]>();
   for (const face of faces) {
     const list = facesByTheme.get(face.theme) ?? [];
@@ -260,7 +260,7 @@ export function* buildResidentShell(
   }
 
   // Thin solid fill inside wall cells so tops/corners don't show sky through masonry.
-  addWallCellCaps(options, dungeon, wallCells);
+  if (!living) addWallCellCaps(options, dungeon, wallCells);
 
   floorTemplate.dispose();
   ceilingTemplate.dispose();
@@ -319,21 +319,6 @@ export function makeInstance(
   mesh.setMatrixAt(index, makeInstanceMatrix);
 }
 
-// Keep the perimeter flush with neighbouring tiles, breaches and portals.
-// A grazing torch picks up shallow folds even between the larger rib bays.
-function foldSkin(geometry: THREE.PlaneGeometry) {
-  const uv = geometry.getAttribute("uv"),
-    p = geometry.getAttribute("position");
-  for (let i = 0; i < p.count; i++) {
-    const u = uv.getX(i),
-      v = uv.getY(i);
-    const edge = Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
-    const fold = Math.cos(14 * u + 2.5 * Math.sin(7 * v));
-    p.setZ(i, edge * (0.041 + 0.023 * fold));
-  }
-  geometry.computeVertexNormals();
-}
-
 /**
  * Exposed wall face (plane). U stays 0..1 across one tile so neighbor offsets of +1
  * meet exactly; V scales by wall height / tileSize for masonry aspect.
@@ -346,11 +331,7 @@ function createWallFaceGeometry(
   mood: DungeonMoodId,
 ): THREE.PlaneGeometry {
   const kiln = mood === "molten";
-  const geometry =
-    mood === "inferno"
-      ? new THREE.PlaneGeometry(width, height, 8, 12)
-      : new THREE.PlaneGeometry(width, height, kiln ? 5 : 1, kiln ? 9 : 1);
-  if (mood === "inferno") foldSkin(geometry);
+  const geometry = new THREE.PlaneGeometry(width, height, kiln ? 5 : 1, kiln ? 9 : 1);
   const uv = geometry.attributes.uv;
   if (!uv) return geometry;
   const vScale = height / Math.max(0.001, tileSize);

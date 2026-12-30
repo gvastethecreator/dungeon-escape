@@ -150,7 +150,11 @@ export class FloorLitter extends SceneGeometry {
             ? 0xd4e8bc
             : this.mood === "verdant" && base === leaf
               ? 0xdfff9c
-              : 0xe7dfd6,
+              : this.mood === "inferno"
+                ? base === bone
+                  ? 0x6e4a44
+                  : 0x3a0b12
+                : 0xe7dfd6,
       false,
       crop,
     );

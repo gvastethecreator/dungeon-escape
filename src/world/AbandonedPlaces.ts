@@ -202,7 +202,9 @@ export function abandonedPlace(
                 ? 0x90cabe
                 : mood === "obsidian"
                   ? 0xb697d9
-                  : 0xffffff;
+                  : mood === "inferno"
+                    ? 0xb47f77
+                    : 0xffffff;
     const charred = mood === "ash" && (name === "planks" || name === "ladder" || name === "sacks");
     batch.append(g, matrix, charred ? (name === "sacks" ? 0x928276 : 0x746963) : tint);
     if (y === 0) {

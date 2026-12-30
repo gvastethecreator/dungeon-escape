@@ -684,7 +684,7 @@ const PROFILES: Record<DungeonMoodId, BiomeParticleProfile> = {
       colorAlt: 0x9e5042,
       sizeMin: 0.02,
       sizeMax: 0.064,
-      opacity: 0.45,
+      opacity: 0.42,
       speed: 0.19,
       turbulence: 0.2,
       flowX: 0.02,
