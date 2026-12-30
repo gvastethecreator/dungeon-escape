@@ -33,8 +33,8 @@ const BLOOD = 0,
   SPRAY = 4;
 // Tones run from the deepest pool to the thinnest lit film. No tone is a highlight.
 const matters: Matter[] = [
-  { tones: [0x200908, 0x300b0a, 0x420f0d, 0x581512, 0x6c2018], dry: 0x33120e, pace: 1 },
-  { tones: [0x1e080a, 0x2d0a0e, 0x3f0e13, 0x531318, 0x671e1c], dry: 0x2f1112, pace: 0.6 },
+  { tones: [0x240a09, 0x370c0b, 0x4c100e, 0x641713, 0x782219], dry: 0x33120e, pace: 1 },
+  { tones: [0x200a0b, 0x310b0f, 0x450f14, 0x5b1519, 0x70201d], dry: 0x2f1112, pace: 0.6 },
   { tones: [0x151b0a, 0x20290e, 0x2e3a13, 0x3e4b1a, 0x505c25], dry: 0x24270f, pace: 0.36 },
   { tones: [0x10150b, 0x191f0f, 0x242b13, 0x303819, 0x3e4622], dry: 0x1c1f12, pace: 0.3 },
 ];
@@ -291,7 +291,7 @@ export class HurtFilm extends Film {
   private strike(hit: HitMark, ink: number) {
     const { contact, strength: k, source, seed } = hit;
     // Damage sets how much blood there is, not only how far it goes.
-    const might = k ** 2.1 * (1 - 0.45 * this.liquid.load);
+    const might = k ** 1.7 * (1 - 0.45 * this.liquid.load);
     const n = (j: number) => noise(seed * 13 + j);
     // A frontal blow lands beside the enemy's face, never over it.
     const shift = this.side ? 0 : (n(3) > 0.5 ? 1 : -1) * W * 0.2 * (1 - abs(source.x));
@@ -303,9 +303,9 @@ export class HurtFilm extends Film {
         this.throwAt(
           0,
           shift + (j - (cuts - 1) / 2) * (9 + 8 * k) + 15 * (n(j + 8) - 0.5) - lean * 30,
-          lean + 0.62 * (n(j + 20) - 0.5),
-          (24 + 74 * k) * mid * (0.45 + 0.62 * n(j + 30)),
-          (1.6 + 3.3 * might) * (0.5 + 0.7 * n(j + 40)),
+          lean + 0.3 * (n(j + 20) - 0.5),
+          (10 + 52 * k) * mid * (0.35 + 0.72 * n(j + 30)),
+          (1.7 + 3.6 * might) * (0.6 + 0.6 * n(j + 40)),
           ink,
           0.012 * j,
         );
@@ -372,11 +372,11 @@ export class HurtFilm extends Film {
 
   /** The bulk of the liquid lands together at the edge and feeds the first runs. */
   private core(v: number, might: number, ink: number) {
-    for (let j = 0; j < 1 + 8 * might; j++) {
+    for (let j = 0; j < 2 + 11 * might; j++) {
       const n = (i: number) => noise(this.seed * 29 + j * 11 + i + floor(v) * 7);
-      const spread = 7 + 24 * might;
-      const r = (1.6 + 3.6 * might) * (0.38 + 0.72 * n(0));
-      const u = 2 + 9 * might * n(1);
+      const spread = 7 + 27 * might;
+      const r = (2 + 3.7 * might) * (0.4 + 0.75 * n(0));
+      const u = 2 + 26 * might * n(1) ** 1.6;
       this.throwAt(u * 0.3, v + (n(2) - 0.5) * 2 * spread, n(3) - 0.5, u, r, ink, 0.01 * n(4));
     }
   }
@@ -389,7 +389,8 @@ export class HurtFilm extends Film {
       const a = (noise(at + 1) + noise(at + 2) - 1) * fan * 0.5;
       // Fine drops outrun the heavy ones and land clear of the main pool.
       const far = reach * (0.16 + 0.94 * noise(at + 3)) * (1 - 0.55 * size);
-      const start = r < 1.5 ? 0.9 : 0;
+      // Every drop crosses the air and only its last stretch smears the glass.
+      const start = r < 1.5 ? 0.9 : 0.58 + 0.3 * noise(at + 6);
       this.throwAt(
         far * start * cos(a),
         v + (noise(at + 4) - 0.5) * reach * 0.42 + far * start * sin(a),

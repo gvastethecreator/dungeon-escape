@@ -216,8 +216,8 @@ export class LiquidFilm {
         const x = b.x + b.sx * run,
           y = b.y + b.sy * run;
         // A fast drop is drawn into a thread. It gathers again as it stops.
-        const pull = min(1, speed * 0.0012);
-        this.smear(b, b.x, b.y, x, y, r * (0.4 + 0.42 * pull), 0.42 + 0.14 * r);
+        const pull = min(1, speed * 0.0008);
+        this.smear(b, b.x, b.y, x, y, r * (0.24 + 0.72 * pull), 0.3 + 0.16 * r);
         b.mass *= 1 - 0.05 * pull;
         b.x = x;
         b.y = y;
