@@ -2604,7 +2604,8 @@ async function activateDungeon(
           dungeon,
           mood,
           loadTrace: trace,
-          runtimeProgress: options.restore?.runtimeProgress,
+          legacyMap: options.restore?.runtimeProgress?.legacyMap,
+          carryPhoenix: (options.restore?.runtimeProgress?.progress.phoenixCharges ?? 0) > 0,
         },
         yieldIfCovered,
       );
