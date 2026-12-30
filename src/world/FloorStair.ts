@@ -16,7 +16,34 @@ const back = 0.48;
 const half = 1.12;
 const rise = 0.105;
 const steps = 4;
+const run = 0.4;
+const lipWidth = 0.055;
+const lipInset = 0.026;
+const overhang = lipWidth / 2 - lipInset;
 export const stairDrop = steps * rise;
+const jamb = { side: 1.08, depth: 1.68, width: 0.18, length: 0.32 };
+const grilleDepth = 1.84;
+
+// The stone treads are discrete. Only the player walks a smooth ramp.
+const edges = [-back, ...Array.from({ length: steps }, (_, i) => (i + 1) * run + overhang)];
+export const stairProfile = {
+  sides: [-half, half],
+  edges,
+  overlaps(side: number, depth: number, radius: number) {
+    return (
+      Math.abs(side) < half + radius &&
+      depth > -back - radius &&
+      depth < steps * run + overhang + radius
+    );
+  },
+  height(side: number, depth: number) {
+    if (Math.abs(side) > half || depth < -back) return 0;
+    for (let i = 1; i <= steps; i++) {
+      if (depth < edges[i]) return (steps + 1 - i) * rise;
+    }
+    return 0;
+  },
+};
 
 export function stairLanding(map: DungeonData) {
   const origin = gridToWorld(map, map.spawn, tile);
@@ -65,16 +92,28 @@ export function stairLanding(map: DungeonData) {
     block(-tile / 2, -half, -back, length),
     block(half, tile / 2, -back, length),
   ];
+  // These details narrow the visible opening without changing navigation.
+  const jambs = [-1, 1].map((sign) =>
+    block(
+      sign * jamb.side - jamb.width / 2,
+      sign * jamb.side + jamb.width / 2,
+      jamb.depth - jamb.length / 2,
+      jamb.depth + jamb.length / 2,
+    ),
+  );
+  const shutter = block(-half, half, grilleDepth - 0.04, grilleDepth + 0.04);
   function depth(p: WorldPoint) {
     return (anchor.x - p.x) * x + (anchor.z - p.z) * z;
   }
+  function side(p: WorldPoint) {
+    return (p.x - anchor.x) * z - (p.z - anchor.z) * x;
+  }
   function elevation(p: WorldPoint) {
     const d = depth(p);
-    if (d < -back || d >= length || Math.abs((p.x - anchor.x) * z - (p.z - anchor.z) * x) > half)
-      return 0;
+    if (d < -back || d >= length || Math.abs(side(p)) > half) return 0;
     return stairDrop * (1 - THREE.MathUtils.clamp((d - 0.2) / 1.6, 0, 1));
   }
-  return { anchor, yaw, cell, colliders, depth, elevation };
+  return { anchor, yaw, cell, colliders, jambs, shutter, depth, side, elevation };
 }
 
 export type StairLanding = ReturnType<typeof stairLanding>;
@@ -130,21 +169,30 @@ export function buildFloorStair(stone: THREE.Material, paving: THREE.Material, p
         length + top,
         0.63 + 0.08 * Math.sin(i * 8),
       );
-      block(walls, side * 1.08, -0.25 + i * 0.44, -1.68, 0.18, 0.431, 0.32, 0.94);
+      block(
+        walls,
+        side * jamb.side,
+        -0.25 + i * 0.44,
+        -jamb.depth,
+        jamb.width,
+        0.431,
+        jamb.length,
+        0.94,
+      );
     }
   }
   block(walls, 0, 3.42, mid, 2.4, 0.36, length + top, 0.48);
   block(walls, 0, 2.93, -1.7, 2.4, 0.7, 0.36, 0.64);
   if (!preview) block(walls, 0, 1.45, back - 0.05, 2.4, 3.8, 0.1, 0.63);
   for (let i = 0; i <= steps; i++) {
-    const start = i === 0 ? -top : 0.4 * i;
-    const end = i === steps ? length : 0.4 * (i + 1);
+    const start = i === 0 ? -top : run * i;
+    const end = i === steps ? length : run * (i + 1);
     block(floor, 0, -i * rise - 0.1, -(start + end) / 2, 2.25, 0.2, end - start, 0.89);
-    block(floor, 0, -i * rise - 0.02, -end + 0.026, 2.25, 0.049, 0.055, 1.26);
+    block(floor, 0, -i * rise - 0.02, -end + lipInset, 2.25, 0.049, lipWidth, 1.26);
   }
   // A recessed, brass-inlaid portcullis marks the way down. Carry its
   // silhouette and inlay through the plane until the steps lift it clear.
-  block(shutter, 0, 1.1, -1.84, 2.24, 3.06, 0.08, 0.13);
+  block(shutter, 0, 1.1, -grilleDepth, 2.24, 3.06, 0.08, 0.13);
   for (let i = -4; i <= 4; i++) block(shutter, i * 0.24, 1.1, -1.78, 0.19, 3.06, 0.085, 0.39);
   for (let i = 0; i < 3; i++) block(shutter, 0, -0.29 + 1.32 * i, -1.724, 2.16, 0.098, 0.06, 0.18);
   for (const side of [-1, 1]) {

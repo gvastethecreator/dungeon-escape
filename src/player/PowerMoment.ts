@@ -8,7 +8,6 @@ import { SLOW_CURSE_DURATION_SECONDS } from "../game/SlowCurse";
 import { MOBILITY_BOOST_DURATION_SECONDS } from "../game/MobilityBoost";
 import { CULL_BRAND_DURATION_SECONDS } from "../game/CullBrand";
 import { ANNIHILATION_PULSE_DURATION_SECONDS } from "../game/AnnihilationPulse";
-import { LUMINOUS_WARD_DURATION_SECONDS } from "../game/LuminousWard";
 import { CHEST_REVEAL_SECONDS } from "../world/ChestPresentation";
 import { PLAYER_COMBAT_EYE_HEIGHT } from "./CombatPose";
 import * as THREE from "three";
@@ -176,19 +175,6 @@ export class PowerMoment {
     };
     const at = (kind: NonNullable<WorldUpdate["collectedPickup"]>["kind"]) =>
       pickup?.kind === kind ? pickup.position : undefined;
-    // The sun blessing glints once as it leaves the pickup.
-    const ward = blessings.elements;
-    ward[3] = -1;
-    if (w.luminousWardRemaining) {
-      const birth = LUMINOUS_WARD_DURATION_SECONDS - w.luminousWardRemaining;
-      if (birth < 0.66) {
-        ward[0] = eye.x;
-        ward[1] = eye.y - 0.8;
-        ward[2] = eye.z;
-        ward[3] = birth;
-      }
-      if (ward[3]! >= 0) clock.z = 1;
-    }
     track(
       blessings,
       1,

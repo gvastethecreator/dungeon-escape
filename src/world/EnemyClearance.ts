@@ -4,6 +4,7 @@ import type { DungeonData } from "../dungeon/types";
 import { isFloorCell } from "../dungeon/generateDungeon";
 import {
   WorldColliderSpatialIndex,
+  overlapsWorldCollider,
   type WorldCollider,
   type WorldPoint,
 } from "../dungeon/gridCollision";
@@ -205,6 +206,18 @@ export class EnemyClearance {
         to.first = from.first || i;
       }
     }
+  }
+
+  // The floor can extend under props, but not through masonry or closed doors.
+  wallsAround(p: WorldPoint, radius: number, out: WorldCollider[]) {
+    this.index.queryAroundInto(p, radius, out);
+    let count = 0;
+    for (const box of out as Obstacle[]) {
+      if (box.maxY !== undefined || (box.door && isDoorPassable(box.door.openness))) continue;
+      if (overlapsWorldCollider(p, radius, box)) out[count++] = box;
+    }
+    out.length = count;
+    if (this.gate && overlapsWorldCollider(p, radius, this.gate)) out.push(this.gate);
   }
 
   clear(p: WorldPoint, x: number, z: number, radius: number, planning = false): boolean {

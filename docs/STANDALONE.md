@@ -27,7 +27,7 @@ The runner supplies the final ankle poses. `HeroAura` shares one depth-tested me
 | Effect             | Anchor              | What the player sees                                                                                 |
 | ------------------ | ------------------- | ---------------------------------------------------------------------------------------------------- |
 | Speed sandals      | Boots and air       | Feathers follow each foot. Sand lifts on takeoff and streaks keep their heading as the runner turns. |
-| Sun blessing       | Floor and target    | A crown of rays follows the bearer. A shaft strikes the chosen creature.                             |
+| Sun blessing       | Floor and target    | A circle lights up under the target. One shaft narrows to a scorch mark.                             |
 | Annihilation pulse | Floor and creatures | The paving heats up between blasts. The wave leaves fractured stone.                                 |
 | Cull brand         | Body and target     | A ring and hot filings mark the charge. Contact leaves a cut.                                        |
 | Phoenix egg        | Body and room       | Coals rise until rescue. Wings open beside the runner and the floor ignites.                         |

@@ -1,6 +1,5 @@
 import { ThrownPose } from "./BodyTurn";
 import * as THREE from "three";
-import type { EnemyPresentationActor } from "./EnemyPresentation";
 import type { CreatureReaction } from "./PowerReactions";
 import type { DungeonWorld } from "./DungeonWorld";
 import { shotScenery, shotSurface, type ShotgunRoom } from "./ShotgunSurface";
@@ -135,22 +134,5 @@ export class PowerDeath {
       world.fluidImpact(a.kind, point, axis, 1.12 * this.force, 0.91 * this.volume);
     }
     return impact;
-  }
-}
-
-export function solarSpray(
-  world: DungeonWorld,
-  a: EnemyPresentationActor,
-  viewer: THREE.Vector3Like,
-) {
-  axis.copy(a.position).sub(viewer).setY(0).normalize();
-  axis.y = -0.57;
-  world.fluidImpact(a.kind, a.position, axis, 1.43, 1.43);
-  // Split the jets along the ground, away from the viewer.
-  const x = axis.x,
-    z = axis.z;
-  for (let side = -1; side <= 1; side += 2) {
-    axis.set(x + z * side * 1.72, 0.23, z - x * side * 1.72);
-    world.fluidImpact(a.kind, a.position, axis, 0.98, 0.61);
   }
 }
