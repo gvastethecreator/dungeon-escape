@@ -137,11 +137,11 @@ export function closeThreshold() {
   threshold = undefined;
 }
 
-export function holdThreshold(biome: string) {
-  return threshold ?? crossThreshold(undefined, biome);
+export function holdThreshold(biome: string, label?: string) {
+  return threshold ?? crossThreshold(undefined, biome, label);
 }
 
-export function crossThreshold(from?: HTMLElement, biome = from?.dataset.biomeId) {
+export function crossThreshold(from?: HTMLElement, biome = from?.dataset.biomeId, label?: string) {
   closeThreshold();
   const surface = document.createElement("div");
   surface.className = "threshold";
@@ -154,7 +154,7 @@ export function crossThreshold(from?: HTMLElement, biome = from?.dataset.biomeId
   const id = parseBiomeId(biome);
   const caption = document.createElement("div");
   caption.className = "threshold-caption";
-  if (id) caption.textContent = getBiomeIdentity(id).label;
+  if (id) caption.textContent = label ?? getBiomeIdentity(id).label;
   surface.append(caption);
   const panel = from?.closest<HTMLElement>("#welcome-biome-picker");
   const name = panel?.querySelector<HTMLElement>(".map-name");

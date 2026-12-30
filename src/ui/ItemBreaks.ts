@@ -259,7 +259,11 @@ export class ItemBreaks {
     );
     this.draw(kind, ancient);
     // Resurrection and the shotgun jam play their own sounds.
-    if (kind === "phoenix-egg" || kind === "shotgun") return;
+    if (kind === "phoenix-egg") return;
+    if (kind === "shotgun") {
+      this.breakSoundDelay = 0.055;
+      return;
+    }
     if (kind !== "resolve" && kind !== "annihilation-pulse" && kind !== "shell-box")
       this.audio.playerMoment("break");
     this.onBreak();
@@ -269,7 +273,6 @@ export class ItemBreaks {
   }
   cross(world: DungeonWorld) {
     if (world.isShotgunEquipped && !world.unlimitedShells) {
-      this.breakSoundDelay = 0.055;
       this.queue("shotgun");
     }
     if (world.isMapRevealed) this.queue("map");

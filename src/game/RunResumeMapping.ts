@@ -154,6 +154,7 @@ export function planRunResumeRestore(
     mapProgress: resume.mapProgress,
     persistedSession,
     runtimeProgress: {
+      legacyMap: resume.mapProgress?.legacyMap,
       progress: {
         difficultyElapsed: resume.difficultyElapsed,
         timeFreezeRemaining: resume.timeFreezeRemaining,
@@ -207,6 +208,7 @@ export function planGateDescentRestore(
   );
   const resetResume: LocalRunResumeState = {
     ...resume,
+    mapProgress: undefined,
     shotgunShells: 0,
     ...(resume.shotgunFireShells !== undefined ? { shotgunFireShells: 0 } : {}),
     shotgunPumpRemaining: 0,

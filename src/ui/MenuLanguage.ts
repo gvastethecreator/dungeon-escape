@@ -1,9 +1,5 @@
-import {
-  getBiomeIdentity,
-  mapLanguage,
-  parseBiomeId,
-  setMapLanguage,
-} from "../systems/BiomeIdentity";
+import { campaignMapLabel } from "../systems/BiomeUi";
+import { mapLanguage, parseBiomeId, setMapLanguage } from "../systems/BiomeIdentity";
 import { applyWelcomeMusicToggle } from "./WelcomeMusicToggle";
 
 const languageKey = "dungeon-escape:language";
@@ -36,6 +32,13 @@ export function showSaveDetails(
   details.dataset.keys = String(keys);
   if (seconds === undefined) delete details.dataset.seconds;
   else details.dataset.seconds = String(seconds);
+}
+
+export function refreshSaveTitle(welcome: HTMLElement) {
+  const title = welcome.querySelector<HTMLElement>("#welcome-save-title")!;
+  const id = parseBiomeId(title.dataset.biomeId);
+  if (id) title.textContent = campaignMapLabel(id);
+  return id;
 }
 
 export function bindMenuLanguage(welcome: HTMLElement) {
@@ -98,10 +101,7 @@ export function bindMenuLanguage(welcome: HTMLElement) {
     welcome
       .querySelectorAll(".hall-columns span")
       .forEach((el, i) => (el.textContent = columns[i]));
-    const title = welcome.querySelector<HTMLElement>("#welcome-save-title")!;
-    const id = parseBiomeId(title.dataset.biomeId);
-    if (id) {
-      title.textContent = getBiomeIdentity(id).label;
+    if (refreshSaveTitle(welcome)) {
       const details = welcome.querySelector<HTMLElement>("#welcome-save-details")!;
       const { floor, keys, seconds } = details.dataset;
       showSaveDetails(

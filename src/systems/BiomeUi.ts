@@ -1,11 +1,18 @@
+import { isBiomeUnlocked, loadCampaignPlayer } from "../game/PlayerProfile";
 import {
   CAMPAIGN_ORDER,
+  mapLanguage,
   getBiomeIdentity,
   isBiomeId,
   listBiomeIdentities,
   listBiomeIds,
   type BiomeId,
 } from "./BiomeIdentity";
+
+export function campaignMapLabel(id: BiomeId, player = loadCampaignPlayer()): string {
+  if (isBiomeUnlocked(player, id)) return getBiomeIdentity(id).label;
+  return mapLanguage === "es" ? "Mapa bloqueado" : "Locked map";
+}
 
 /** UI accent for biome picker hover/focus and leaderboard stars. */
 export const BIOME_HOVER_COLOR: Record<BiomeId, string> = {

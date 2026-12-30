@@ -1,3 +1,4 @@
+import type { LegacyMap } from "../game/LocalRunSave";
 import { breachFinish } from "./BreachFinish";
 import { brokenWall } from "./BrokenWall";
 import { hiddenCell } from "../dungeon/HiddenRoom";
@@ -982,6 +983,7 @@ export class StaticDungeonScene {
               this.surfaceMaterials,
               this.tileSize,
               this.wallHeight,
+              !!this.legacyMap,
             );
       if (this.watchers) {
         this.add(this.watchers.group);
@@ -4811,6 +4813,7 @@ export class StaticDungeonScene {
     };
   }
 
+  legacyMap?: LegacyMap;
   private pendingPhoenixArmed = false;
 
   /** When true, the next build skips spawning a phoenix egg (player already armed). */
@@ -5042,14 +5045,15 @@ export class StaticDungeonScene {
           : 0.48;
     item.position.set(world.x, baseY, world.z);
     item.scale.copy(baseScale);
-    setPickupDormant(item, false);
+    const collected = abandonedHeart && this.legacyMap === "heart-taken";
+    setPickupDormant(item, collected);
     const reward: StaticPickupActor = {
       floorIndex: runtime.floorIndex,
       abandonedHeart,
       id: stableId ?? `${dungeon.seedHash}:floor:${runtime.floorIndex}:pickup:${cell.x},${cell.y}`,
       kind: rewardKind,
       object: item,
-      collected: false,
+      collected,
       collectTime: 0,
       collectOriginX: world.x,
       collectOriginY: baseY,

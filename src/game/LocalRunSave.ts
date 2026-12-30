@@ -19,7 +19,9 @@ import { TIME_FREEZE_DURATION_SECONDS } from "./TimeFreeze";
 import { KEY_ORDER, type KeyId } from "../ui/copy";
 
 export const LOCAL_RUN_SAVE_KEY = "blackflag.dungeon.run.v1";
-export const LOCAL_RUN_SAVE_VERSION = 8 as const;
+export const LOCAL_RUN_SAVE_VERSION = 9 as const;
+/** Only the map in progress when upgrading from per-floor hearts. */
+export type LegacyMap = "started" | "heart-taken";
 export type CustomMapKind = "procedural" | "undercroft";
 
 /** Player + clock fields that domain session sync does not carry. */
@@ -33,6 +35,7 @@ export interface LocalRunResumeState {
     biomeCleared?: boolean;
     /** Re-crossing a restored gate must not insert a second score. */
     hallRunId?: string;
+    legacyMap?: LegacyMap;
   };
   /** Quest stopwatch when the save was written. */
   runSeconds: number;
@@ -363,6 +366,9 @@ function isLocalRunResumeState(value: unknown, torchLimit: number): value is Loc
       (typeof hallRunId !== "string" || !/^[\w-]{8,80}$/.test(hallRunId))
     )
       return false;
+    const { legacyMap } = value.mapProgress;
+    if (legacyMap !== undefined && legacyMap !== "started" && legacyMap !== "heart-taken")
+      return false;
     if (biomeCleared !== undefined && typeof biomeCleared !== "boolean") return false;
     if (!isFiniteNumber(startSeconds) || startSeconds < 0 || startSeconds > value.runSeconds)
       return false;
@@ -396,10 +402,11 @@ export function readLocalRunSave(
       parsed.customMapKind === "procedural" ||
       parsed.customMapKind === "undercroft";
     const legacyTorch = parsed.version === 7;
-    if ((!legacyTorch && parsed.version !== LOCAL_RUN_SAVE_VERSION) || !knownMapKind) {
+    const legacyMap = legacyTorch || parsed.version === 8;
+    if ((!legacyMap && parsed.version !== LOCAL_RUN_SAVE_VERSION) || !knownMapKind) {
       if (
         typeof parsed.version === "number" &&
-        [1, 2, 3, 4, 5, 6, 7, LOCAL_RUN_SAVE_VERSION].includes(parsed.version)
+        [1, 2, 3, 4, 5, 6, 7, 8, LOCAL_RUN_SAVE_VERSION].includes(parsed.version)
       ) {
         clearLocalRunSave(storage);
         onObsolete?.(
@@ -421,6 +428,16 @@ export function readLocalRunSave(
       parsed.customMapKind === "procedural" || parsed.customMapKind === "undercroft"
         ? parsed.customMapKind
         : undefined;
+    if (legacyMap && resume) {
+      // Old saves tracked pickups by floor. Keep this fact across later floor
+      // swaps, which replace the collected list. New flasks reuse the old IDs.
+      resume.mapProgress ??= { startSeconds: 0, startDistance: 0, defeated: 0 };
+      resume.mapProgress.legacyMap = resume.items?.collected.some((id) =>
+        /^floor:\d+:pickup:abandoned-heart:0$/.test(id),
+      )
+        ? "heart-taken"
+        : "started";
+    }
     // A v7 clock can be the free starting light even below 30 seconds.
     // Validate the whole old save before replacing that clock exactly once.
     if (legacyTorch) {

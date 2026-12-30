@@ -1,18 +1,14 @@
 import "../styles/hall.css";
 import { formatTime } from "../ui/copy";
 import { turnScreen } from "../ui/Motion";
-import { getBiomeIdentity, mapLanguage, parseBiomeId } from "../systems/BiomeIdentity";
-import { biomeIdFromLabel, expandBiomeStars } from "../systems/BiomeUi";
+import { loadCampaignPlayer, type PlayerProfile } from "../game/PlayerProfile";
+import { mapLanguage } from "../systems/BiomeIdentity";
+import { biomeIdFromLabel, campaignMapLabel, expandBiomeStars } from "../systems/BiomeUi";
 import type { LeaderboardEntry, PlayerBiomeStars } from "./contract";
-
-function mapName(key: string) {
-  const id = parseBiomeId(key) ?? biomeIdFromLabel(key);
-  return id ? getBiomeIdentity(id).label : key;
-}
 
 export interface WelcomeLeaderboardRenderOptions {
   readonly list: HTMLOListElement;
-  readonly playerName?: string;
+  readonly player?: PlayerProfile;
   readonly entries: readonly LeaderboardEntry[];
   readonly playerBiomeStars: PlayerBiomeStars;
   readonly onPlaySeed: (entry: LeaderboardEntry) => void;
@@ -21,6 +17,11 @@ export interface WelcomeLeaderboardRenderOptions {
 /** Render the Hall identically in the deferred welcome shell and full runtime. */
 export function renderWelcomeLeaderboard(options: WelcomeLeaderboardRenderOptions): void {
   const { list, entries, playerBiomeStars, onPlaySeed } = options;
+  const player = options.player ?? loadCampaignPlayer();
+  function mapName(key: string) {
+    const id = biomeIdFromLabel(key);
+    return id ? campaignMapLabel(id, player) : key;
+  }
   const es = mapLanguage === "es";
   const document = list.ownerDocument;
   const fragment = document.createDocumentFragment();
@@ -62,7 +63,7 @@ export function renderWelcomeLeaderboard(options: WelcomeLeaderboardRenderOption
     const seed = document.createElement("button");
 
     item.className = "leaderboard-entry";
-    if (entry.playerName === options.playerName) item.classList.add("is-player");
+    if (entry.playerName === player.name) item.classList.add("is-player");
     rank.className = "leaderboard-rank";
     nameBlock.className = "leaderboard-name-block";
     name.className = "leaderboard-name";

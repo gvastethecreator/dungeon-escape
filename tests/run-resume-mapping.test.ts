@@ -242,7 +242,13 @@ describe("run resume mapping", () => {
   test("gate descent starts the next floor with no keys while run and power clocks continue", () => {
     const local: LocalRunResumeState = {
       ...resume(),
-      mapProgress: { startSeconds: 3, startDistance: 1, defeated: 2, biomeCleared: true },
+      mapProgress: {
+        startSeconds: 3,
+        startDistance: 1,
+        defeated: 2,
+        biomeCleared: true,
+        legacyMap: "started",
+      },
       shotgunShells: 4,
       shotgunPumpRemaining: 0.3,
       items: {
@@ -298,6 +304,8 @@ describe("run resume mapping", () => {
       items: { spare: 9, load: 0, bitten: [], collected: [] },
     });
     expect(planRunResumeRestore(domain(), local).mapProgress).toEqual(local.mapProgress);
+    expect(planRunResumeRestore(domain(), local).runtimeProgress?.legacyMap).toBe("started");
+    expect(plan.runtimeProgress?.legacyMap).toBeUndefined();
     expect(plan.mapProgress).toEqual({
       startSeconds: local.runSeconds,
       startDistance: local.player.distanceTravelled,

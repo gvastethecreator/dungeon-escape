@@ -203,6 +203,7 @@ import {
 } from "./game/PlayerProfile";
 import { bindScoreRetry } from "./leaderboard/pending";
 import { loadLeaderboard } from "./leaderboard/client";
+import { campaignMapLabel } from "./systems/BiomeUi";
 import { renderWelcomeLeaderboard, toggleHall } from "./leaderboard/render";
 import { createRunEndScreen } from "./ui/RunEndScreen";
 import type { LeaderboardEntry, PlayerBiomeStars } from "./leaderboard/contract";
@@ -227,6 +228,7 @@ import { connectSettings, mountSettings, updateUserSettings } from "./ui/Setting
 import { bindPlayerName } from "./ui/PlayerName";
 import { startMenuInput, startWelcomeInput } from "./ui/MenuInput";
 import { bindPlayInput, syncControlLabels } from "./ui/PlayInput";
+import { refreshSaveTitle } from "./ui/MenuLanguage";
 import { syncWelcomeSaveSummary, type ContinuePresentation } from "./ui/WelcomeSave";
 import { setToggleValue } from "./ui/toggleValue";
 import { preloadImage, waitAnimationFrames } from "./ui/bootSteps";
@@ -667,7 +669,8 @@ const pause = new PauseSession({
       );
     },
     get kicker() {
-      return dungeon ? resolveActiveMood(dungeon).label : COPY.pause.kicker;
+      if (!dungeon) return COPY.pause.kicker;
+      return activeMapLabel(resolveActiveMood(dungeon).id);
     },
   },
   ledger: () => {
@@ -1328,7 +1331,11 @@ const runIntroDirector = new RunIntroDirector({
     const mood = resolveActiveMood(dungeon).id;
     setMusicBed(musicTrackForBiome(mood, { gateOpen: playRuntime.state().quest.gateOpen }));
     audio.syncWorld(world.getAudioFrame());
-    await arrival.reveal(holdThreshold(mood), signal, controller.getState().cameraMotion);
+    await arrival.reveal(
+      holdThreshold(mood, activeMapLabel(mood)),
+      signal,
+      controller.getState().cameraMotion,
+    );
     if (!signal.aborted) {
       controller.continueStride(arrival.phase);
       closeThreshold();
@@ -1490,7 +1497,7 @@ const { closeEndOverlay, showEndOverlay, focusEndAction, showMapScore } = ending
 function renderLeaderboard(entries: readonly LeaderboardEntry[]): void {
   renderWelcomeLeaderboard({
     list: elements.leaderboardList,
-    playerName: playerProfile.name,
+    player: playerProfile,
     entries,
     playerBiomeStars,
     onPlaySeed: (entry) => {
@@ -2052,6 +2059,10 @@ function resolveActiveMood(nextDungeon: DungeonData) {
   );
 }
 
+function activeMapLabel(id: DungeonMoodId) {
+  return runSource === "campaign" ? campaignMapLabel(id, playerProfile) : getDungeonMood(id).label;
+}
+
 function applyAtmosphereFromParams(): void {
   world.setDecorDensity(getDecorDensity());
   world.setEnemyDensity(getEnemyDensity());
@@ -2587,7 +2598,7 @@ async function activateDungeon(
           dungeon,
           mood,
           loadTrace: trace,
-          carryPhoenix: (options.restore?.runtimeProgress?.progress.phoenixCharges ?? 0) > 0,
+          runtimeProgress: options.restore?.runtimeProgress,
         },
         yieldIfCovered,
       );
@@ -2772,9 +2783,10 @@ async function buildDungeon(
       loadTrace.end("generation");
     }
     const mood = resolveActiveMood(generated);
+    const label = activeMapLabel(mood.id);
     const statusMessage = localDevTools
-      ? COPY.status.generation(params.profile, mood.label)
-      : COPY.status.generationPlayer(mood.label);
+      ? COPY.status.generation(params.profile, label)
+      : COPY.status.generationPlayer(label);
     return await activateDungeon(generated, statusMessage, params, options, loadTrace);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not generate the dungeon.";
@@ -3404,6 +3416,7 @@ const newGame = bindPlayerName(
   () => playerProfile,
   (profile) => {
     playerProfile = profile;
+    refreshSaveTitle(elements.welcomeScreen);
     if (welcomeOpen) void refreshLeaderboard();
   },
 );
@@ -3775,7 +3788,15 @@ function crossed(final: boolean) {
   const resume = captureLocalRunResume()!;
   const session = currentDomainSave();
   showMapResults(
-    { current, floor, mood, activeFloor, resume, quest: playRuntime.state().quest },
+    {
+      current,
+      floor,
+      mood,
+      activeFloor,
+      resume,
+      quest: playRuntime.state().quest,
+      player: playerProfile,
+    },
     showMapScore,
     () => {
       const rootSeed = makeSeed();

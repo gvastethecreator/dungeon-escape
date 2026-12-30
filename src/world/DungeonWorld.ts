@@ -1,3 +1,4 @@
+import type { PlayWorldLoadOptions } from "../game/PlayRuntime";
 import type { GateRhythm } from "./GateRhythm";
 import { blockedAtHole } from "./LightOcclusion";
 import { FOREGROUND_RADIUS, solarSpray } from "./PowerDeath";
@@ -280,11 +281,6 @@ export interface WorldUpdate {
   /** Player entered the open gate. Run code decides whether this map is the escape. */
   gateDescent: boolean;
   nearestThreat: number | null;
-}
-
-interface DungeonWorldLoadOptions {
-  carryPhoenix?: boolean;
-  loadTrace?: DungeonLoadPhaseObserver;
 }
 
 interface DungeonWorldTextureLifecycle {
@@ -857,6 +853,7 @@ export class DungeonWorld {
         this.releaseRetired();
         await slice();
       }
+      scene.legacyMap = this.staticScene.legacyMap;
       scene.setPhoenixArmedForNextBuild(stage.phoenix);
       const handles = await scene.buildWithYield(map, this.activeMood, this.decorDensity, slice);
       await slice();
@@ -962,9 +959,10 @@ export class DungeonWorld {
   setDungeon(
     dungeon: DungeonData,
     mood: DungeonMood = getDungeonMood("ash"),
-    options: DungeonWorldLoadOptions = {},
+    options: PlayWorldLoadOptions = {},
   ): void {
     this.clear();
+    this.staticScene.legacyMap = options.legacyMap;
     this.powers.phoenixCharges = options.carryPhoenix ? 1 : 0;
     this.populateDungeon(dungeon, mood, options.loadTrace);
   }
@@ -978,9 +976,10 @@ export class DungeonWorld {
     dungeon: DungeonData,
     mood: DungeonMood,
     yieldToMain: () => Promise<void>,
-    options: DungeonWorldLoadOptions = {},
+    options: PlayWorldLoadOptions = {},
   ): Promise<void> {
     this.clear();
+    this.staticScene.legacyMap = options.legacyMap;
     this.powers.phoenixCharges = options.carryPhoenix ? 1 : 0;
     await yieldToMain();
     await Promise.all([

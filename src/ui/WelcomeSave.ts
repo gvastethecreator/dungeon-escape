@@ -1,7 +1,8 @@
 /** The saved run on the welcome screen: biome, floor, time played and age of the save. */
 import { hashSeed } from "../core/random";
 import type { DungeonDomainState } from "../domain/bridge";
-import { getBiomeIdentity, isBiomeId } from "../systems/BiomeIdentity";
+import { campaignMapLabel } from "../systems/BiomeUi";
+import { isBiomeId } from "../systems/BiomeIdentity";
 import { resolveDungeonMood } from "../systems/DungeonMood";
 import { showSaveDetails } from "./MenuLanguage";
 import { elements } from "./AppElements";
@@ -23,7 +24,7 @@ function continueDungeonLabel(
       ? fromResume
       : resolveDungeonMood({ seedHash: hashSeed(state.seed) }, state.profile).id;
   elements.welcomeSaveTitle.dataset.biomeId = id;
-  return getBiomeIdentity(id).label;
+  return campaignMapLabel(id);
 }
 
 function saveAgeLabel(savedAt: number): string {

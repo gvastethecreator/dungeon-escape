@@ -132,9 +132,26 @@ describe("local dungeon continue save", () => {
       const migrated = readLocalRunSave(storage);
       expect(canContinueCampaign(migrated)).toBe(true);
       expect(migrated?.state.foundKeyIds).toEqual(["bone"]);
-      expect(migrated?.resume).toEqual({ ...payload, handTorchRemaining: 0 });
+      expect(migrated?.resume).toEqual({
+        ...payload,
+        mapProgress: { ...payload.mapProgress!, legacyMap: "heart-taken" },
+        handTorchRemaining: 0,
+      });
       expect(JSON.parse(storage.getItem(LOCAL_RUN_SAVE_KEY)!)).toEqual(migrated);
     }
+    storage.setItem(
+      LOCAL_RUN_SAVE_KEY,
+      JSON.stringify({
+        version: 8,
+        savedAt: 990,
+        runSource: "campaign",
+        state: run,
+        resume: payload,
+      }),
+    );
+    const previous = readLocalRunSave(storage)!;
+    expect(previous.resume?.mapProgress?.legacyMap).toBe("heart-taken");
+    expect(previous.state.maxHearts).toBe(6);
     const current = { ...payload, handTorchRemaining: 7 };
     expect(writeLocalRunSave(run, storage, 1000, current, "campaign")).toBe(true);
     expect(readLocalRunSave(storage)?.resume).toEqual(current);

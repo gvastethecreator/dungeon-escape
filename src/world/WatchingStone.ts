@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { DungeonData, GridCell } from "../dungeon/types";
-import { biomeCampaignRank } from "../systems/BiomeCampaign";
+import { biomeCampaignRank, biomeDifficultyRank } from "../systems/BiomeCampaign";
 import type { BiomeId } from "../systems/BiomeIdentity";
 import { bookshelfWood } from "./DungeonPropKit";
 import type { DungeonMaterials } from "./MaterialLibrary";
@@ -54,6 +54,7 @@ export function placeWatchers(
   materials: Record<SurfaceTheme, RoomSurfaceSet>,
   tile: number,
   height: number,
+  legacyOrder = false,
 ) {
   const group = new THREE.Group();
   group.name = "Watching stone";
@@ -61,7 +62,7 @@ export function placeWatchers(
   const seats: Seat[] = [];
   const woodRifts: THREE.Matrix4[] = [];
   const recessMatrices: THREE.Matrix4[] = [];
-  const rank = biomeCampaignRank(biome);
+  const rank = legacyOrder ? biomeDifficultyRank(biome) : biomeCampaignRank(biome);
   const count = population[rank]!;
   const blocked = [d.exit];
   const viewpoints = rank < 3 ? floors.map((cell) => gridToWorld(d, cell, tile)) : [];

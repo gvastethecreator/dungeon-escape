@@ -14,6 +14,7 @@ import { queueEscape } from "../leaderboard/pending";
 import { DeathScreen } from "./DeathScreen";
 import { createEscapeScore } from "./EscapeScore";
 import type { FirstPersonController } from "../player/FirstPersonController";
+import { campaignMapLabel } from "../systems/BiomeUi";
 import { nextBiomeId } from "../systems/BiomeCampaign";
 import { getBiomeIdentity, mapLanguage } from "../systems/BiomeIdentity";
 import { biomeScreenArtSrc } from "../systems/BiomeScreenArt";
@@ -240,7 +241,10 @@ export function createRunEndScreen(ports: RunEndScreenPorts) {
       elements.endTime.textContent = formatTime(result.runSeconds);
       elements.endKeys.textContent = `${quest.keysFound} / ${quest.keysTotal}`;
       elements.endDistance.textContent = `${Math.round(player.distanceTravelled)} m`;
-      const biome = activeMood?.label ?? "Unknown";
+      const biome =
+        activeMood && run.source === "campaign"
+          ? campaignMapLabel(activeMood.id, profile.current)
+          : (activeMood?.label ?? "Unknown");
       const seed = run.dungeon?.seed ?? "Unknown";
       elements.endBiome.textContent = biome;
       elements.endSeed.textContent = seed;

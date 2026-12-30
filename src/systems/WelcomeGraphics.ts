@@ -39,14 +39,16 @@ export function takeWelcomeGraphics() {
 
 // Keep the large sprite sheets compressed in the HTTP cache until selected.
 // Decoding all colour and relief pairs would cost over a gigabyte.
-const pendingSheets = new Set<string>();
+let pendingSheets = 0;
+let loadedSheets = 0;
 export function waitingForSheets() {
-  return [...pendingSheets].slice(0, 3).join(", ");
+  if (!pendingSheets) return "";
+  return (mapLanguage === "es" ? "Texturas" : "Textures") + " · " + loadedSheets;
 }
 
 async function prime(url: string) {
   const label = url.split("/").slice(-2).join("/");
-  pendingSheets.add(label);
+  pendingSheets++;
   try {
     for (let attempt = 0; attempt < 2; attempt++) {
       const timeout = AbortSignal.timeout(8500);
@@ -59,7 +61,8 @@ async function prime(url: string) {
       }
     }
   } finally {
-    pendingSheets.delete(label);
+    pendingSheets--;
+    loadedSheets++;
   }
 }
 async function readSheet(url: string, signal: AbortSignal) {

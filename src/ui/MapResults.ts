@@ -3,11 +3,13 @@ import type { LocalRunResumeState } from "../game/LocalRunSave";
 import type { PlayRuntimeQuestState } from "../game/PlayRuntime";
 import { biomeCampaignFloorCount } from "../systems/BiomeCampaign";
 import { mapLanguage, type BiomeId } from "../systems/BiomeIdentity";
-import { getDungeonMood } from "../systems/DungeonMood";
+import { campaignMapLabel } from "../systems/BiomeUi";
+import type { PlayerProfile } from "../game/PlayerProfile";
 import { elements } from "./AppElements";
 import "../styles/map-results.css";
 
 interface MapResult {
+  player: PlayerProfile;
   current: BiomeId;
   floor: number;
   mood: BiomeId;
@@ -35,7 +37,7 @@ export function showMapResults(
   const { current, floor, mood, activeFloor, resume, quest } = result;
   const es = mapLanguage === "es";
   const map = (id: BiomeId, index: number) => {
-    const name = getDungeonMood(id).label;
+    const name = campaignMapLabel(id, result.player);
     return biomeCampaignFloorCount(id) > 1
       ? `${name} · ${es ? "Piso" : "Floor"} ${index + 1}`
       : name;

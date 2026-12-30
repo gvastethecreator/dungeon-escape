@@ -199,6 +199,7 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
       const floorSet = generateDungeonFloorSet("RDL16-plan-trace", { roomTarget: 8 }, 2);
       world.setDungeon(floorSet.floors[0]!, getDungeonMood("ash"), {
         loadTrace: trace,
+        legacyMap: "heart-taken",
       });
       const snapshot = trace.finish("error", "test-only snapshot");
       expect(snapshot?.plan).toBeDefined();
@@ -210,6 +211,8 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
       const runtime = new PlayRuntime(world);
       const next = floorSet.floors[1]!;
       const active = world.getActiveFloorRuntime()!;
+      expect(active.fixedSceneEffects.eyePositions).toHaveLength(6);
+      expect(active.pickups.find((p) => p.abandonedHeart)?.collected).toBe(true);
       const gate = new THREE.Vector3().copy(world.gatePosition);
       const axis = new THREE.Vector3(Math.sin(world.gateYaw), 0, Math.cos(world.gateYaw));
       const before = gate.clone().addScaledVector(axis, 0.2);
@@ -283,6 +286,7 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
       runtime.enterFloor();
       expect(world.getActiveFloorRuntime()?.floorIndex).toBe(1);
       expect(active.root.parent).toBeNull();
+      expect(world.getActiveFloorRuntime()?.fixedSceneEffects.eyePositions).toHaveLength(6);
       expect(world.residentFloorCount).toBe(1);
       expect(world.floorAtThreshold(before, after)).toBeUndefined();
       expect(world.getDifficultyState().elapsedSeconds).toBeCloseTo(elapsed);

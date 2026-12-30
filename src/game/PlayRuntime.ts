@@ -1,3 +1,4 @@
+import type { LegacyMap } from "./LocalRunSave";
 import { HALF_HEART } from "./Hearts";
 import { ITEM_RULES, type ItemProgress } from "./ItemRules";
 import {
@@ -19,9 +20,10 @@ export type { PersistedRunSession } from "./RunSession";
 
 export type PlayPickupKind = NonNullable<SessionWorldUpdate["collectedPickupKind"]>;
 
-/** Optional, load-only observation that does not add a Play world method. */
+/** State needed before the scene is built, plus optional load tracing. */
 export interface PlayWorldLoadOptions {
   carryPhoenix?: boolean;
+  legacyMap?: LegacyMap;
   loadTrace?: DungeonLoadPhaseObserver;
 }
 
@@ -73,6 +75,7 @@ export interface PlayWorldPort<TDungeon, TMood, TPlayer, TWorldUpdate extends Pl
 }
 
 export interface PlayRuntimeProgress {
+  legacyMap?: LegacyMap;
   progress: {
     difficultyElapsed: number;
     timeFreezeRemaining?: number;
@@ -109,6 +112,7 @@ export interface PlayRuntimeLoad<TDungeon, TMood> extends PlayWorldLoadOptions {
 function worldLoadOptions(input: PlayRuntimeLoad<unknown, unknown>): PlayWorldLoadOptions {
   return {
     loadTrace: input.loadTrace,
+    legacyMap: input.runtimeProgress?.legacyMap ?? input.legacyMap,
     carryPhoenix: input.runtimeProgress
       ? (input.runtimeProgress.progress.phoenixCharges ?? 0) > 0
       : input.carryPhoenix === true,

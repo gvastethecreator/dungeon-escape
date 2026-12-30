@@ -11,11 +11,12 @@ import { canContinueCampaign, readLocalRunSave } from "./game/LocalRunSave";
 import { readMusicMuted, writeMusicMuted } from "./game/MusicMutePreference";
 import { loadCampaignPlayer } from "./game/PlayerProfile";
 import { bindPlayerName } from "./ui/PlayerName";
-import { bindMenuLanguage, showSaveDetails } from "./ui/MenuLanguage";
+import { bindMenuLanguage, refreshSaveTitle, showSaveDetails } from "./ui/MenuLanguage";
 import { applyWelcomeMusicToggle } from "./ui/WelcomeMusicToggle";
 import { shouldLoadDungeonRuntime, shellDescent } from "./shellRoute";
 import { COPY } from "./ui/copy";
-import { getBiomeIdentity, isBiomeId, mapLanguage } from "./systems/BiomeIdentity";
+import { campaignMapLabel } from "./systems/BiomeUi";
+import { isBiomeId, mapLanguage } from "./systems/BiomeIdentity";
 import { resolveDungeonMood } from "./systems/DungeonMood";
 import { setShellInteraction } from "./ui/ShellInteraction";
 import { bindDomInput } from "./input";
@@ -121,7 +122,6 @@ async function refreshLeaderboard(): Promise<void> {
     renderWelcomeLeaderboard({
       list: leaderboardList,
       entries: response.entries,
-      playerName: loadCampaignPlayer().name,
       playerBiomeStars: response.playerBiomeStars ?? {},
       onPlaySeed: (entry) => {
         void loadRuntime({ type: "leaderboard-seed", seed: entry.seed, biome: entry.biome });
@@ -175,7 +175,7 @@ function hydrateWelcome(): void {
       biomeId && isBiomeId(biomeId)
         ? biomeId
         : resolveDungeonMood({ seedHash: hashSeed(save.state.seed) }, save.state.profile).id;
-    const biomeLabel = getBiomeIdentity(id).label;
+    const biomeLabel = campaignMapLabel(id);
     element("welcome-save-title").dataset.biomeId = id;
     element<HTMLElement>("welcome-save-title").textContent = biomeLabel;
     showSaveDetails(
@@ -218,7 +218,7 @@ async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise
   boot.setAttribute("aria-busy", "true");
   bootFill.style.width = "12%";
   bootStatus.textContent =
-    intent?.type === "descent" ? getBiomeIdentity(intent.biome).label : "Opening the gate";
+    intent?.type === "descent" ? campaignMapLabel(intent.biome) : "Opening the gate";
   if (!intent && !keepMenu) document.body.classList.add("is-booting");
   const loading = watchLoading(() => (mapLanguage === "es" ? "motor de juego" : "game engine"));
   try {
@@ -259,7 +259,10 @@ back.addEventListener(
 );
 const newGame = bindPlayerName(
   loadCampaignPlayer,
-  () => void refreshLeaderboard(),
+  () => {
+    refreshSaveTitle(welcome);
+    void refreshLeaderboard();
+  },
   shellEvents.signal,
 );
 function bindRouteButton(id: string): void {
@@ -396,7 +399,8 @@ async function openHall(progress: () => void) {
   if (shell) setShellInteraction(shell, "boot");
   boot.dataset.loadingMaps = "true";
   boot.setAttribute("aria-label", spanish ? "Cargando Dungeon Escape" : "Loading Dungeon Escape");
-  bootStatus.textContent = spanish ? "Preparando los mapas…" : "Preparing the maps…";
+  const preparing = spanish ? "Preparando los mapas…" : "Preparing the maps…";
+  bootStatus.textContent = preparing;
   bootFill.style.width = "0%";
   const first = menuCorridor.lastPlayed;
   let passage: Promise<boolean> | undefined;
@@ -414,7 +418,7 @@ async function openHall(progress: () => void) {
         }
         bootFill.style.width = (100 * n) / total + "%";
         const step = isBiomeId(id)
-          ? getBiomeIdentity(id).label
+          ? preparing
           : {
               scene: spanish ? "Trazando las salas" : "Building the halls",
               lights: spanish ? "Encendiendo las antorchas" : "Lighting the torches",

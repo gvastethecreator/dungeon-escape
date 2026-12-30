@@ -118,7 +118,7 @@ describe("persistent leaderboard UI", () => {
     expect(source).toContain(
       "elements.welcomeSaveTitle.textContent = continueDungeonLabel(state, presentation);",
     );
-    expect(source).toContain("return getBiomeIdentity(id).label;");
+    expect(source).toContain("return campaignMapLabel(id);");
     expect(source).not.toContain("return `${seed} · ${continueDungeonLabel");
     expect(shell).toContain('element<HTMLElement>("welcome-save-title").textContent = biomeLabel');
     expect(shell).not.toContain("`${save.state.seed} · ${biomeLabel}`");
