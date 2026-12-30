@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { EnemyPresentationActor } from "./EnemyPresentation";
 import { fracture } from "./SpriteFragments";
 
-const pieces = fracture(24, 24);
+const pieces = fracture(28, 28);
 const count = pieces.length;
 const fade = THREE.MathUtils.smoothstep;
 
@@ -82,7 +82,7 @@ export class SunFragments {
       const rise = Math.max(0.025, h + lift);
       const across = width * drift * (x * 0.46 + scatter * 0.26);
       const depth = width * drift * 0.38 * Math.cos(i * 37.2);
-      const size = 1 - fade(t, 0, 9) * (0.04 + 0.27 * grain);
+      const size = 1 - fade(t, 0, 9) * (0.03 + 0.2 * grain);
       const alpha = opacity * (1 - fade(frame, 65 + grain * 20, 83 + grain * 13));
       for (let k = 0; k < 4; k++) {
         const du = (rim[k]!.u - u) * size;

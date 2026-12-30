@@ -48,7 +48,7 @@ export class SunColumn {
           const d = Math.hypot(x, z) + grain * 0.16;
           tint.setXYZW(i, 0.044 + grain * 0.05, 0.021, 0.008, 1 - fade(d, 0.45, 1));
         } else {
-          const d = Math.max(Math.abs(x), Math.abs(z));
+          const d = Math.hypot(x, z);
           color.setRGB(2.8, 2.48, 1.72).lerp(rim, fade(d, 0.74, 1));
           tint.setXYZW(i, color.r, color.g, color.b, 1 - fade(d, 0.81, 1));
         }

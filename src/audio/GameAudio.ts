@@ -2003,9 +2003,13 @@ export class GameAudio {
     for (const voice of this.voices)
       if (voice.id === "sun-charge" || voice.id === "sun-fall") this.fade(voice);
     if (phase === "charge")
-      this.playAsset("sun-charge", undefined, 0.32, 0, { offset: 0.025, duration: 0.22, rate: 1 });
+      this.playAsset("sun-charge", undefined, 0.68, 0, {
+        offset: 0.01,
+        duration: 0.24,
+        rate: 0.98,
+      });
     if (phase === "fall")
-      this.playAsset("sun-fall", undefined, 0.23, 0, { offset: 0.01, duration: 0.18, rate: 1 });
+      this.playAsset("sun-fall", undefined, 0.39, 0, { offset: 0, duration: 0.19, rate: 1.34 });
   }
 
   private lastRupture = -Infinity;
@@ -2360,6 +2364,12 @@ export class GameAudio {
       // and the second mechanical noise well after the report.
       gain.gain.setValueAtTime(gain.gain.value, when + 0.135);
       gain.gain.linearRampToValueAtTime(0, when + 0.245);
+    } else if (id === "sun-charge" || id === "sun-fall") {
+      // The two recordings meet at the same pitch, then fall into the floor hiss.
+      const rate = source.playbackRate;
+      const rising = id === "sun-charge";
+      rate.setValueAtTime(rate.value, when);
+      rate.linearRampToValueAtTime(rising ? 1.34 : 0.96, when + (rising ? 0.195 : 0.135));
     } else if (id === "sun-strike") {
       const level = gain.gain.value;
       gain.gain.setValueAtTime(0, when);
