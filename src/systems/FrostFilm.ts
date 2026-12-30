@@ -152,6 +152,11 @@ export class FrostFilm {
   private readonly bite = new Sheet();
   private readonly patch = new Sheet();
   private readonly gone = new Float32Array(W * H);
+  /** Last blow that reached each pixel. */
+  private readonly struck = new Float64Array(W * H);
+  /** Share of each sheet that outlived a change between moving and still ice. */
+  private readonly rimLeft = new Float32Array(W * H).fill(1);
+  private readonly biteLeft = new Float32Array(W * H).fill(1);
   private last = -NEVER;
   private level = 0;
   private moving = true;
@@ -160,6 +165,8 @@ export class FrostFilm {
   clear() {
     this.bite.clear();
     this.gone.fill(0);
+    this.rimLeft.fill(1);
+    this.biteLeft.fill(1);
     this.last = -NEVER;
     this.level = 0;
     this.alive = false;
@@ -223,42 +230,76 @@ export class FrostFilm {
           bite.body[i] = 0;
         }
         bite.put(x, y, body, born);
+        this.struck[i] = clock;
+        this.biteLeft[i] = 1;
         gone[i] = clock + 0.52 + 0.24 * power + 0.2 * bite.body[i]! + 0.1 * noise(i >> 1);
       }
     this.last = clock;
     this.alive = true;
   }
 
+  /** Moving ice follows its front. Still ice only fades, each part from its own blow. */
+  private rimShown(i: number) {
+    const born = this.rim.born[i]!;
+    if (this.moving) return smooth(96 * this.level - born, 0, 5);
+    return born < NEVER ? this.level : 0;
+  }
+  private biteShown(i: number) {
+    const { clock } = this;
+    if (!this.moving) return 1 - smooth(clock - this.struck[i]!, 0.5, 1.3);
+    const gone = this.gone[i]!;
+    return smooth(clock - this.bite.born[i]!, 0, 0.03) * (1 - smooth(clock, gone - 0.16, gone));
+  }
+
   advance(clock: number, level: number, moving: boolean) {
+    const { bite, rimLeft, biteLeft } = this;
+    // Reducing motion changes how the ice leaves. What already thawed stays away.
+    const turned = this.alive && moving !== this.moving;
+    if (turned)
+      for (let i = 0; i < W * H; i++) {
+        rimLeft[i] = min(1, rimLeft[i]! * this.rimShown(i));
+        biteLeft[i] = min(1, biteLeft[i]! * this.biteShown(i));
+      }
+    // Only a floor that freezes again closes the pane.
+    const risen = level > this.level ? (level - this.level) / (1 - this.level) : 0;
     this.clock = clock;
     this.level = level;
     this.moving = moving;
     this.alive = level > 0 || clock - this.last < 1.36;
+    if (turned)
+      for (let i = 0; i < W * H; i++) {
+        const rim = this.rimShown(i),
+          mark = this.biteShown(i);
+        rimLeft[i] = rim > 0 ? rimLeft[i]! / rim : 0;
+        // Ice on its way lands at once.
+        if (clock < bite.born[i]! + 0.03) biteLeft[i] = 1;
+        else biteLeft[i] = mark > 0 ? biteLeft[i]! / mark : 0;
+      }
+    if (level === 0) rimLeft.fill(1);
+    else if (risen > 0)
+      for (let i = 0; i < W * H; i++) rimLeft[i]! += (1 - rimLeft[i]!) * risen;
   }
 
   paint(data: Uint8Array) {
     if (!this.alive) return;
-    const { rim, bite, gone, clock, level, moving } = this;
-    const front = moving ? 96 * level : NEVER / 2;
+    const { rim, bite, rimLeft, biteLeft, clock, level, moving } = this;
+    const front = 96 * level;
     const quick = clock - this.last < 1.36;
-    const held = moving ? 1 : level;
-    const settled = moving ? 1 : 1 - smooth(clock - this.last, 0.5, 1.3);
     for (let i = 0; i < W * H; i++) {
       let body = 0,
         fresh = 0,
         a = 0;
-      if (level > 0 && rim.born[i]! < front) {
+      if (level > 0) {
         body = rim.body[i]!;
-        a = held * smooth(front - rim.born[i]!, 0, 5);
+        a = min(1, rimLeft[i]! * this.rimShown(i));
         // Growth leads at the tips. Those are the brightest while they form.
         fresh = moving ? 1 - smooth(front - rim.born[i]!, 0, 9) : 0;
       }
       if (quick && bite.born[i]! < NEVER) {
-        const born = moving ? smooth(clock - bite.born[i]!, 0, 0.03) : 1;
-        const thaw = moving ? 1 - smooth(clock, gone[i]! - 0.16, gone[i]!) : settled;
-        if (born * thaw > 0 && bite.body[i]! * born * thaw > body * a) {
+        const shown = min(1, biteLeft[i]! * this.biteShown(i));
+        if (shown > 0 && bite.body[i]! * shown > body * a) {
           body = bite.body[i]!;
-          a = born * thaw;
+          a = shown;
           fresh = moving ? 1 - smooth(clock - bite.born[i]!, 0.02, 0.12) : 0;
         }
       }
