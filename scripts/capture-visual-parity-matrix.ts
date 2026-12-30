@@ -10,9 +10,9 @@
  * Env:
  *   PHOTO_BASE_URL  — Play origin (default http://127.0.0.1:24211)
  *   CRT=off|on      — CRT query override (default off for stable parity)
- *   CHROME_PATH     — Chrome/Chromium binary
  */
 
+import { openBrowser, openPage, navigate, send as command } from "./require-private-browser.mjs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -32,111 +32,33 @@ const CDP_COMMAND_TIMEOUT_MS = Math.max(
   20_000,
   Number.parseInt(process.env.CDP_COMMAND_TIMEOUT_MS ?? "60000", 10) || 60_000,
 );
-const CHROME =
-  process.env.CHROME_PATH ??
-  (process.platform === "win32"
-    ? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
-    : "/usr/bin/google-chrome-stable");
-
 async function captureWithCdp(
   url: string,
   outPng: string,
   scene: VisualParitySceneConfig,
   backend: "webgl" | "webgpu",
 ): Promise<Record<string, unknown>> {
-  const port = 9400 + (process.pid % 400);
-  const userDataDir = join(
-    process.env.TMPDIR ?? process.env.TEMP ?? "/tmp",
-    `dungeon-escape-parity-${process.pid}-${port}`,
-  );
-  const chromeArgs = [
-    `--remote-debugging-port=${port}`,
-    `--user-data-dir=${userDataDir}`,
-    "--headless=new",
-    "--disable-gpu-sandbox",
-    "--no-first-run",
-    "--no-default-browser-check",
-    "--window-size=1280,720",
-    url,
-  ];
-  const proc = Bun.spawn([CHROME, ...chromeArgs], {
-    stdout: "ignore",
-    stderr: "ignore",
-  });
-
+  const { page, context, close } = await openPage();
   try {
-    let wsUrl: string | null = null;
-    for (let attempt = 0; attempt < 40; attempt += 1) {
-      await Bun.sleep(250);
-      try {
-        const targets = (await fetch(`http://127.0.0.1:${port}/json/list`).then((r) =>
-          r.json(),
-        )) as Array<{ type: string; webSocketDebuggerUrl?: string; url?: string }>;
-        const page = targets.find((t) => t.type === "page" && t.webSocketDebuggerUrl);
-        if (page?.webSocketDebuggerUrl) {
-          wsUrl = page.webSocketDebuggerUrl;
-          break;
-        }
-      } catch {
-        // Chrome still booting.
-      }
-    }
-    if (!wsUrl) throw new Error("CDP WebSocket endpoint not found");
-
-    const ws = new WebSocket(wsUrl);
-    await new Promise<void>((resolve, reject) => {
-      ws.addEventListener("open", () => resolve(), { once: true });
-      ws.addEventListener("error", () => reject(new Error("CDP socket failed")), { once: true });
-    });
-
-    let nextId = 1;
+    const session = await context.newCDPSession(page);
     const browserErrors: string[] = [];
     const networkErrors: string[] = [];
-    ws.addEventListener("message", (event) => {
-      const message = JSON.parse(String(event.data)) as {
-        method?: string;
-        params?: Record<string, any>;
-      };
-      if (message.method === "Runtime.exceptionThrown") {
-        browserErrors.push(String(message.params?.exceptionDetails?.text ?? "Runtime exception"));
-      }
-      if (message.method === "Log.entryAdded" && message.params?.entry?.level === "error") {
-        browserErrors.push(String(message.params.entry.text ?? "Browser log error"));
-      }
-      if (message.method === "Network.loadingFailed" && message.params?.type !== "Ping") {
-        networkErrors.push(String(message.params?.errorText ?? "Network load failed"));
-      }
+    session.on("Runtime.exceptionThrown", ({ exceptionDetails }) =>
+      browserErrors.push(exceptionDetails.text ?? "Runtime exception"),
+    );
+    session.on("Log.entryAdded", ({ entry }) => {
+      if (entry.level === "error") browserErrors.push(entry.text ?? "Browser log error");
     });
-    const send = async (method: string, params?: Record<string, unknown>) => {
-      const id = nextId++;
-      const payload = JSON.stringify({ id, method, params });
-      const response = await new Promise<Record<string, unknown>>((resolve, reject) => {
-        const timer = setTimeout(
-          () => reject(new Error(`CDP timeout: ${method}`)),
-          CDP_COMMAND_TIMEOUT_MS,
-        );
-        const onMessage = (event: MessageEvent) => {
-          const data = JSON.parse(String(event.data)) as {
-            id?: number;
-            result?: Record<string, unknown>;
-            error?: { message?: string };
-          };
-          if (data.id !== id) return;
-          clearTimeout(timer);
-          ws.removeEventListener("message", onMessage);
-          if (data.error) reject(new Error(data.error.message ?? method));
-          else resolve(data.result ?? {});
-        };
-        ws.addEventListener("message", onMessage);
-        ws.send(payload);
-      });
-      return response;
-    };
-
+    session.on("Network.loadingFailed", ({ type, errorText }) => {
+      if (type !== "Ping") networkErrors.push(errorText ?? "Network load failed");
+    });
+    const send = (method: string, params?: Record<string, unknown>) =>
+      command(session, method, params, CDP_COMMAND_TIMEOUT_MS);
     await send("Page.enable");
     await send("Runtime.enable");
     await send("Log.enable");
     await send("Network.enable");
+    await navigate(page, url);
 
     let ready: Record<string, any> | null = null;
     const deadline = Date.now() + 60_000;
@@ -171,6 +93,7 @@ async function captureWithCdp(
     }
     if (
       ready?.rendererInfo?.backend !== backend ||
+      ready.rendererInfo.fellBack === true ||
       ready.rendererReady !== "true" ||
       !ready.bootHidden ||
       !ready.welcomeHidden ||
@@ -344,7 +267,6 @@ async function captureWithCdp(
       }))()`,
       returnByValue: true,
     })) as { result?: { value?: Record<string, unknown> } };
-    ws.close();
     if (browserErrors.length > 0 || networkErrors.length > 0) {
       throw new Error(
         `${scene.id} browser gate failed: ${JSON.stringify({ browserErrors, networkErrors })}`,
@@ -360,12 +282,7 @@ async function captureWithCdp(
       targetEvidence,
     };
   } finally {
-    proc.kill();
-    try {
-      await proc.exited;
-    } catch {
-      // ignore
-    }
+    await close();
   }
 }
 
@@ -385,37 +302,42 @@ async function main(): Promise<void> {
     : VISUAL_PARITY_SCENES;
   if (scenes.length === 0) throw new Error(`Unknown SCENE_ID ${JSON.stringify(SCENE_ID)}.`);
   const manifest: Array<Record<string, unknown>> = [];
-  for (const backend of backends) {
-    for (const scene of scenes) {
-      const url = buildVisualParitySceneUrl({
-        baseUrl: BASE,
-        sceneId: scene.id,
-        backend,
-        crt: CRT,
-      });
-      const file = `${backend}-${scene.id}.png`;
-      const outPng = join(outDir, file);
-      console.info(`[parity] ${backend} ${scene.id} ← ${url}`);
-      const evidence = await captureWithCdp(url, outPng, scene, backend);
-      const sidecar = {
-        sceneId: scene.id,
-        backend,
-        seed: scene.seed,
-        mood: scene.mood,
-        floorIndex: scene.floorIndex,
-        channelTolerance: scene.channelTolerance,
-        mismatchRatioThreshold: scene.mismatchRatioThreshold,
-        url,
-        file,
-        ...evidence,
-        capturedAt: new Date().toISOString(),
-      };
-      await writeFile(
-        join(outDir, `${backend}-${scene.id}.json`),
-        JSON.stringify(sidecar, null, 2),
-      );
-      manifest.push(sidecar);
+  const run = await openBrowser();
+  try {
+    for (const backend of backends) {
+      for (const scene of scenes) {
+        const url = buildVisualParitySceneUrl({
+          baseUrl: BASE,
+          sceneId: scene.id,
+          backend,
+          crt: CRT,
+        });
+        const file = `${backend}-${scene.id}.png`;
+        const outPng = join(outDir, file);
+        console.info(`[parity] ${backend} ${scene.id} ← ${url}`);
+        const evidence = await captureWithCdp(url, outPng, scene, backend);
+        const sidecar = {
+          sceneId: scene.id,
+          backend,
+          seed: scene.seed,
+          mood: scene.mood,
+          floorIndex: scene.floorIndex,
+          channelTolerance: scene.channelTolerance,
+          mismatchRatioThreshold: scene.mismatchRatioThreshold,
+          url,
+          file,
+          ...evidence,
+          capturedAt: new Date().toISOString(),
+        };
+        await writeFile(
+          join(outDir, `${backend}-${scene.id}.json`),
+          JSON.stringify(sidecar, null, 2),
+        );
+        manifest.push(sidecar);
+      }
     }
+  } finally {
+    await run.close();
   }
   if (backends.length === 2) {
     for (const scene of scenes) {

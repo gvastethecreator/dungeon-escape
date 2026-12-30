@@ -371,6 +371,9 @@ export const DUNGEON_LOAD_G0_TOOL_SOURCES = Object.freeze([
   ".scratch/profile-dungeon-pipeline.ts",
   "scripts/capture-dungeon-load-g0.ts",
   "scripts/cdp-photo.ts",
+  "scripts/require-private-browser.mjs",
+  "scripts/private_browser.py",
+  "scripts/no-cursor-lock.mjs",
 ] as const);
 
 const textEncoder = new TextEncoder();
@@ -2131,6 +2134,7 @@ export async function main(
 }
 
 if (import.meta.main) {
+  await import(new URL("./require-private-browser.mjs", import.meta.url).href);
   void main().catch((error) => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;

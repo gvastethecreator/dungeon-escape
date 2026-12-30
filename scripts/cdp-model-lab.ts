@@ -11,10 +11,8 @@
  *   bun run scripts/cdp-model-lab.ts .scratch/door-proof --all-doors
  */
 
-interface CdpTarget {
-  type: string;
-  webSocketDebuggerUrl: string;
-}
+import type { CDPSession } from "playwright";
+import { openPage, navigate, send } from "./require-private-browser.mjs";
 
 interface ModelQaSnapshot {
   ready: boolean;
@@ -31,10 +29,6 @@ interface ReferenceManifest {
   objects: Array<{ id: string; status: string; reference: string; sha256: string }>;
 }
 
-const CHROME = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
-const PORT = Number.parseInt(process.env.MODEL_QA_CDP_PORT ?? "9226", 10);
-if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65_535)
-  throw new Error(`MODEL_QA_CDP_PORT must be a valid user port; received ${String(PORT)}.`);
 const baseUrl = new URL(process.env.MODEL_QA_BASE_URL ?? "http://127.0.0.1:24211");
 if (baseUrl.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(baseUrl.hostname)) {
   throw new Error(`MODEL_QA_BASE_URL must be a local HTTP origin; received ${baseUrl.href}.`);
@@ -95,42 +89,11 @@ const captureManifest: Array<
   ModelQaSnapshot & { label: string; image: string; totalShots: number }
 > = [];
 
-let messageId = 0;
-const pending = new Map<
-  number,
-  { resolve: (value: unknown) => void; reject: (reason: unknown) => void }
->();
-
-function send(
-  ws: WebSocket,
-  method: string,
-  params: Record<string, unknown> = {},
-): Promise<unknown> {
-  const id = ++messageId;
-  ws.send(JSON.stringify({ id, method, params }));
-  return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
-}
-
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function waitForDebugger(): Promise<string> {
-  for (let attempt = 0; attempt < 50; attempt += 1) {
-    try {
-      const response = await fetch(`http://127.0.0.1:${PORT}/json/list`);
-      const targets = (await response.json()) as CdpTarget[];
-      const page = targets.find((target) => target.type === "page");
-      if (page) return page.webSocketDebuggerUrl;
-    } catch {
-      // Chrome can take a moment to bind the debug port.
-    }
-    await sleep(200);
-  }
-  throw new Error("Model-lab Chrome debugger did not come up.");
-}
-
-async function evaluate<T>(ws: WebSocket, expression: string): Promise<T> {
+async function evaluate<T>(ws: CDPSession, expression: string): Promise<T> {
   const response = (await send(ws, "Runtime.evaluate", {
     expression,
     awaitPromise: true,
@@ -140,7 +103,7 @@ async function evaluate<T>(ws: WebSocket, expression: string): Promise<T> {
   return response.result?.value as T;
 }
 
-async function waitForModel(ws: WebSocket): Promise<ModelQaSnapshot> {
+async function waitForModel(ws: CDPSession): Promise<ModelQaSnapshot> {
   const deadline = Date.now() + MODEL_WAIT_TIMEOUT_MS;
   while (Date.now() < deadline) {
     const snapshot = await evaluate<ModelQaSnapshot | null>(
@@ -174,7 +137,7 @@ async function waitForModel(ws: WebSocket): Promise<ModelQaSnapshot> {
  * in the strict network gate.
  */
 async function reconcileCompletedResourceTimings(
-  ws: WebSocket,
+  ws: CDPSession,
   pendingRequests: Set<string>,
   requestUrls: Map<string, string>,
 ): Promise<void> {
@@ -199,84 +162,35 @@ async function reconcileCompletedResourceTimings(
   }
 }
 
-const profileDir =
-  process.env.MODEL_QA_PROFILE ??
-  `${process.cwd()}\\.scratch\\cdp-model-lab-profile-${process.pid}-${Date.now()}`;
-const chrome = Bun.spawn(
-  [
-    CHROME,
-    `--remote-debugging-port=${PORT}`,
-    `--user-data-dir=${profileDir}`,
-    "--headless=new",
-    "--disable-gpu-sandbox",
-    "--no-first-run",
-    "--window-size=1280,960",
-    "--hide-scrollbars",
-    "about:blank",
-  ],
-  { stdout: "ignore", stderr: "ignore" },
-);
-
+const { page, context, close } = await openPage({ width: 1280, height: 960 });
 try {
-  const wsUrl = await waitForDebugger();
-  const ws = new WebSocket(wsUrl);
+  const ws = await context.newCDPSession(page);
   const consoleErrors: string[] = [];
   const networkErrors: string[] = [];
   const pendingRequests = new Set<string>();
   const requestUrls = new Map<string, string>();
-  ws.onmessage = (event) => {
-    const message = JSON.parse(String(event.data)) as {
-      id?: number;
-      result?: unknown;
-      error?: unknown;
-      method?: string;
-      params?: {
-        entry?: { level?: string; text?: string };
-        exceptionDetails?: unknown;
-        requestId?: string;
-        request?: { url?: string };
-        response?: { url?: string; status?: number };
-        errorText?: string;
-        canceled?: boolean;
-      };
-    };
-    if (message.id && pending.has(message.id)) {
-      const entry = pending.get(message.id)!;
-      pending.delete(message.id);
-      if (message.error) entry.reject(new Error(JSON.stringify(message.error)));
-      else entry.resolve(message.result);
-      return;
-    }
-    if (message.method === "Log.entryAdded" && message.params?.entry?.level === "error")
-      consoleErrors.push(message.params.entry.text ?? "Unknown browser log error");
-    if (message.method === "Runtime.exceptionThrown")
-      consoleErrors.push(JSON.stringify(message.params?.exceptionDetails ?? "Runtime exception"));
-    const requestId = message.params?.requestId;
-    if (message.method === "Network.requestWillBeSent" && requestId) {
-      pendingRequests.add(requestId);
-      requestUrls.set(requestId, message.params?.request?.url ?? "unknown URL");
-    }
-    if (message.method === "Network.responseReceived") {
-      const response = message.params?.response;
-      if (response?.status && response.status >= 400)
-        networkErrors.push(`${response.status} ${response.url ?? "unknown URL"}`);
-    }
-    if (message.method === "Network.loadingFinished" && requestId) {
-      pendingRequests.delete(requestId);
-      requestUrls.delete(requestId);
-    }
-    if (message.method === "Network.loadingFailed" && requestId) {
-      const trackedUrl = requestUrls.get(requestId);
-      pendingRequests.delete(requestId);
-      requestUrls.delete(requestId);
-      if (trackedUrl && !message.params?.canceled)
-        networkErrors.push(
-          `${trackedUrl}: ${message.params?.errorText ?? "network loading failed"}`,
-        );
-    }
+  ws.on("Log.entryAdded", ({ entry }) => {
+    if (entry.level === "error") consoleErrors.push(entry.text ?? "Unknown browser log error");
+  });
+  ws.on("Runtime.exceptionThrown", ({ exceptionDetails }) =>
+    consoleErrors.push(JSON.stringify(exceptionDetails ?? "Runtime exception")),
+  );
+  ws.on("Network.requestWillBeSent", ({ requestId, request }) => {
+    pendingRequests.add(requestId);
+    requestUrls.set(requestId, request.url);
+  });
+  ws.on("Network.responseReceived", ({ response }) => {
+    if (response.status >= 400) networkErrors.push(`${response.status} ${response.url}`);
+  });
+  const finished = ({ requestId }: { requestId: string }) => {
+    pendingRequests.delete(requestId);
+    requestUrls.delete(requestId);
   };
-  await new Promise<void>((resolve) => {
-    ws.onopen = () => resolve();
+  ws.on("Network.loadingFinished", finished);
+  ws.on("Network.loadingFailed", ({ requestId, canceled, errorText }) => {
+    const trackedUrl = requestUrls.get(requestId);
+    finished({ requestId });
+    if (trackedUrl && !canceled) networkErrors.push(`${trackedUrl}: ${errorText}`);
   });
 
   await send(ws, "Page.enable");
@@ -302,9 +216,10 @@ try {
     networkErrors.length = 0;
     pendingRequests.clear();
     requestUrls.clear();
-    await send(ws, "Page.navigate", {
-      url: `${BASE}?model=${encodeURIComponent(model)}&view=${encodeURIComponent(view)}${shotMood ? `&mood=${encodeURIComponent(shotMood)}` : ""}`,
-    });
+    await navigate(
+      page,
+      `${BASE}?model=${encodeURIComponent(model)}&view=${encodeURIComponent(view)}${shotMood ? `&mood=${encodeURIComponent(shotMood)}` : ""}`,
+    );
     const snapshot = await waitForModel(ws);
     const idleDeadline = Date.now() + NETWORK_IDLE_TIMEOUT_MS;
     let quietChecks = 0;
@@ -350,7 +265,6 @@ try {
       2,
     )}\n`,
   );
-  ws.close();
 } finally {
-  chrome.kill();
+  await close();
 }

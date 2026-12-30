@@ -8,11 +8,17 @@
  *   bun run scripts/capture-perf-baseline.ts <outJson> [webgl|webgpu]
  *
  * Env:
- *   PHOTO_BASE_URL, SEED, MOOD, CRT, SAMPLE_SECONDS, CHROME_PATH
+ *   PHOTO_BASE_URL, SEED, MOOD, CRT, SAMPLE_SECONDS, PIPELINE_WARMUP_SECONDS
  */
 
+import {
+  openPage,
+  navigate,
+  send as command,
+  verifySimulation,
+} from "./require-private-browser.mjs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 
 import {
   buildPerfBaselineArtifact,
@@ -29,12 +35,6 @@ const PIPELINE_WARMUP_SECONDS = Math.max(
   3,
   Number.parseFloat(process.env.PIPELINE_WARMUP_SECONDS ?? "8") || 8,
 );
-const CHROME =
-  process.env.CHROME_PATH ??
-  (process.platform === "win32"
-    ? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
-    : "/usr/bin/google-chrome-stable");
-
 type Backend = "webgl" | "webgpu";
 
 function parseBackend(arg: string | undefined): Backend {
@@ -60,80 +60,14 @@ async function main(): Promise<void> {
     skipRunIntro: "1",
   });
   const url = `${BASE}/?${params.toString()}`;
-  const port = 9500 + (process.pid % 400);
-  const userDataDir = join(
-    process.env.TMPDIR ?? process.env.TEMP ?? "/tmp",
-    `dungeon-escape-perf-${process.pid}-${port}`,
-  );
-  const proc = Bun.spawn(
-    [
-      CHROME,
-      `--remote-debugging-port=${port}`,
-      `--user-data-dir=${userDataDir}`,
-      "--headless=new",
-      "--disable-gpu-sandbox",
-      "--disable-backgrounding-occluded-windows",
-      "--disable-background-timer-throttling",
-      "--disable-renderer-backgrounding",
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--window-size=1280,720",
-      url,
-    ],
-    { stdout: "ignore", stderr: "ignore" },
-  );
-
+  const { page, context, close } = await openPage();
   try {
-    let wsUrl: string | null = null;
-    for (let attempt = 0; attempt < 40; attempt += 1) {
-      await Bun.sleep(250);
-      try {
-        const targets = (await fetch(`http://127.0.0.1:${port}/json/list`).then((r) =>
-          r.json(),
-        )) as Array<{ type: string; webSocketDebuggerUrl?: string }>;
-        const page = targets.find((t) => t.type === "page" && t.webSocketDebuggerUrl);
-        if (page?.webSocketDebuggerUrl) {
-          wsUrl = page.webSocketDebuggerUrl;
-          break;
-        }
-      } catch {
-        // booting
-      }
-    }
-    if (!wsUrl) throw new Error("CDP WebSocket endpoint not found");
-
-    const ws = new WebSocket(wsUrl);
-    await new Promise<void>((resolve, reject) => {
-      ws.addEventListener("open", () => resolve(), { once: true });
-      ws.addEventListener("error", () => reject(new Error("CDP socket failed")), { once: true });
-    });
-
-    let nextId = 1;
-    const send = async (method: string, params?: Record<string, unknown>) => {
-      const id = nextId++;
-      const payload = JSON.stringify({ id, method, params });
-      return await new Promise<Record<string, unknown>>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(`CDP timeout: ${method}`)), 20_000);
-        const onMessage = (event: MessageEvent) => {
-          const data = JSON.parse(String(event.data)) as {
-            id?: number;
-            result?: Record<string, unknown>;
-            error?: { message?: string };
-          };
-          if (data.id !== id) return;
-          clearTimeout(timer);
-          ws.removeEventListener("message", onMessage);
-          if (data.error) reject(new Error(data.error.message ?? method));
-          else resolve(data.result ?? {});
-        };
-        ws.addEventListener("message", onMessage);
-        ws.send(payload);
-      });
-    };
-
+    const session = await context.newCDPSession(page);
+    const send = (method: string, params?: Record<string, unknown>) =>
+      command(session, method, params, 20_000);
     await send("Page.enable");
     await send("Runtime.enable");
-    await send("Page.bringToFront");
+    await navigate(page, url);
 
     let readyAtMs = 0;
     let readyInfo: {
@@ -191,6 +125,7 @@ async function main(): Promise<void> {
       );
     }
 
+    await verifySimulation(page);
     const inputResult = (await send("Runtime.evaluate", {
       expression: `(() => {
         const diag = globalThis.__THREE_GAME_DIAGNOSTICS__;
@@ -222,6 +157,7 @@ async function main(): Promise<void> {
     });
     await Bun.sleep(1_000 + Math.round(SAMPLE_SECONDS * 1000));
 
+    await verifySimulation(page);
     const evaluated = (await send("Runtime.evaluate", {
       expression: `(() => {
         const info = globalThis.__rendererInfo || {};
@@ -279,7 +215,7 @@ async function main(): Promise<void> {
           : null,
     };
 
-    const context: PerfBaselineCaptureContext = {
+    const metadata: PerfBaselineCaptureContext = {
       commit: process.env.GIT_COMMIT ?? "local",
       machine: process.env.MACHINE ?? "local",
       browser: payload.ua ?? "chrome-headless",
@@ -290,18 +226,12 @@ async function main(): Promise<void> {
       backend,
       crtEnabled: CRT,
     };
-    const artifact = buildPerfBaselineArtifact(context, [sample]);
+    const artifact = buildPerfBaselineArtifact(metadata, [sample]);
     await mkdir(dirname(outJson), { recursive: true });
     await writeFile(outJson, JSON.stringify(artifact, null, 2));
     console.info(`[perf] wrote ${outJson}`);
-    ws.close();
   } finally {
-    proc.kill();
-    try {
-      await proc.exited;
-    } catch {
-      // ignore
-    }
+    await close();
   }
 }
 

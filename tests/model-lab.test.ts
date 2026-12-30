@@ -36,9 +36,11 @@ describe("model QA lab", () => {
     expect(source).toContain("networkErrors");
     expect(source).toContain("reconcileCompletedResourceTimings");
     expect(source).toContain("entry.responseEnd > 0 && pending.has(entry.name)");
-    expect(source).toContain("cdp-model-lab-profile-${process.pid}-${Date.now()}");
+    expect(source).toContain("await openPage(");
+    expect(source).toContain("await context.newCDPSession(page)");
     expect(source).toContain("MODEL_QA_MOOD");
-    expect(source).toContain("MODEL_QA_CDP_PORT");
+    expect(source).not.toContain("MODEL_QA_CDP_PORT");
+    expect(source).not.toContain("/json/list");
     expect(source).toContain('shot === "--all" || shot === "--all-six" || shot === "--all-doors"');
     expect(source).toContain('allFlag === "--all-six"');
     expect(source).toContain('allFlag === "--all-doors"');

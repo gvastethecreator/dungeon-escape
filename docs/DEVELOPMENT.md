@@ -47,6 +47,8 @@ bun run audit:runtime-assets
 bun run smoke:mobile
 ```
 
+On Windows, run browser checks through the shared private desktop queue, including commands launched from Bun or VS Code. For example, use `python -I -B <path-to-private-desktop.py> bun.exe run smoke:mobile`. The checks verify the browser PID and desktop, simulate pointer lock and block fullscreen. Chromium checks require Playwright Headless Shell. The Firefox Selenium checks require BiDi preload support and accept `FIREFOX_BASE_URL` for a local preview.
+
 `bun run clean` removes only `dist/`, `coverage/`, `playwright-report/`, `test-results/`, `.scratch/build/code/`, `.scratch/build/play/`, `.code-review-graph/`, and `.wrangler/tmp/`. It refuses redirected paths and preserves sibling directories under `.scratch/build/`.
 
 `build:code` checks browser, server, and worker types and builds every HTML entry into

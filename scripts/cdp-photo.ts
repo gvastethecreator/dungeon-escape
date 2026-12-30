@@ -1,3 +1,10 @@
+import type { CDPSession } from "playwright";
+import {
+  openPage,
+  navigate,
+  send as sendCommand,
+  verifySimulation,
+} from "./require-private-browser.mjs";
 import { mkdir, rename } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 
@@ -5,7 +12,7 @@ import { validateDungeonLoadTrace, type DungeonLoadTraceSnapshot } from "./captu
 import { listBiomeIds } from "../src/systems/BiomeIdentity";
 
 /**
- * CDP photo tool: headless Chrome screenshots with in-scene teleports.
+ * CDP photo tool: Playwright Headless Shell screenshots with in-scene teleports.
  * Requires the Dungeon Escape dev server running on :24211.
  *
  * Usage:
@@ -28,14 +35,7 @@ import { listBiomeIds } from "../src/systems/BiomeIdentity";
  * Set env RENDERER=webgl|webgpu|auto to exercise the requested renderer backend.
  */
 
-interface CdpTarget {
-  webSocketDebuggerUrl: string;
-}
-
-const CHROME = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
-const PORT = 9300 + (process.pid % 500);
 const BASE = (process.env.PHOTO_BASE_URL ?? "http://127.0.0.1:24211").replace(/\/$/, "");
-const PROFILE = `${process.env.TEMP ?? "."}\\dungeon-escape-cdp-${process.pid}`;
 const G0_HIGHEST_UNLOCKED_RANK = listBiomeIds().length - 1;
 const PERF_SECONDS = Number.parseFloat(process.env.PERF_SECONDS ?? "0");
 if (!Number.isFinite(PERF_SECONDS) || PERF_SECONDS < 0 || PERF_SECONDS > 120)
@@ -142,15 +142,6 @@ const seed = process.argv[2] ?? "ash-demo";
 const outDir = g0?.sampleDir ?? process.argv[3] ?? ".proof-hud";
 const shotSpecs = process.argv.slice(4);
 
-let messageId = 0;
-const pending = new Map<
-  number,
-  {
-    resolve: (value: unknown) => void;
-    reject: (reason: unknown) => void;
-    timeout: ReturnType<typeof setTimeout>;
-  }
->();
 const browserErrors: string[] = [];
 const networkErrors: string[] = [];
 const captureRecords: Array<{
@@ -166,20 +157,18 @@ const captureRecords: Array<{
 }> = [];
 
 function send(
-  ws: WebSocket,
+  ws: CDPSession,
   method: string,
   params: Record<string, unknown> = {},
   phase = method,
 ): Promise<unknown> {
-  const id = ++messageId;
-  ws.send(JSON.stringify({ id, method, params }));
-  return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      pending.delete(id);
-      reject(new CdpCommandTimeoutError(method, phase, CDP_COMMAND_TIMEOUT_MS));
-    }, CDP_COMMAND_TIMEOUT_MS);
-    pending.set(id, { resolve, reject, timeout });
-  });
+  return sendCommand(
+    ws,
+    method,
+    params,
+    CDP_COMMAND_TIMEOUT_MS,
+    () => new CdpCommandTimeoutError(method, phase, CDP_COMMAND_TIMEOUT_MS),
+  );
 }
 
 function sleep(ms: number): Promise<void> {
@@ -202,7 +191,7 @@ function errorMessage(error: unknown): string {
 }
 
 async function waitForG0Trace(
-  ws: WebSocket,
+  ws: CDPSession,
 ): Promise<{ readonly literal: string; readonly trace: DungeonLoadTraceSnapshot }> {
   const deadline = Date.now() + 90_000;
   let lastState: unknown = null;
@@ -251,7 +240,7 @@ async function waitForG0Trace(
   throw new G0TraceTimeoutError(`G0 dungeon load trace timed out: ${JSON.stringify(lastState)}`);
 }
 
-async function collectG0Diagnostics(ws: WebSocket): Promise<G0Diagnostics> {
+async function collectG0Diagnostics(ws: CDPSession): Promise<G0Diagnostics> {
   const result = (await send(
     ws,
     "Runtime.evaluate",
@@ -363,23 +352,8 @@ function g0TraceMetrics(trace: DungeonLoadTraceSnapshot): Record<string, unknown
   };
 }
 
-async function waitForDebugger(): Promise<string> {
-  for (let attempt = 0; attempt < 40; attempt += 1) {
-    try {
-      const res = await fetch(`http://127.0.0.1:${PORT}/json/list`);
-      const targets = (await res.json()) as CdpTarget[];
-      const page = targets.find((t) => (t as unknown as { type: string }).type === "page");
-      if (page) return page.webSocketDebuggerUrl;
-    } catch {
-      /* retry */
-    }
-    await sleep(250);
-  }
-  throw new Error("Chrome debugger did not come up.");
-}
-
 async function readReadyState(
-  ws: WebSocket,
+  ws: CDPSession,
   phase: "app-ready" | "renderer-ready",
 ): Promise<{
   diagnostics?: boolean;
@@ -404,7 +378,7 @@ async function readReadyState(
   return state.result?.value ?? {};
 }
 
-async function waitForAppReady(ws: WebSocket, timeoutMs = 25_000): Promise<void> {
+async function waitForAppReady(ws: CDPSession, timeoutMs = 25_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   let lastValue: unknown = null;
   while (Date.now() < deadline) {
@@ -418,7 +392,7 @@ async function waitForAppReady(ws: WebSocket, timeoutMs = 25_000): Promise<void>
   );
 }
 
-async function waitForGameReady(ws: WebSocket, timeoutMs = 25_000): Promise<void> {
+async function waitForGameReady(ws: CDPSession, timeoutMs = 25_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   let lastValue: unknown = null;
   while (Date.now() < deadline) {
@@ -445,7 +419,7 @@ async function waitForGameReady(ws: WebSocket, timeoutMs = 25_000): Promise<void
   );
 }
 
-async function setRequestedCrt(ws: WebSocket): Promise<void> {
+async function setRequestedCrt(ws: CDPSession): Promise<void> {
   if (!CRT) return;
   const crtStatus = (await send(
     ws,
@@ -482,18 +456,7 @@ if (g0) {
   });
 }
 
-const chromeArgs = [
-  CHROME,
-  `--remote-debugging-port=${PORT}`,
-  `--user-data-dir=${PROFILE}`,
-  "--headless=new",
-  "--disable-gpu-sandbox",
-  "--no-first-run",
-  `--window-size=${PHOTO_WIDTH},${PHOTO_HEIGHT}`,
-  "--hide-scrollbars",
-  "about:blank",
-];
-let chrome: ReturnType<typeof Bun.spawn> | null = null;
+let capturePage: Awaited<ReturnType<typeof openPage>> | undefined;
 let g0ChromePid: number | null = null;
 let g0ChromeExitCode: number | null = null;
 let g0CleanupError: string | null = null;
@@ -506,9 +469,10 @@ let g0Diagnostics: G0Diagnostics | null = null;
 let g0BrowserVersion: unknown = null;
 
 try {
-  chrome = Bun.spawn(chromeArgs, { stdout: "ignore", stderr: "ignore" });
+  capturePage = await openPage({ width: PHOTO_WIDTH, height: PHOTO_HEIGHT });
+  const { page, context, child } = capturePage;
   if (g0) {
-    g0ChromePid = chrome.pid;
+    g0ChromePid = child.pid ?? null;
     await writeG0JsonAtomically("started.json", {
       schema: "dungeon-load-g0-browser-started/v1",
       sampleId: g0.sampleId,
@@ -518,44 +482,18 @@ try {
       startedAt: g0StartedAt,
     });
   }
-  const wsUrl = await waitForDebugger();
-  const ws = new WebSocket(wsUrl);
-  ws.onmessage = (event) => {
-    const msg = JSON.parse(String(event.data)) as {
-      id?: number;
-      result?: unknown;
-      error?: unknown;
-      method?: string;
-      params?: {
-        entry?: { level?: string; text?: string };
-        exceptionDetails?: unknown;
-        response?: { status?: number; url?: string };
-        errorText?: string;
-        canceled?: boolean;
-      };
-    };
-    if (msg.id && pending.has(msg.id)) {
-      const entry = pending.get(msg.id)!;
-      pending.delete(msg.id);
-      clearTimeout(entry.timeout);
-      if (msg.error) entry.reject(new Error(JSON.stringify(msg.error)));
-      else entry.resolve(msg.result);
-      return;
-    }
-    if (msg.method === "Log.entryAdded" && msg.params?.entry?.level === "error")
-      browserErrors.push(msg.params.entry.text ?? "Unknown browser log error");
-    if (msg.method === "Runtime.exceptionThrown")
-      browserErrors.push(JSON.stringify(msg.params?.exceptionDetails ?? "Runtime exception"));
-    if (msg.method === "Network.responseReceived") {
-      const response = msg.params?.response;
-      if (response?.status && response.status >= 400)
-        networkErrors.push(`${response.status} ${response.url ?? "unknown URL"}`);
-    }
-    if (msg.method === "Network.loadingFailed" && !msg.params?.canceled)
-      networkErrors.push(msg.params?.errorText ?? "Network loading failed");
-  };
-  await new Promise<void>((resolve) => {
-    ws.onopen = () => resolve();
+  const ws = await context.newCDPSession(page);
+  ws.on("Log.entryAdded", ({ entry }) => {
+    if (entry.level === "error") browserErrors.push(entry.text ?? "Unknown browser log error");
+  });
+  ws.on("Runtime.exceptionThrown", ({ exceptionDetails }) =>
+    browserErrors.push(JSON.stringify(exceptionDetails ?? "Runtime exception")),
+  );
+  ws.on("Network.responseReceived", ({ response }) => {
+    if (response.status >= 400) networkErrors.push(`${response.status} ${response.url}`);
+  });
+  ws.on("Network.loadingFailed", ({ canceled, errorText }) => {
+    if (!canceled) networkErrors.push(errorText ?? "Network loading failed");
   });
 
   await send(ws, "Page.enable");
@@ -591,14 +529,19 @@ try {
   // Every photo run is a QA run. The flag keeps the requested campaign seed
   // deterministic while normal New Game continues to generate fresh seeds.
   const qaQuery = `&perfAudit=1${qaState ? `&qaState=${encodeURIComponent(qaState)}` : ""}`;
-  await send(ws, "Page.navigate", {
-    // skipRunIntro keeps photo capture on the play scene without waiting for map theater.
-    url: `${BASE}/?mode=play&seed=${encodeURIComponent(seed)}&skipRunIntro=1${moodQuery}${rendererQuery}${qaQuery}`,
-  });
+  // Playwright confirms the new document before the first guard check.
+  await navigate(
+    page,
+    `${BASE}/?mode=play&seed=${encodeURIComponent(seed)}&skipRunIntro=1${moodQuery}${rendererQuery}${qaQuery}`,
+  );
   await sleep(1000);
   await waitForAppReady(ws);
-  if (g0) await setRequestedCrt(ws);
+  if (g0) {
+    await verifySimulation(page);
+    await setRequestedCrt(ws);
+  }
 
+  await verifySimulation(page);
   const openedPicker = qaState
     ? null
     : ((await send(
@@ -621,6 +564,7 @@ try {
     let started = false;
     for (let attempt = 0; attempt < 12 && !started; attempt += 1) {
       await sleep(attempt === 0 ? 250 : 400);
+      await verifySimulation(page);
       const result = (await send(
         ws,
         "Runtime.evaluate",
@@ -669,9 +613,11 @@ try {
     );
   }
 
+  await verifySimulation(page);
   if (!g0) await setRequestedCrt(ws);
 
   if (PHOTO_SIMULATION === "on") {
+    await verifySimulation(page);
     // Use a trusted CDP gesture before the synthetic touch helper. Otherwise
     // Chromium keeps AudioContext suspended and the smoke misses decode/load
     // stutters that real players trigger on their first click.
@@ -699,6 +645,7 @@ try {
       },
       "simulation-audio-gesture",
     );
+    await verifySimulation(page);
     const simulationStatus = (await send(
       ws,
       "Runtime.evaluate",
@@ -767,6 +714,7 @@ try {
       };
     };
     const pressEscape = async (phase: string): Promise<void> => {
+      await verifySimulation(page);
       await send(
         ws,
         "Input.dispatchKeyEvent",
@@ -798,6 +746,7 @@ try {
     const opened = await readOptionsState("escape-open-state");
     await capture("options-open");
     await pressEscape("escape-close");
+    await verifySimulation(page);
     const closed = await readOptionsState("escape-close-state");
     await capture("options-closed");
     if (before.open || !before.hidden || !opened.open || opened.hidden || !closed.hidden) {
@@ -1014,6 +963,7 @@ try {
   }
 
   if (PERF_SECONDS > 0) {
+    await verifySimulation(page);
     const started = (await send(
       ws,
       "Runtime.evaluate",
@@ -1203,7 +1153,6 @@ try {
     )}\n`,
   );
   console.log(`saved ${manifestPath}`);
-  ws.close();
   if (browserErrors.length > 0 || networkErrors.length > 0)
     throw new Error(
       `Live photo browser gate failed: ${JSON.stringify({ browserErrors, networkErrors })}`,
@@ -1221,17 +1170,14 @@ try {
   }
   throw error;
 } finally {
-  if (chrome) {
-    if (g0) {
-      try {
-        chrome.kill();
-        g0ChromeExitCode = await chrome.exited;
-      } catch (error) {
-        g0CleanupError = errorMessage(error);
-      }
-    } else {
-      chrome.kill();
-      await chrome.exited;
+  if (capturePage) {
+    try {
+      await capturePage.close();
+      g0ChromeExitCode = capturePage.child.exitCode;
+      if (g0 && g0ChromeExitCode === null) g0CleanupError = "Missing browser exit status.";
+    } catch (error) {
+      g0CleanupError = errorMessage(error);
+      if (!g0) g0FinalizationError = new Error(g0CleanupError);
     }
   }
   if (g0) {
@@ -1253,7 +1199,7 @@ try {
         pids: { bun: process.pid, chrome: g0ChromePid },
         exits: { bun: null, chrome: g0ChromeExitCode },
         cleanup: {
-          chromeExited: chrome !== null && g0CleanupError === null,
+          chromeExited: !!capturePage && g0ChromeExitCode !== null && g0CleanupError === null,
           error: g0CleanupError,
         },
         trace: g0Trace,
@@ -1265,7 +1211,7 @@ try {
           location: g0Diagnostics?.location ?? null,
           devicePixelRatio: g0Diagnostics?.devicePixelRatio ?? null,
           canvas: g0Diagnostics?.canvas ?? null,
-          flags: chromeArgs,
+          flags: capturePage?.child.spawnargs ?? [],
         },
         gpu: g0Diagnostics?.webgl ?? null,
         dataset: g0Diagnostics?.dataset ?? null,
