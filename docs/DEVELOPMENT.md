@@ -47,7 +47,7 @@ bun run audit:runtime-assets
 bun run smoke:mobile
 ```
 
-`bun run clean` removes only `dist/`, `coverage/`, `playwright-report/`, `test-results/`, `.scratch/build/`, `.code-review-graph/`, and `.wrangler/tmp/`. It preserves other scratch files, logs, PID files, capture trees, and local notes.
+`bun run clean` removes only `dist/`, `coverage/`, `playwright-report/`, `test-results/`, `.scratch/build/code/`, `.scratch/build/play/`, `.code-review-graph/`, and `.wrangler/tmp/`. It refuses redirected paths and preserves sibling directories under `.scratch/build/`.
 
 `build:code` checks browser, server, and worker types and builds every HTML entry into
 `.scratch/build/code` without copying the large runtime asset catalog. Use it for normal code

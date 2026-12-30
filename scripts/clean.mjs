@@ -7,7 +7,8 @@ const generatedPaths = [
   "coverage",
   "playwright-report",
   "test-results",
-  ".scratch/build",
+  ".scratch/build/code",
+  ".scratch/build/play",
   ".code-review-graph",
   ".wrangler/tmp",
 ];
@@ -26,8 +27,9 @@ for (const relativePath of generatedPaths) {
     if (error.code === "ENOENT") return null;
     throw error;
   });
-  if (canonical !== null) {
-    projectPath(canonical);
+  if (canonical === null) continue;
+  if (canonical !== target) {
+    throw new Error(`Refusing to clean redirected path: ${target} -> ${canonical}`);
   }
   await rm(target, { force: true, recursive: true });
   console.log(`removed ${relativePath}`);
