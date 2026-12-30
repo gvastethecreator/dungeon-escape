@@ -2222,6 +2222,8 @@ export class DungeonWorld {
 
   syncLocalLight(viewerPosition?: THREE.Vector3Like, camera?: THREE.PerspectiveCamera): void {
     this.localLightDeferred = false;
+    // Present the captured pose on the same frame that removes the victim.
+    this.sunBlessing?.update(this.powers.luminousWardSeconds, this.reducedMotion, camera);
     this.updateLocalLight(viewerPosition ?? this.idleViewer, camera);
   }
 
@@ -2260,7 +2262,6 @@ export class DungeonWorld {
       this.activeEnemyRuntime?.actors ?? [],
     );
     const dustTime = this.reducedMotion ? 0 : this.elapsed;
-    this.sunBlessing?.update(this.powers.luminousWardSeconds, this.reducedMotion, camera);
     this.mobilityBoostVfx?.update(
       this.reducedMotion ? 0 : this.powers.mobilityBoostSeconds,
       dustTime,
@@ -2324,7 +2325,7 @@ export class DungeonWorld {
       });
       this.handLight.copy(handLight ?? viewer);
       this.localLightDeferred = deferLight;
-      if (!deferLight) this.updateLocalLight(viewer, camera);
+      if (!deferLight) this.syncLocalLight(viewer, camera);
     }
   }
 
