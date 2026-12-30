@@ -256,7 +256,8 @@ function hurtGrade(c: any, v: any, sample: any, scene: any, u: PovPostFxTslUnifo
 }
 function coat(c: any, v: any, u: PovPostFxTslUniformState) {
   If(u.hurt.x.greaterThan(0), () => {
-    const paint = u.film.sample(vec2(v.x, float(1).sub(v.y)));
+    // The WebGPU screen quad and the CPU damage mask both start at the top.
+    const paint = u.film.sample(v);
     c.assign(mix(c, paint.rgb.mul(paint.rgb), paint.a));
   });
 }

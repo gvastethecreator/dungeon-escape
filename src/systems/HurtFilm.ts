@@ -39,27 +39,40 @@ export class Film {
     pigment: NonNullable<HurtState["spray"]>,
   ) {
     const { dark: rim, mist: mid, bright } = pigment;
-    const bend = (variation - 0.5) * 3.5;
-    for (let j = 0; j < trail; j++) {
-      const w = r * (0.41 - (0.23 * j) / trail);
-      const dx = x + bend * sin(j * 0.17);
-      this.spot(dx, y - j, w + 0.4, rim, 0.78);
-      this.spot(dx, y - j, w, mid, 0.84);
+    // Anchor the run at the impact. The bead follows the same path as
+    // the thinning film it leaves behind, even as it gains speed.
+    const bend = (variation - 0.5) * min(4, r);
+    const length = Math.round(trail);
+    for (let j = 0; j < length; j++) {
+      const dx = x + bend * sin(j * 0.16);
+      const head = j / length;
+      const width = r * (0.18 + 0.24 * head ** 3 + 0.06 * sin(j * 0.35));
+      this.spot(dx, y - trail + j, width + 0.5, rim, 0.54 + 0.32 * head);
+      this.spot(dx, y - trail + j, width, mid, 0.36 + 0.49 * head);
     }
-    const stretch = 0.94 + 0.38 * variation + min(0.89, trail * 0.044);
+    x += bend * sin(length * 0.16);
+    const stretch = 0.98 + 0.26 * variation + min(1.15, trail * 0.075);
     for (let j = -Math.ceil(r * stretch) - 1; j <= r + 1; j++) {
       const v = j / (j < 0 ? r * stretch : r);
-      const width =
-        r * (1 + (0.08 + 0.27 * variation) * v) * (1 + 0.09 * sin(v * 6 + variation * 10));
+      const width = r * (1 + (0.17 + 0.23 * variation) * v);
       for (let i = -Math.ceil(width) - 1; i <= width + 1; i++) {
-        const u = (i + bend * v * 0.54) / width;
+        const u = (i + bend * v * 0.34) / width;
         const d = u * u + v * v;
-        if (d >= 1.33) continue;
-        // Stipple in local coordinates so the grain travels with the clot.
-        const grit = noise(i + 73 * j + floor(variation * 431));
-        const mass = d + (grit - 0.5) * 0.24;
-        const color = mass > 0.88 || v > 0.46 ? rim : u + v + grit * 0.56 < -0.38 ? bright : mid;
-        this.pixel(x + i, y + j, color, 1 - smooth(mass, 0.91, 1.33));
+        if (d >= 1.2) continue;
+        // Light passes through the shallow shoulder. The heavy lower
+        // lobe stays dark, with a broken red rim instead of a white glint.
+        const edge = d + 0.07 * noise(i + 73 * j + floor(variation * 431));
+        const color =
+          edge > 0.96
+            ? rim
+            : v > 0.54 && edge > 0.62 && u < 0
+              ? mid
+              : v + u * 0.28 > 0.15
+                ? rim
+                : u + v < -0.59 && edge > 0.33
+                  ? bright
+                  : mid;
+        this.pixel(x + i, y + j, color, (0.95 + v * 0.22) * (1 - smooth(edge, 0.82, 1.2)));
       }
     }
   }
@@ -218,11 +231,13 @@ export class HurtFilm extends Film {
               (0.9 + 0.19 * tear);
             this.cut(u, v, radius, n);
             if (!reduced && i % 11 === 0 && n > 0.35) {
-              const fall = min(24, max(0, t - 0.06 - b * 0.11) ** 2 * 54 * n);
-              const x = this.x(u, v + radius),
-                y = this.y(u, v + radius);
-              if (abs(x - W / 2) > 68 || abs(y + fall - H / 2) > 35)
-                this.drop(x, y + fall, 1.5 + 3 * n, fall, n, this.clot);
+              this.runBlood(
+                this.x(u, v + radius),
+                this.y(u, v + radius),
+                1.5 + 3 * n,
+                t - 0.06 - b * 0.11,
+                n,
+              );
             }
           }
         }
@@ -279,20 +294,34 @@ export class HurtFilm extends Film {
     const tint = pigments[contact];
     const { side, depth, sign, center, origin, opacity, data } = this;
     const step = 4 * (side ? sign : sign * W);
-    for (let v = -104; v <= 104; v++) {
+    // The red tint follows the struck edge. Keep it out of the centre
+    // and off the opposite side, including during a second hit.
+    const bloody = tint === blood || contact === "bruise";
+    const half = side ? H / 2 : W / 2;
+    const range = bloody ? half * 2 : 104;
+    for (let v = -range; v <= range; v++) {
       const along = Math.round(center + (side ? v : v * this.scaleX));
       if (along < 0 || along >= (side ? H : W)) continue;
-      const span = 1 - (v / 104) ** 2;
+      const span = max(0, 1 - (v / 104) ** 2);
       const len = (58 + 9 * sin(v * 0.09) + 5 * sin(v * 0.29)) * span * reach * depth;
+      const corner = ((along - half) / half) ** 2;
+      const rim = bloody ? (side ? 54 : 29) * (1 + 0.66 * corner) * reach : 0;
+      const tintAlpha = 0.067 * (1 + corner) * (1 - (v / range) ** 2);
       let k = 4 * (side ? along * W + origin : origin * W + along);
-      for (let u = 0; u < len; u++, k += step) {
-        const grit = noise(this.seed + u + v * 211);
-        const f = (1 - u / len) * span;
-        const color = grit + heat * f > 1 ? tint.lip : tint.body;
+      for (let u = 0; u < max(len, rim); u++, k += step) {
+        const wash = u < rim ? tintAlpha * (1 - u / rim) ** 2 : 0;
+        let color = 0x991020,
+          alpha = wash;
+        if (u < len) {
+          const grit = noise(this.seed + u + v * 211);
+          const f = (1 - u / len) * span;
+          color = grit + heat * f > 1 ? tint.lip : tint.body;
+          alpha = max(wash, f * f * (0.26 + grit * 0.19 + 0.38 * heat));
+        } else if (data[k + 3]! >= 255 * opacity * wash) continue;
         data[k] = color >> 16;
         data[k + 1] = color >> 8;
         data[k + 2] = color;
-        data[k + 3] = 255 * opacity * f * f * (0.26 + grit * 0.19 + 0.38 * heat);
+        data[k + 3] = 255 * opacity * alpha;
       }
     }
   }
@@ -408,13 +437,27 @@ export class HurtFilm extends Film {
         this.cut(u - jaw * i, v + drag * i + sin(f * 4) * 1.6 * d, r, n);
       }
       if (fang || pressure > 1) {
-        const fall = min(32, max(0, t - d * 0.28) ** 2 * (34 + 47 * force));
-        const x = this.x(u, v),
-          y = this.y(u, v) + fall;
-        if (abs(x - W / 2) > 76 || abs(y - H / 2) > 42)
-          this.drop(x, y, radius * 0.76, fall, d, this.clot);
+        this.runBlood(this.x(u, v), this.y(u, v), radius * 0.76, t - d * 0.28, d);
       }
     }
+  }
+
+  private runBlood(x: number, y: number, radius: number, age: number, variation: number) {
+    // Small beads cling. Larger ones gather weight and run faster, then
+    // slow to a stop before reaching the enemy or the aiming area.
+    const central = abs(x - W / 2) < 82;
+    if (central && abs(y - H / 2) < 42) return;
+    const limit = central && y < H / 2 ? H / 2 - 42 - y : 52;
+    const travel = min(limit, 3 + radius * 9);
+    const fall = travel * smooth(age, 0, 1.1 - 0.083 * radius);
+    this.drop(
+      x,
+      y + fall,
+      radius * (0.86 + 0.14 * smooth(fall, 0, 12)),
+      fall,
+      variation,
+      this.clot,
+    );
   }
 
   private cut(u: number, v: number, r: number, n: number) {
@@ -552,6 +595,16 @@ export class HurtFilm extends Film {
       const u = (5 + 94 * a) * reach,
         v = (b - 0.5) * (106 + 98 * a) + (noise(this.seed + 25) - 0.5) * 49 * a;
       const r = 0.55 + (contact === "slime" ? 5.8 : wet ? 5.9 : 2.4) * c ** 4;
+      if (pigment === blood && contact !== "spikes" && r > 1.3) {
+        this.runBlood(
+          this.x(u, v),
+          this.y(u, v),
+          r,
+          reduced ? 0 : t - 0.03 - 0.24 * b,
+          noise(this.seed + 1204 + j),
+        );
+        continue;
+      }
       const drift = reduced
         ? 0
         : contact === "spikes"
