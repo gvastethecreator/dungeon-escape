@@ -13,7 +13,7 @@ const READOUTS = [
   "#interaction-prompt",
   ".break-line",
 ].join();
-const EVERY = 120;
+const EVERY = 60;
 let measured = -EVERY;
 
 /** Tell the damage film what the player has to read. The layout is only read while it is wet. */

@@ -192,7 +192,6 @@ export class HurtFilm extends Film {
     if (active) this.pour(s, dt);
     const live = liquid.wet || flame.alive || mist.alive || frost.alive;
     const enabled = active && (s.visible || live);
-    const fresh = !this.params.x;
     this.params.set(+enabled, s.reduced ? 0 : 1, active ? s.toxin : 0, active ? s.fire : 0);
     if (!enabled) return;
     this.data.fill(0);
@@ -208,7 +207,7 @@ export class HurtFilm extends Film {
       }
     }
     liquid.paint(this.data);
-    this.part(fresh ? 1 : 1 - Math.exp(-14 * dt), aspect);
+    this.part(1 - Math.exp(-14 * dt), aspect);
     this.texture.needsUpdate = true;
   }
 
@@ -222,13 +221,14 @@ export class HurtFilm extends Film {
 
   /**
    * One rule for every effect: the paint parts around what has to be read. It runs
-   * last, so no layer needs to know about the instruments.
+   * last, so no layer needs to know about the instruments. The glass clears at once
+   * and closes again little by little.
    */
   private part(ease: number, aspect: number) {
     const { room, open, data } = this;
     this.survey(aspect);
     for (const i of this.kept) {
-      open[i]! += (room[i]! - open[i]!) * ease;
+      open[i] = max(room[i]!, open[i]! + (room[i]! - open[i]!) * ease);
       data[4 * i + 3]! *= 1 - open[i]!;
     }
   }

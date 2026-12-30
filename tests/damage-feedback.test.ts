@@ -239,13 +239,13 @@ describe("damage feedback — HUD markup and styles", () => {
         const { width, height } = film.texture.image;
         for (const [seat, from] of [
           [hearts, 0],
-          [notice, 27],
+          [notice, 8],
         ] as const) {
           if (i < from) continue;
           for (let y = Math.floor(seat[1] * height); y < seat[3] * height; y++)
             for (let x = Math.floor(seat[0] * width); x < seat[2] * width; x++) {
               const k = 4 * (y * width + x) + 3;
-              if (film.data[k]! > 12) throw new Error(`${cause} covers ${x},${y} at ${i}`);
+              if (film.data[k]!) throw new Error(`${cause} covers ${x},${y} at ${i}`);
               if (bare.data[k]! > 60) hidden++;
             }
         }
