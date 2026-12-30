@@ -47,7 +47,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261202.1",
+    "@cloudflare/workers-types": "5.20261227.1",
     "@types/bun": "^1.4.5",
     "@types/three": "^0.187.0",
     "oxfmt": "0.81.0",
@@ -56,7 +56,7 @@
     "sharp": "0.35.6",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
-    "wrangler": "4.171.0"
+    "wrangler": "4.177.0"
   },
   "packageManager": "bun@1.4.5"
 }
