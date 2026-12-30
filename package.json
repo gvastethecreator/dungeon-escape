@@ -8,6 +8,7 @@
     "install:check": "bun install --frozen-lockfile",
     "dev": "vite --host 127.0.0.1 --port 24211 --strictPort",
     "build": "bun run typecheck:all && vite build",
+    "build:play": "vite build --mode development --outDir .scratch/build/play",
     "build:code": "bun run typecheck:all && vite build --mode code-verification",
     "profile:resident-load:g0": "bun run scripts/capture-dungeon-load-g0.ts",
     "parity:compare": "bun test tests/visual-parity-compare.test.ts tests/visual-parity-capture.test.ts",

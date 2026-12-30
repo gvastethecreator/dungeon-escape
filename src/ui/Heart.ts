@@ -1,4 +1,4 @@
-import { HALF_HEART, MAX_HEARTS, START_HEARTS } from "../game/Hearts";
+import { HALF_HEART, MAX_SAVED_HEARTS, START_HEARTS } from "../game/Hearts";
 import type { Contact } from "../systems/HurtState";
 import type { DungeonWorld } from "../world/DungeonWorld";
 import { HeartMount } from "./HeartMount";
@@ -76,7 +76,7 @@ export class Heart {
   private readonly solo = new Chamber();
   private change = 0;
   private readonly sheet = makeHeartArt();
-  private readonly slots = Array.from({ length: MAX_HEARTS }, () => new Chamber());
+  private readonly slots = Array.from({ length: MAX_SAVED_HEARTS }, () => new Chamber());
   private halves = 0;
   private count = START_HEARTS;
   private wound: Wound = "claw";

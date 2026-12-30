@@ -607,8 +607,11 @@ describe("StaticDungeonScene", () => {
         getDungeonMood("ash"),
         0.6,
       );
-      const sceneryEyes = () => group.getObjectByName("Watching stone")?.getObjectByName("Eyelids");
-      expect(sceneryEyes()).toMatchObject({ count: 6 });
+      const sceneryEyes = () => {
+        const lids = group.getObjectByName("Watching stone")?.getObjectByName("Eyelids");
+        return lids instanceof THREE.InstancedMesh ? lids.count : undefined;
+      };
+      expect(sceneryEyes()).toBe(2);
       const biomeSpriteNodes: THREE.Object3D[] = [];
       group.traverse((object) => {
         if (object.userData.biomeSpriteProp) biomeSpriteNodes.push(object);
@@ -675,7 +678,7 @@ describe("StaticDungeonScene", () => {
 
       const backroomsMap = generateDungeon("a5-static-backrooms", { roomTarget: 9 });
       const backrooms = staticScene.build(backroomsMap, getDungeonMood("backrooms"), 0.6);
-      expect(sceneryEyes()).toMatchObject({ count: 12 });
+      expect(sceneryEyes()).toBe(12);
       expect(backrooms).not.toBe(classic);
       expect(staticScene.stats).toMatchObject({
         floorTiles: 672,

@@ -133,6 +133,7 @@ export interface ResidentDungeonFreePickupPlan {
     | "cache"
     | "phoenix"
     | "abandoned-heart"
+    | "route-flask"
     | "corridor-flask"
     | "room-flask"
     | "free-power"
@@ -371,6 +372,7 @@ function planRewards(
   floorIndex: number,
   moodId: string | undefined,
   phoenixArmed: boolean,
+  heartFloor: number,
 ): ResidentDungeonRewardPlan {
   const slots: ResidentDungeonRewardSlotPlan[] = [];
   const freePickups: ResidentDungeonFreePickupPlan[] = [];
@@ -418,7 +420,9 @@ function planRewards(
     source: ResidentDungeonFreePickupPlan["source"],
     ordinal: number,
   ): void => {
-    const id = `floor:${floorIndex}:pickup:${source}:${ordinal}`;
+    // Keep the original seat ID so a collected heart stays spent in older saves.
+    const seat = source === "route-flask" ? "abandoned-heart" : source;
+    const id = `floor:${floorIndex}:pickup:${seat}:${ordinal}`;
     freePickups.push({
       id,
       floorIndex,
@@ -431,7 +435,7 @@ function planRewards(
   for (let index = 0; index < loot.shotguns; index += 1) {
     addFreePickup("shotgun", "shotgun", index);
   }
-  addFreePickup("resolve", "abandoned-heart", 0);
+  addFreePickup("resolve", floorIndex === heartFloor ? "abandoned-heart" : "route-flask", 0);
   for (let index = 1; index < loot.corridorFlasks; index += 1) {
     addFreePickup("resolve", "corridor-flask", index);
   }
@@ -611,6 +615,12 @@ export function createResidentDungeonPlan(
   if (floors.length === 0) throw new Error("ResidentDungeonPlan requires at least one floor.");
   const expectedCount = floors.length;
   const normalizedRootSeed = rootSeed.trim() || "BLACK-FLAG";
+  // The runtime plans one floor at a time, including after reloading a save.
+  const mapFloors = floors[0]!.floor?.count ?? expectedCount;
+  const heartFloor = createSeededRandom(`${normalizedRootSeed}:abandoned-heart`).integer(
+    0,
+    mapFloors - 1,
+  );
   const plans: ResidentDungeonFloorPlan[] = [];
 
   floors.forEach((dungeon, position) => {
@@ -632,7 +642,13 @@ export function createResidentDungeonPlan(
       cell: { ...dungeon.exit },
       catalogKey: `gate/v2:exit:${dungeon.exit.x}:${dungeon.exit.y}`,
     } satisfies ResidentDungeonGatePlan;
-    const rewards = planRewards(dungeon, floorIndex, options.moodId, options.phoenixArmed === true);
+    const rewards = planRewards(
+      dungeon,
+      floorIndex,
+      options.moodId,
+      options.phoenixArmed === true,
+      heartFloor,
+    );
     const plannedLights = planLightFixtures(
       dungeon,
       lightMode(options.moodId),
@@ -920,6 +936,7 @@ export function deserializeResidentDungeonPlan(serialized: string): ResidentDung
         "fire-supply",
         "cache",
         "abandoned-heart",
+        "route-flask",
         "corridor-flask",
         "room-flask",
         "free-power",

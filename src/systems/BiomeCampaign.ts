@@ -176,7 +176,7 @@ export function biomeCampaignParams(biomeId: BiomeId): DungeonParams {
   };
 }
 
-/** Legacy index in original roster order (kept for floor counts and watchers). */
+/** Legacy index in original roster order (kept for floor counts). */
 export function biomeDifficultyRank(biomeId: BiomeId): number {
   return listBiomeIds().indexOf(biomeId);
 }

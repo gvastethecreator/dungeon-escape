@@ -10,7 +10,7 @@ import {
 import { ResidentDungeonRenderer } from "../src/world/ResidentDungeonRenderer";
 
 describe("resident dungeon plan", () => {
-  test("is deterministic, typed, and JSON-safe for the complete four-map campaign", () => {
+  test("is deterministic, typed, and JSON-safe for the complete four-floor map", () => {
     const first = generateDungeonFloorSet("RDL16-plan-determinism", { roomTarget: 8 }, 4);
     const second = generateDungeonFloorSet("RDL16-plan-determinism", { roomTarget: 8 }, 4);
     const firstPlan = createResidentDungeonPlan(first.floors, undefined, {
@@ -36,10 +36,17 @@ describe("resident dungeon plan", () => {
       ...floor.rewards.freePickups.map((pickup) => pickup.id),
     ]);
     expect(new Set(rewardIds).size).toBe(rewardIds.length);
-    for (const floor of firstPlan.floors) {
-      expect(
-        floor.rewards.freePickups.filter((pickup) => pickup.source === "abandoned-heart"),
-      ).toHaveLength(1);
+    const route = firstPlan.floors.map((floor) =>
+      floor.rewards.freePickups.filter(
+        (p) => p.source === "abandoned-heart" || p.source === "route-flask",
+      ),
+    );
+    expect(route.flat().filter((p) => p.source === "abandoned-heart")).toHaveLength(1);
+    for (const [index, floor] of first.floors.entries()) {
+      const single = createResidentDungeonPlan([floor], undefined, { moodId: "ash" });
+      expect(route[index]).toHaveLength(1);
+      expect(route[index]![0]!.id).toBe(`floor:${index}:pickup:abandoned-heart:0`);
+      expect(single.floors[0]!.rewards.freePickups).toContainEqual(route[index]![0]);
     }
     expect(
       firstPlan.floors.every((floor) =>

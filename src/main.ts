@@ -4049,11 +4049,12 @@ function stepRun(
     }
     // The bell breaks when it releases the field. Its later rings and the Phoenix share that field.
     const spent = worldUpdate.collectedPickup?.kind;
-    if ((spent === "resolve" && !worldUpdate.heartFound) || spent === "annihilation-pulse")
+    if (
+      (spent === "resolve" && !worldUpdate.heartFound) ||
+      spent === "annihilation-pulse" ||
+      spent === "shell-box"
+    )
       itemBreaks.queue(spent);
-    if (itemBreaks.ancient) {
-      if (spent === "shell-box") itemBreaks.queue(spent);
-    }
     if (worldUpdate.chestBite) {
       audio.playerMoment("bite");
       audio.play("enemyAttack", worldUpdate.chestSound?.position);

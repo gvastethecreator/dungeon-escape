@@ -20,6 +20,7 @@ export function renderBiomePicker(
 ): void {
   const maps = CAMPAIGN_ORDER.map(getBiomeIdentity);
   const es = mapLanguage === "es";
+  const lockedLabel = es ? "Mapa bloqueado" : "Locked map";
   const last = menuCorridor.lastPlayed;
   let index = isBiomeUnlocked(playerProfile, last) ? maps.findIndex((m) => m.id === last) : 0;
   const button = document.createElement("button");
@@ -65,18 +66,8 @@ export function renderBiomePicker(
     const locked = !isBiomeUnlocked(playerProfile, map.id);
     const cleared = !!playerProfile.clears[map.id];
     stop.dataset.state = locked ? "locked" : cleared ? "cleared" : "open";
-    const state = locked
-      ? es
-        ? "Bloqueado"
-        : "Locked"
-      : cleared
-        ? es
-          ? "Completado"
-          : "Cleared"
-        : es
-          ? "Disponible"
-          : "Open";
-    stop.title = [i + 1, map.label, state].join(" · ");
+    const state = cleared ? (es ? "Completado" : "Cleared") : es ? "Disponible" : "Open";
+    stop.title = locked ? [i + 1, lockedLabel].join(" · ") : [i + 1, map.label, state].join(" · ");
     stop.setAttribute("aria-label", stop.title);
     stop.onclick = () => {
       const direction = Math.sign(i - index);
@@ -109,7 +100,7 @@ export function renderBiomePicker(
     const name = document.createElement("span");
     name.className = "map-name";
     const text = document.createElement("span");
-    text.textContent = map.label;
+    text.textContent = unlocked ? map.label : lockedLabel;
     name.append(text);
     if (direction) {
       name.classList.add("is-changing");
@@ -125,7 +116,7 @@ export function renderBiomePicker(
     button.classList.remove("is-denied");
     title.replaceChildren(name);
     best.textContent = !unlocked
-      ? (es ? "Bloqueado · Completá " : "Locked · Clear ") + maps[index - 1].label
+      ? (es ? "Completá el mapa " : "Clear map ") + index.toString().padStart(2, "0")
       : seconds
         ? (es ? "Récord personal · " : "Personal best · ") + formatTime(seconds)
         : playerProfile.clears[map.id]

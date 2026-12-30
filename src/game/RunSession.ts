@@ -201,7 +201,7 @@ export function applyWorldUpdate(
   applyPickupSessionEffects(effects, update.collectedPickupKind);
 
   if (update.resolveGain > 0) {
-    if (update.heartFound) session.maxHearts = Math.min(MAX_HEARTS, session.maxHearts + 1);
+    if (update.heartFound && session.maxHearts < MAX_HEARTS) session.maxHearts++;
     session.resolve = Math.min(
       session.maxHearts * HEART,
       session.resolve + heartSteps(update.resolveGain),

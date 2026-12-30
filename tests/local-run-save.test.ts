@@ -144,6 +144,9 @@ describe("local dungeon continue save", () => {
     expect(loaded?.state).toEqual(run);
     expect(loaded?.resume).toEqual(payload);
     expect(canContinueLocalRun(loaded)).toBe(true);
+    const legacy = state({ resolve: 590, maxHearts: 30 });
+    expect(writeLocalRunSave(legacy, storage, 5679, payload, "campaign")).toBe(true);
+    expect(readLocalRunSave(storage)?.state).toEqual(legacy);
   });
 
   test("continues reproducible custom seeds but keeps an Undercroft map with its save", () => {

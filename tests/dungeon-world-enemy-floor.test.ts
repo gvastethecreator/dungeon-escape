@@ -9,6 +9,7 @@ import type { DungeonData } from "../src/dungeon/types";
 import { biomeCampaignParams } from "../src/systems/BiomeCampaign";
 import { getDungeonMood } from "../src/systems/DungeonMood";
 import { DungeonLoadTrace } from "../src/systems/DungeonLoadTrace";
+import { createResidentDungeonPlan } from "../src/world/ResidentDungeonPlan";
 import { PlayRuntime } from "../src/game/PlayRuntime";
 import { DungeonWorld } from "../src/world/DungeonWorld";
 import {
@@ -503,7 +504,10 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
         { roomTarget: 8 },
         4,
       );
-      world.setDungeon(floorSet.floors[0]!, getDungeonMood("ash"));
+      const heartFloor = createResidentDungeonPlan(floorSet.floors).floors.find((floor) =>
+        floor.rewards.freePickups.some((p) => p.source === "abandoned-heart"),
+      )!;
+      world.setDungeon(floorSet.floors[heartFloor.floorIndex]!, getDungeonMood("ash"));
       const handles = enemyInternals(world).staticHandles;
       const hasVisibleMesh = (root: THREE.Object3D): boolean => {
         let visible = false;
@@ -529,7 +533,9 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
       expect(new Set(keys).size).toBe(keys.length);
       expect(
         representatives.every(
-          (pickup) => handles.residentFloors[pickup.floorIndex]?.root.visible === true,
+          (pickup) =>
+            handles.residentFloors.find((floor) => floor.floorIndex === pickup.floorIndex)?.root
+              .visible === true,
         ),
       ).toBe(true);
 

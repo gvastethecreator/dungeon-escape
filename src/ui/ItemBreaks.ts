@@ -38,7 +38,7 @@ function element(parent: HTMLElement, cls: string) {
   return node;
 }
 
-// The medallion and glass flask have no authored cuts. Divide their
+// The shotgun, medallion and glass flask have no authored cuts. Divide their
 // triangles into six sectors in model space. Keep every face, UV, normal
 // and material, including the separate glass, cage and liquid.
 function split(source: THREE.Group) {
@@ -83,7 +83,7 @@ function split(source: THREE.Group) {
   });
 }
 
-function preparePieces(models: ItemModels, kind: Exclude<Breakable, "shotgun">, ancient: boolean) {
+function preparePieces(models: ItemModels, kind: Breakable, ancient: boolean) {
   const sculpted = isAncientItem(kind) && (kind !== "resolve" || ancient);
   const source = models.solid(kind);
   const size = new THREE.Box3().setFromObject(source, true).getSize(new THREE.Vector3());
@@ -219,7 +219,6 @@ export class ItemBreaks {
       leather: 710,
       steel: 460,
     }[material];
-    if (kind === "shotgun") return;
     const id = kind === "resolve" && ancient ? "ancient-heart" : kind;
     let model = this.models.get(id);
     if (!model) {
@@ -258,13 +257,11 @@ export class ItemBreaks {
       [{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.82 }, { opacity: 0 }],
       1550,
     );
-    if ((kind === "phoenix-egg" && !ancient) || kind === "shotgun") {
-      this.draw(kind);
-      return;
-    }
+    this.draw(kind, ancient);
+    // Resurrection and the shotgun jam play their own sounds.
+    if (kind === "phoenix-egg" || kind === "shotgun") return;
     if (kind !== "resolve" && kind !== "annihilation-pulse" && kind !== "shell-box")
       this.audio.playerMoment("break");
-    this.draw(kind, ancient);
     this.onBreak();
     const sound = sounds[material];
     if (sound === "land") this.audio.play(sound);

@@ -4633,8 +4633,10 @@ export class StaticDungeonScene {
     // Rank-scaled free loot + health: harder biomes get more recoverability
     // while the shotgun is shared with the offense chest.
     const loot = floorPlan.rewards;
-    const reward = loot.freePickups.find((pickup) => pickup.source === "abandoned-heart")!;
-    this.addFloorPickup(dungeon, heart, "resolve", reward.id, true);
+    const reward = loot.freePickups.find(
+      (pickup) => pickup.source === "abandoned-heart" || pickup.source === "route-flask",
+    )!;
+    this.addFloorPickup(dungeon, heart, "resolve", reward.id, reward.source === "abandoned-heart");
     const healthRooms = rankedRooms.filter((room) => !keyRoomSet.has(room));
     for (const [index, depth] of loot.healthDepths.entries()) {
       placeChest("resolve", depth, 29, loot.healthChestIds[index]);

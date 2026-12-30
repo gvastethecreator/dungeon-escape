@@ -6,7 +6,7 @@ Open Measure and choose Copy load log to share slow loads from the current tab. 
 
 The simulation continues unless you choose Pause. Step advances one 1/60 s tick. Free camera leaves the body in place. Fly moves the body. Use movement and look controls, jump to climb, slide to descend and run to accelerate. Switch off to walk again.
 
-Development and code-verification builds include tools. Production excludes them by default. Set `DUNGEON_DEBUG=1` for a local playable production build or `DUNGEON_DEBUG=0` to exclude them. A session using tools remains unranked until reload and stops writing local run saves.
+Run `bun run build:play` for a local playable build with F1 in `.scratch/build/play`. Serve that directory on localhost. The public `bun run build` always excludes the tools from `dist`. Development and code-verification builds include them unless `DUNGEON_DEBUG=0`. A session using tools remains unranked until reload and stops writing local run saves.
 
 ## Automation
 

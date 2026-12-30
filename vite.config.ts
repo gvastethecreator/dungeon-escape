@@ -48,9 +48,7 @@ export default defineConfig(({ mode }) => {
   return {
     define: {
       "import.meta.env.DUNGEON_DEBUG": JSON.stringify(
-        process.env.DUNGEON_DEBUG === undefined
-          ? mode === "development" || codeVerification
-          : process.env.DUNGEON_DEBUG === "1",
+        (mode === "development" || codeVerification) && process.env.DUNGEON_DEBUG !== "0",
       ),
     },
     plugins: [localLeaderboardApi(), runtimeAssets],

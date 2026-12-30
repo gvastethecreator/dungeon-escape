@@ -142,6 +142,15 @@ describe("RunSession applyWorldUpdate", () => {
     applyWorldUpdate(session, quest, emptyUpdate({ resolveGain: 30, heartFound: true }));
     expect(session.maxHearts).toBe(6);
     expect(session.resolve).toBe(120);
+    for (let i = 0; i < 12; i++)
+      applyWorldUpdate(session, quest, emptyUpdate({ resolveGain: 30, heartFound: true }));
+    expect(session.maxHearts).toBe(17);
+    expect(session.resolve).toBe(340);
+    session.maxHearts = 30;
+    session.resolve = 590;
+    applyWorldUpdate(session, quest, emptyUpdate({ resolveGain: 30, heartFound: true }));
+    expect(session.maxHearts).toBe(30);
+    expect(session.resolve).toBe(600);
   });
 
   test("emits the time-freeze pickup feedback without changing health", () => {
