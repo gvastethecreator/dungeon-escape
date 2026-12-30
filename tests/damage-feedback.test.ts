@@ -202,17 +202,18 @@ describe("damage feedback — HUD markup and styles", () => {
   });
 
   const causes = ["fire", "ice", "toxin", "goblin", "imp", "ghost", "white-eyed-shadow", "spikes"];
-  test.each([...causes, "spider"])(
-    "%s and any other effect outlive a change of motion without a trace",
-    (first) => {
+  test.each([...causes, "spider"].flatMap((cause) => [0, 1].map((half) => [cause, half] as const)))(
+    "%s and any other effect outlive a change of motion without a trace (%i)",
+    (first, half) => {
       const film = new HurtFilm();
       const { width, height } = film.texture.image;
       const floor = (cause: string) => ["fire", "ice", "toxin"].includes(cause);
       for (const [n, second] of [...causes, "spider"].entries()) {
+        if (n % 2 !== half) continue;
         const state = new HurtState();
         const hz = 144;
         // Seconds: the mode turns, the other effect starts, the mode turns back.
-        const turn = [0.3, 0.42, 0.6][n % 3]!;
+        const turn = [0.28, 0.35, 0.45][n % 3]!;
         const start = turn + [0, 0.05, 0.12][Math.floor(n / 3)]!;
         const back = start + [0.2, 0.1][n % 2]!;
         const at = (seconds: number) => Math.round(seconds * hz);
@@ -257,6 +258,8 @@ describe("damage feedback — HUD markup and styles", () => {
             expect([second, i, lit]).toEqual([second, i, 0]);
           if (i === at(turn) || i === at(back))
             expect(Math.abs(total - sum) / peak).toBeLessThan(0.12);
+          // A cause that lasts never dims while the glass passes from one mode to the other.
+          if (kind && i > at(turn)) expect((sum - total) / peak).toBeLessThan(0.12);
           before = now;
           sum = total;
         }

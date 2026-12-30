@@ -229,7 +229,7 @@ export class HurtFilm extends Film {
     for (const layer of [liquid, flame, flare, mist, frost]) layer.scaleX = this.scaleX;
     if (active) {
       const turn = s.reduced !== this.reduced;
-      if (turn) this.turn(s.reduced);
+      if (turn) this.turn(s);
       this.pour(s, dt, turn);
       // The picture waits for a fire that lasts to take shape behind it.
       if (!flame.settling) this.turned = min(1, this.turned + dt / TURN);
@@ -272,8 +272,10 @@ export class HurtFilm extends Film {
    * Motion was reduced or allowed again. No layer carries its marks over: what the
    * glass shows dissolves as a picture and only causes that still last start anew.
    */
-  private turn(reduced: boolean) {
-    this.reduced = reduced;
+  private turn(s: HurtState) {
+    this.reduced = s.reduced;
+    // A blow that is still landing lands anew.
+    if (s.age < 0.1) this.lastHit = -1;
     this.past = this.lastHit;
     this.turned = 1;
     this.wipe();
@@ -291,10 +293,10 @@ export class HurtFilm extends Film {
     for (let k = 0; k < data.length; k += 4) {
       const old = photo[k + 3]! * (1 - turned),
         sum = old + data[k + 3]! * turned;
+      data[k + 3] = sum;
       if (sum <= 0) continue;
       const f = old / sum;
       for (let c = k; c < k + 3; c++) data[c] = data[c]! + (photo[c]! - data[c]!) * f;
-      data[k + 3] = sum;
     }
   }
 
