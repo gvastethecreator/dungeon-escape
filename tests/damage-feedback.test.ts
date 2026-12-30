@@ -157,6 +157,24 @@ describe("damage feedback — HUD markup and styles", () => {
         run(150, false);
         expect(film.params.x).toBe(0);
       }
+    // Motion comes back while a still shape fades. It must not light up again.
+    for (const cause of ["fire", "imp", "ghost"] as const) {
+      const state = new HurtState();
+      if (cause !== "fire") state.hit("enemy", 16, cause, 1, 0, 0);
+      // A burn lasts longer than a gust, so it starts to fade later.
+      const back = cause === "fire" ? 66 : 44;
+      let last = Infinity;
+      for (let i = 0; i < 200; i++) {
+        state.step(1 / 60, cause === "fire" && i < 16 ? "fire" : null, false, i < back, () => {});
+        film.update(state, true);
+        if (i < back - 8) continue;
+        let glow = 0;
+        if (film.params.x) for (let k = 3; k < film.data.length; k += 4) glow += film.data[k]!;
+        expect(glow).toBeLessThanOrEqual(last * 1.05);
+        last = glow;
+      }
+      expect(last).toBe(0);
+    }
     film.texture.dispose();
   });
 
