@@ -124,6 +124,143 @@ describe("damage feedback — HUD markup and styles", () => {
     film.texture.dispose();
   });
 
+  test("gas and frost keep the aim clear, go away and hold still with motion reduced", () => {
+    const film = new HurtFilm();
+    const { width, height } = film.texture.image;
+    const hazards = { fire: "fire", ice: "ice" } as const;
+    for (const cause of ["fire", "ice", "imp", "ghost", "white-eyed-shadow"] as const)
+      for (const reduced of [false, true]) {
+        const state = new HurtState();
+        const kind = cause === "fire" || cause === "ice" ? hazards[cause] : null;
+        if (!kind) state.hit("enemy", 16, cause, 1, 0, 0);
+        const run = (frames: number, on: boolean) => {
+          for (let i = 0; i < frames; i++) {
+            state.step(1 / 60, on ? kind : null, false, reduced, () => {});
+            film.update(state, true);
+          }
+        };
+        const shape = () => {
+          const cells: number[] = [];
+          for (let i = 0; i < width * height; i++) if (film.data[i * 4 + 3]! > 90) cells.push(i);
+          return cells;
+        };
+        run(kind ? 50 : 12, true);
+        const first = shape();
+        run(8, true);
+        const second = shape();
+        expect(first.length).toBeGreaterThan(400);
+        const inAim = (i: number) =>
+          Math.abs((i % width) - width / 2) < width * 0.1 &&
+          Math.abs(Math.floor(i / width) - height / 2) < height * 0.12;
+        expect([...first, ...second].some(inAim)).toBe(false);
+        if (reduced) expect(second).toEqual(first);
+        run(150, false);
+        expect(film.params.x).toBe(0);
+      }
+    film.texture.dispose();
+  });
+
+  test("spikes rise from below and stop short of the aim, whatever their shape", () => {
+    const film = new HurtFilm();
+    const { width } = film.texture.image;
+    for (let seed = 0; seed < 12; seed++) {
+      const state = new HurtState();
+      state.seed = seed * 7;
+      state.hit("spikes", 20, null, 0, 0, 0);
+      for (let i = 0; i < 8; i++) {
+        state.step(1 / 60, null, false, false, () => {});
+        film.update(state, true);
+      }
+      let aim = 0;
+      for (let y = 66; y < 158; y++)
+        for (let x = 164; x < 220; x++) aim += +(film.data[(y * width + x) * 4 + 3]! > 90);
+      expect(aim).toBe(0);
+    }
+    film.texture.dispose();
+  });
+
+  test("a still flame or mist that fades never lights up again when motion returns", () => {
+    const film = new HurtFilm();
+    for (const cause of ["fire", "imp", "ghost"] as const) {
+      const state = new HurtState();
+      if (cause !== "fire") state.hit("enemy", 16, cause, 1, 0, 0);
+      // A burn lasts longer than a gust, so it starts to fade later.
+      const back = cause === "fire" ? 66 : 44;
+      let last = Infinity;
+      for (let i = 0; i < 200; i++) {
+        state.step(1 / 60, cause === "fire" && i < 16 ? "fire" : null, false, i < back, () => {});
+        film.update(state, true);
+        if (i < back - 8) continue;
+        let glow = 0;
+        if (film.params.x) for (let k = 3; k < film.data.length; k += 4) glow += film.data[k]!;
+        expect(glow).toBeLessThanOrEqual(last * 1.05);
+        last = glow;
+      }
+      expect(last).toBe(0);
+    }
+    film.texture.dispose();
+  });
+
+  const causes = ["fire", "ice", "toxin", "goblin", "imp", "ghost", "white-eyed-shadow", "spikes"];
+  test.each(causes.map((cause, n) => [cause, n] as const))(
+    "%s parts around the hearts and the notices and keeps the rest of its paint",
+    (cause, n) => {
+      const hearts = [0.05, 0.88, 0.22, 0.94] as const;
+      const notice = [0.8, 0.8, 0.96, 0.93] as const;
+      const aspect = [16 / 9, 21 / 9, 390 / 844][n % 3]!;
+      const film = new HurtFilm();
+      const bare = new HurtFilm();
+      const state = new HurtState();
+      const floor = n < 3 ? (cause as "fire" | "ice" | "toxin") : null;
+      film.seatLife(hearts);
+      let hidden = 0;
+      for (let i = 0; i < 28; i++) {
+        if (!floor && i % 5 === 0 && i < 20) {
+          const [x, z] = [
+            [-0.7, 1],
+            [0, -1],
+            [-1, -0.7],
+            [0.8, 1],
+          ][i / 5]!;
+          state.hit(
+            cause === "spikes" ? cause : "enemy",
+            20,
+            cause === "spikes" ? null : cause,
+            x!,
+            z!,
+            0,
+          );
+        }
+        // The notice arrives in the middle of the effect.
+        if (i === 8) film.seats = [notice];
+        state.step(1 / 60, floor, true, false, () => {});
+        film.update(state, true, aspect);
+        bare.update(state, true, aspect);
+        const { width, height } = film.texture.image;
+        for (const [seat, from] of [
+          [hearts, 0],
+          [notice, 8],
+        ] as const) {
+          if (i < from) continue;
+          for (let y = Math.floor(seat[1] * height); y < seat[3] * height; y++)
+            for (let x = Math.floor(seat[0] * width); x < seat[2] * width; x++) {
+              const k = 4 * (y * width + x) + 3;
+              if (film.data[k]!) throw new Error(`${cause} covers ${x},${y} at ${i}`);
+              if (bare.data[k]! > 60) hidden++;
+            }
+        }
+        // Away from the instruments nothing changes. The upper half holds none.
+        const half = 4 * width * (height / 2);
+        expect(Buffer.compare(film.data.subarray(0, half), bare.data.subarray(0, half))).toBe(0);
+      }
+      if (cause !== "toxin") expect(hidden).toBeGreaterThan(0);
+      film.seatLife(null);
+      expect(film.life.z).toBeLessThan(0);
+      film.texture.dispose();
+      bare.texture.dispose();
+    },
+  );
+
   test("a left hit uploads its marks away from the aim point, even with motion reduced", async () => {
     const film = new HurtFilm();
     const state = new HurtState();

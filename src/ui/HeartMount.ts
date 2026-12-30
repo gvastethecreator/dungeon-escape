@@ -1,13 +1,18 @@
-import { ROW_HEIGHT, ROW_WIDTH } from "./HeartArt";
+import { HEIGHT, PER_ROW, PITCH, ROW_GAP, ROW_HEIGHT, ROW_WIDTH } from "./HeartArt";
 import * as THREE from "three";
 import type { FirstPersonMotion } from "../player/FirstPersonMotion";
 import { applyPovLensNdc } from "../systems/BodycamOptics";
 import type { HurtState } from "../systems/HurtState";
+import type { Seat } from "../systems/HurtFilm";
 
 // The map overlay and the lit in-world row share one pixel canvas.
 export class HeartMount {
   readonly mesh;
   readonly texture;
+  /** Hearts in the row, spent or not. */
+  count = 0;
+  /** The place of the hearts on the canvas while they rest, or nothing when hidden. */
+  seat: Seat | null = null;
   private readonly grid = new THREE.Vector4();
   private readonly lensScratch = { x: 0, y: 0 };
   private lens = -1;
@@ -57,6 +62,7 @@ export class HeartMount {
   ) {
     const mesh = this.mesh;
     mesh.visible = visible && !this.onPaper;
+    this.seat = null;
     if (!mesh.visible) return;
     // A little transmitted light keeps the blood readable in shadow. Lambert
     // adds the same local lights that fall on the gloves and shotgun.
@@ -79,11 +85,19 @@ export class HeartMount {
       hit * 3;
     const width = Math.round(height * camera.aspect);
     const pixel = Math.min(Math.max(1, Math.round(height / 360)), (width * 0.55) / ROW_WIDTH);
-    const left =
-      Math.round(
-        Math.max(width * 0.045, width / 2 - height * 0.86) / pixel + dx * motion.motionScale,
-      ) * pixel;
+    const rest = Math.max(width * 0.045, width / 2 - height * 0.86);
+    const left = Math.round(rest / pixel + dx * motion.motionScale) * pixel;
     const bottom = Math.round((height * 0.06) / pixel + dy * motion.motionScale) * pixel;
+
+    const from = (rest + 8 * pixel) / width;
+    const to = from + (Math.min(this.count, PER_ROW) * PITCH * pixel) / width;
+    const tall = HEIGHT + (this.count > PER_ROW ? ROW_GAP : 0);
+    this.seat = [
+      reflected ? 1 - to : from,
+      0.94 - (tall * pixel) / height,
+      reflected ? 1 - from : to,
+      0.94,
+    ];
 
     // Mirror the texture, keeping the same winding and render pipeline.
     const origin = reflected ? width - left - ROW_WIDTH * pixel : left;

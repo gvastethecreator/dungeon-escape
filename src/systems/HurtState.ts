@@ -57,7 +57,6 @@ function approach(level: number, match: boolean, rise: number, tail: number, dt:
 }
 
 export class HurtState extends HitMark {
-  readonly previous = new HitMark();
   sprayAge = 2;
   spraySeed = 0;
   spray?: { dark: number; bright: number; mist: number };
@@ -84,12 +83,6 @@ export class HurtState extends HitMark {
       this.tick = 0.42 + 0.58 * sat(amount / 8);
       if (voice == null) return;
     }
-    const last = this.previous;
-    last.source.copy(this.source);
-    last.age = this.age;
-    last.strength = this.strength;
-    last.contact = this.contact;
-    last.seed = this.seed;
     this.seed = (this.seed + 131) & 4095;
     this.contact = kind === "spikes" && voice == null ? "spikes" : woundFor(voice);
     this.age = 0;
@@ -103,7 +96,6 @@ export class HurtState extends HitMark {
     if (this.contact === "bite")
       this.seed =
         (this.seed + Math.round(73 * this.clock + 311 * this.source.x + 19 * amount)) & 4095;
-    if (last.source.dot(this.source) > 0.8) last.age = MARK_LIFE;
   }
 
   get kick() {
@@ -138,7 +130,6 @@ export class HurtState extends HitMark {
     this.clock += dt;
     this.age += dt;
     this.sprayAge += dt;
-    this.previous.age += dt;
     this.tick = sat(this.tick - dt * 2.6);
     this.fire = approach(this.fire, kind === "fire", 0.32, 1.42, dt);
     const poisoned = residue || kind === "toxin";

@@ -23,6 +23,18 @@ export function cloud(x: number, y: number, size: number, seed: number) {
   return top + (at(0, 1) + (at(1, 1) - at(0, 1)) * a - top) * b;
 }
 
+/** Lay one translucent pixel over what the glass already shows. */
+export function blend(data: Uint8Array, k: number, r: number, g: number, b: number, a: number) {
+  const was = (data[k + 3]! / 255) * (1 - a);
+  const sum = a + was;
+  if (sum <= 0) return;
+  const f = a / sum;
+  data[k] = data[k]! + (r - data[k]!) * f;
+  data[k + 1] = data[k + 1]! + (g - data[k + 1]!) * f;
+  data[k + 2] = data[k + 2]! + (b - data[k + 2]!) * f;
+  data[k + 3] = 255 * sum;
+}
+
 /** Pigment from the thin, lit film to the deepest pool. `pace` is how freely it runs. */
 export interface Matter {
   tones: readonly [number, number, number, number, number];
@@ -72,7 +84,7 @@ function room(x: number, y: number) {
   return smooth(u * u * u * u + v * v * v * v, 1, 2.1);
 }
 /** Cells around the aim and the enemy in front. Nothing is ever laid here. */
-const shut = new Uint8Array(W * H);
+export const shut = new Uint8Array(W * H);
 for (let i = 0; i < shut.length; i++) shut[i] = +(room(i % W, floor(i / W)) < 0.1);
 
 /** Shading by height, sampled once: how dark, how thin at the lip and how opaque. */
@@ -580,20 +592,9 @@ export class LiquidFilm {
         const k = 3 * ((ink[i]! * TONES + tone) * STEPS_DRY + dry);
         const fade = age + speck * 0.14;
         const a = lookCover[look]! * (fade < 0.66 ? 1 : 1 - smooth(fade, 0.66, 0.98));
-        this.blend(data, i * 4, shade[k]!, shade[k + 1]!, shade[k + 2]!, a);
+        blend(data, i * 4, shade[k]!, shade[k + 1]!, shade[k + 2]!, a);
       }
     // Leave the scratch heights empty for the next frame.
     for (let y = y0; y <= y1; y++) cap.fill(0, y * W + x0, y * W + x1 + 1);
-  }
-
-  private blend(data: Uint8Array, k: number, r: number, g: number, b: number, a: number) {
-    const was = (data[k + 3]! / 255) * (1 - a);
-    const sum = a + was;
-    if (sum <= 0) return;
-    const f = a / sum;
-    data[k] = data[k]! + (r - data[k]!) * f;
-    data[k + 1] = data[k + 1]! + (g - data[k + 1]!) * f;
-    data[k + 2] = data[k + 2]! + (b - data[k + 2]!) * f;
-    data[k + 3] = 255 * sum;
   }
 }
