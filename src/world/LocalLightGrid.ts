@@ -687,10 +687,9 @@ export class LocalLightGrid {
     }
     if (sun && sun.radiance > 0) {
       const p = sun.light;
-      this.color.setHex(0xffc778);
-      this.spill(dungeon, tile, p, 5.3, 32 * sun.radiance);
-      this.local(p, 28 * sun.radiance, Math.hypot(p.x - viewer.x, p.z - viewer.z), 5.6);
-      air?.add(p, this.color, 0.72 * sun.radiance, 1.48, 2.4 * sun.radiance, 3.4);
+      this.color.setHex(0xffe6ad);
+      this.spill(dungeon, tile, p, 1.28, 1.8 * sun.radiance);
+      this.local(p, 0.72 * sun.radiance, Math.hypot(p.x - viewer.x, p.z - viewer.z), 1.28);
     }
     if (mirrorRemaining > 0) {
       // The cold reflection follows the player, using one of the local lights.

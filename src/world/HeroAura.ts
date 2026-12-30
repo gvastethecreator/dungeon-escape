@@ -1,7 +1,6 @@
 import { PowerWake } from "./PowerWake";
 import * as THREE from "three";
 import { MOBILITY_BOOST_DURATION_SECONDS } from "../game/MobilityBoost";
-import { LUMINOUS_WARD_DURATION_SECONDS } from "../game/LuminousWard";
 import { FRENZY_CURSE_DURATION_SECONDS } from "../game/FrenzyCurse";
 import type { ControllerState } from "../player/FirstPersonController";
 import type { DungeonWorld } from "./DungeonWorld";
@@ -301,7 +300,6 @@ export class HeroAura {
     this.mesh.visible = false;
     if (!p) return;
     const speed = world.mobilityBoostRemaining;
-    const ward = world.luminousWardRemaining;
     const rage = world.frenzyCurseRemaining;
     const egg = world.isPhoenixArmed;
     const rescue = world.phoenixAge;
@@ -335,10 +333,6 @@ export class HeroAura {
         this.travel = this.next = 0;
         for (const trail of this.trail) trail.life = 0;
       }
-    }
-    if (ward) {
-      const light = strength(ward, LUMINOUS_WARD_DURATION_SECONDS, reduced);
-      this.addLight(sun, light * 1.18);
     }
     if (rage) {
       const t = (FRENZY_CURSE_DURATION_SECONDS - rage) * motion;

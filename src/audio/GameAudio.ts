@@ -11,7 +11,6 @@ import { biomeFloor, type FootstepSurface } from "./FootstepSurface";
 import type { MusicTrack } from "./AudioMusicPolicy";
 import { SHOTGUN_PELLET_TRAVEL_SECONDS, SHOTGUN_PUMP_SOUND_DELAY } from "../game/Shotgun";
 import { PACE } from "../game/PaceTuning";
-import { WORLD_TILE_SIZE } from "../world/WorldMetrics";
 import { isSupply, type Supply } from "../game/ItemRules";
 import {
   audioAssetCount,
@@ -104,7 +103,6 @@ interface Voice {
   panner?: PannerNode;
   balance?: StereoPannerNode;
   filter?: BiquadFilterNode;
-  sweep?: BiquadFilterNode;
   dry?: GainNode;
   wet?: GainNode;
 }
@@ -468,17 +466,6 @@ export class GameAudio {
     hard: boolean;
   }) {
     if (!this.context || this.muted || this.paused) return;
-    // Solar spray can land nearly four metres from the victim. Give the wave
-    // priority over generic splashes in the first two tiles of the sweep.
-    for (const voice of this.voices) {
-      if (
-        voice.id === "sun-strike" &&
-        voice.point &&
-        this.context.currentTime - voice.startedAt < 0.4 &&
-        Math.hypot(position.x - voice.point.x, position.z - voice.point.z) < 2 * WORLD_TILE_SIZE
-      )
-        return;
-    }
     const id = hard ? "ice-tick" : "hurt-slime";
     if (this.buffers.has(id)) {
       const impact = this.playAsset(id, position, wall ? 0.71 : 0.44);
@@ -943,7 +930,7 @@ export class GameAudio {
         void this.ensureAsset(`release-${kind}`);
       }
     } else if (this.sustained.has(kind)) {
-      // Keep the expiry bell out of the descent and the evaporation.
+      // Keep the expiry bell out of the strike.
       if (kind === "luminous-ward" && seconds > 0)
         for (const voice of this.voices) if (voice.id.startsWith("sun-")) return;
       this.sustained.delete(kind);
@@ -2015,21 +2002,10 @@ export class GameAudio {
     // Follow simulation edges. A lost target can cancel either cue without a strike.
     for (const voice of this.voices)
       if (voice.id === "sun-charge" || voice.id === "sun-fall") this.fade(voice);
-    this.applyMix();
-    if (phase !== "idle") this.playAsset(phase === "charge" ? "sun-charge" : "sun-fall");
-  }
-
-  // Either cue can arrive first. Lift only the direct sear through the report
-  // and pump, leaving the pressure transient, room and spoken lines alone.
-  private revealSweep(sun: Voice, shot: Voice): void {
-    if (!sun.sweep || shot.id !== "shotgun-fire" || shot.gain.gain.value < 0.2) return;
-    const start = Math.max(sun.startedAt, shot.startedAt);
-    if (start - sun.startedAt >= 0.34) return;
-    const presence = sun.sweep.gain;
-    presence.setValueAtTime(0, start);
-    presence.linearRampToValueAtTime(10, start + 0.065);
-    presence.setValueAtTime(10, sun.startedAt + 0.56);
-    presence.linearRampToValueAtTime(0, sun.startedAt + 0.92);
+    if (phase === "charge")
+      this.playAsset("sun-charge", undefined, 0.32, 0, { offset: 0.025, duration: 0.22, rate: 1 });
+    if (phase === "fall")
+      this.playAsset("sun-fall", undefined, 0.23, 0, { offset: 0.01, duration: 0.18, rate: 1 });
   }
 
   private lastRupture = -Infinity;
@@ -2061,13 +2037,18 @@ export class GameAudio {
       if (!spectral) this.playAsset("land", sound, 0.65, 0.027);
     }
     if (sound.kind === "sunlight") {
-      // The wave stays on the stone after the victim disappears. Its hiss
-      // replaces the ordinary death cry and must never follow a reused actor.
-      this.playAsset("sun-strike", {
-        x: sound.x,
-        y: this.frame.space?.floorY ?? sound.y,
-        z: sound.z,
-      });
+      // Skip the opening thump and leave the hiss fixed at the contact point.
+      this.playAsset(
+        "sun-strike",
+        {
+          x: sound.x,
+          y: this.frame.space?.floorY ?? sound.y,
+          z: sound.z,
+        },
+        0.49,
+        0,
+        { offset: 0.065, duration: 1.22, rate: 1 },
+      );
       return;
     }
     if (sound.kind === "warning") {
@@ -2313,7 +2294,6 @@ export class GameAudio {
         id === "shotgun-fire" ||
         id === "gate-open" ||
         id === "pickup-key-v2" ||
-        id === "sun-strike" ||
         id.startsWith("power-")) &&
       this.outputLevel(asset.group) > 0
     ) {
@@ -2380,7 +2360,12 @@ export class GameAudio {
       // and the second mechanical noise well after the report.
       gain.gain.setValueAtTime(gain.gain.value, when + 0.135);
       gain.gain.linearRampToValueAtTime(0, when + 0.245);
-      for (const active of this.voices) this.revealSweep(active, voice);
+    } else if (id === "sun-strike") {
+      const level = gain.gain.value;
+      gain.gain.setValueAtTime(0, when);
+      gain.gain.linearRampToValueAtTime(level, when + 0.025);
+      gain.gain.setValueAtTime(level, when + 0.84);
+      gain.gain.linearRampToValueAtTime(0, when + 1.21);
     }
     this.voices.add(voice);
     if (id === "player-boots" || (id === "dash" && take)) this.footing = voice;
@@ -2409,13 +2394,7 @@ export class GameAudio {
       this.place(voice, true);
       gain.connect(voice.filter).connect(panner);
       panner.connect(voice.dry);
-      if (id === "sun-strike") {
-        voice.sweep = context.createBiquadFilter();
-        voice.sweep.type = "highshelf";
-        voice.sweep.frequency.value = 1400;
-        for (const active of this.voices) this.revealSweep(voice, active);
-        voice.dry.connect(voice.sweep).connect(this.spatialOutput(destination));
-      } else voice.dry.connect(this.spatialOutput(destination));
+      voice.dry.connect(this.spatialOutput(destination));
       if (room)
         panner.connect(voice.wet).connect(room.send(asset.group, this.outputLevel(asset.group)));
     } else if (take?.pan !== undefined) {
@@ -2494,7 +2473,6 @@ export class GameAudio {
       source.disconnect();
       gain.disconnect();
       voice.filter?.disconnect();
-      voice.sweep?.disconnect();
       voice.panner?.disconnect();
       voice.balance?.disconnect();
       voice.dry?.disconnect();
@@ -2525,12 +2503,6 @@ export class GameAudio {
     return this.nearestAnchor(this.frame.enemies, maxDistance) as EnemyAudioAnchor | null;
   }
 
-  private get sunDuck(): number {
-    if (this.paused || !this.effectsVolume || !this.groupLevels.sfx) return 1;
-    if (this.sunPhase === "fall") return 0.18;
-    return this.sunPhase === "charge" ? 0.48 : 1;
-  }
-
   private applyMix(): void {
     const context = this.context;
     const master = this.master;
@@ -2547,7 +2519,7 @@ export class GameAudio {
       const active = gate === gain || !this.paused;
       const level = group === "music" && this.musicMuted ? 0 : this.outputLevel(group);
       const bed = group === "music" || group === "ambience";
-      const attack = this.blastDucks(group) || (bed && this.sunDuck < 1);
+      const attack = this.blastDucks(group);
       gain.gain.setTargetAtTime(
         level,
         now,
@@ -2580,12 +2552,8 @@ export class GameAudio {
               : this.effectsVolume;
     const bed = group === "music" || group === "ambience";
     const duck = this.blastDucks(group) ? 0.32 : this.duckUntil && bed ? 0.66 : 1;
-    const attenuation = bed ? Math.min(this.sunDuck, duck) : duck;
     return (
-      this.groupLevels[group] *
-      preference *
-      attenuation *
-      (group === "ambience" && this.hunted ? 0.63 : 1)
+      this.groupLevels[group] * preference * duck * (group === "ambience" && this.hunted ? 0.63 : 1)
     );
   }
 }

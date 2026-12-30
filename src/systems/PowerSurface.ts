@@ -167,15 +167,6 @@ const worldSurface = (glsl: boolean) => /* glsl */ `
     float wall = (1.0-smoothstep(0.006,0.022,min(joint.x,joint.y)))*smoothstep(0.08,0.2,h);
     float masonry = max(paving,wall);
     ${glsl ? "#ifndef ENTRY" : ""}
-    if(blessings[0].w>=0.0){
-      float age=blessings[0].w;
-      vec3 delta=world-blessings[0].xyz;
-      float strike=smoothstep(.0,.16,age)*(1.0-smoothstep(.18,.83,age));
-      float hit=exp(-abs(age-.17)*22.0);
-      float glow=(strike*.49+hit*.39)*drift/(1.0+dot(delta,delta)*.32);
-      float gleam=step(.52,fiber)*.35;
-      lit+=gold*(glow*rock*(.4+gleam)+.047*hit*relief*drift*exp(-dot(delta,delta)*.12));
-    }
     // Magma fills the joints before a discharge tears through them.
     if(blessings[1].w>=0.0 && fire<0.0){
       float t = blessings[1].w;

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { loadModel } from "./LoadModel";
 
 // Meshy Ancient Solar Reliquary. Both faces are baked from the dense
-// sculpt onto the reduced mesh. Share the atlas across the chest and HUD.
+// sculpt onto the reduced mesh. Share the atlas across pickups.
 const { scene } = await loadModel("/assets/models/sun-blessing.glb");
 const source = scene.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
 

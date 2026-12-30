@@ -1,7 +1,7 @@
 import type { PlayWorldLoadOptions } from "../game/PlayRuntime";
 import type { GateRhythm } from "./GateRhythm";
 import { blockedAtHole } from "./LightOcclusion";
-import { FOREGROUND_RADIUS, solarSpray } from "./PowerDeath";
+import { FOREGROUND_RADIUS } from "./PowerDeath";
 import type { ControllerState, ControllerUpdate } from "../player/FirstPersonController";
 import { ancientBreakSample } from "./AncientItems";
 import { lightForPickup } from "./PickupLight";
@@ -1398,7 +1398,6 @@ export class DungeonWorld {
       );
       if (victim) {
         this.enemySound(victim, "sunlight");
-        solarSpray(this, victim, enemyPlayer);
         activeEnemyRuntime.defeat(victim);
       }
     }
@@ -2214,7 +2213,6 @@ export class DungeonWorld {
       this.staticScene.sight.restore();
       return;
     }
-    this.sunBlessing?.place(camera, this.powers.luminousWardSeconds, this.reducedMotion);
     this.gateRoot?.userData.tunnel.project(camera.position, this.gateRoot, body);
     this.staticScene.sight.update(d, camera, this.tileSize, this.activeEnemyRuntime);
   }

@@ -138,9 +138,9 @@ Non-pickup cues normally need 12 seconds since the last line. Shotgun kills, reb
 
 The player bank packs stone, water, ice, metal, sand, moss and carpet in that order. Each set has four 200 ms slots with 180 ms of close boot, strap and buckle. Odd multiples of π in the controller stride plant the right foot. Travel speed sets weight and pitch. Stairs follow the passage contact signal. A landing takes priority over the next close step. Sliding has one short onset that stops when contact or travel ends. Missed contacts never play after a late decode.
 
-The sun blessing uses one continuous edit of two ElevenLabs Sound Effects v3 recordings. The map queue preloads three cuts. Target lock starts `sun-charge`, then `sun-fall` takes over at 195 ms. Only confirmed `sunlight` starts `sun-strike` at 330 ms. It sweeps along the floor at the victim's position and evaporates over 1.42 seconds. Losing the target fades the approach. The first two cues lower music and ambience while preserving master and effects settings. The Foley script leaves the player bank and solar recordings intact.
+The sun blessing reuses three cuts of two ElevenLabs Sound Effects v3 recordings. The map queue preloads all three. A quiet `sun-charge` starts on the target tile and `sun-fall` takes over at 195 ms. Losing the target fades the approach. Only confirmed `sunlight` starts `sun-strike` at 330 ms. Playback skips the first 65 ms and fades the hiss at the point of contact over the last part of the 1.22 second cut. Music and ambience stay at their usual levels. The Foley script leaves the player bank and solar recordings intact.
 
-The expiry bell waits for the active wave to finish while the blessing is still running. The mixer suppresses generic fluid sounds within two tiles of the sear for its first 400 ms. Fluid contacts carry no source ID. Weapon cues keep their own timing.
+The expiry bell waits for active solar sounds to finish while the blessing is still running. Weapon cues and fluid contacts keep their own timing.
 
 Fire Shells add one `hurt-fire` ignition at the muzzle and one `release-hand-torch` crackle at pellet arrival (100 ms). Both follow the voice attenuation in Inferno. The pump starts at 220 ms and the casing lands at 1130 ms. The ground effect has no audio loop.
 

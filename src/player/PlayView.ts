@@ -229,13 +229,10 @@ export class PlayView {
     const dim = THREE.MathUtils.smoothstep(omens.elements[3]!, 0, 0.64);
     const power = this.ports.povPost.power;
     const mirror = power.afflictions.elements[11]!;
-    const catchImpact = recoil(power.blessings.elements[3]! - 0.12);
     const crossing = recoil(mirror - 0.23) + recoil(mirror - MIRROR_CURSE_DURATION_SECONDS);
-    if (!frame.reducedMotion && handsActive)
-      this.ports.camera.position.y -= 0.075 * catchImpact + 0.044 * crossing;
+    if (!frame.reducedMotion && handsActive) this.ports.camera.position.y -= 0.044 * crossing;
     const dip =
       weight +
-      0.095 * catchImpact +
       0.12 * crossing +
       0.115 * recoil(fire - 1) +
       0.074 * (recoil(ice) + recoil(ice - 10));

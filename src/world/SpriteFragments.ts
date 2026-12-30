@@ -11,7 +11,7 @@ const bevel = 0.043;
 
 // Shared edges tessellate the pose exactly during the hold. On release each
 // cell splits into a tented front and back around the same ragged perimeter.
-function fracture(cols: number, rows: number, slash = 0) {
+export function fracture(cols: number, rows: number, slash = 0) {
   const points = Array.from({ length: (cols + 1) * (rows + 1) }, (_, i) => {
     const x = i % (cols + 1),
       y = Math.floor(i / (cols + 1));

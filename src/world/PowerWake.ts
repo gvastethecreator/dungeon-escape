@@ -17,7 +17,6 @@ function effect(
 const signs = {
   mobility: effect(0xffd992, "wing", (w) => w.mobilityBoostRemaining),
   clarity: effect(0xffc16a, "shard", (w) => w.fogClearRemaining),
-  "luminous-ward": effect(0xffcd55, "shard", (w) => w.luminousWardRemaining),
   "cull-brand": effect(0xd38fff, "thorn", (w) => w.cullBrandRemaining),
   "annihilation-pulse": effect(0xff8c39, "shard", (w) => w.annihilationPulseRemaining),
   "frenzy-curse": effect(0xff2831, "thorn", (w) => w.frenzyCurseRemaining),
@@ -62,8 +61,7 @@ export class PowerWake {
       const left = sign.clock!(w);
       if (this.previous[i]! > 0 && left <= 0) this.start(sign, true);
       this.previous[i] = left;
-      if (left <= 0 || reduced || sign === signs["luminous-ward"] || sign === signs.clarity)
-        continue;
+      if (left <= 0 || reduced || sign === signs.clarity) continue;
       // Stray motes carry the colour between taking and losing the power.
       // The brightest part of the view stays clear for approaching enemies.
       const x = Math.cos(p.lookYaw),
@@ -112,7 +110,6 @@ export class PowerWake {
         thorn = shape === "thorn",
         drop = shape === "drop";
       // Forked feathers gather inward. Barbs rake out from below.
-      // Broken glass drifts down after the ward fails.
       for (let i = 0; i < (ending ? 18 : 26); i++) {
         const side = i % 2 ? 1 : -1;
         const n = Math.sin(i * 7.13 + Math.cos(i * 1.65));
