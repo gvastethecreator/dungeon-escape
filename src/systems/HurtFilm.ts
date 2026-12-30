@@ -35,20 +35,16 @@ export class Film {
     y: number,
     r: number,
     trail: number,
-    slime = false,
-    variation = 0.5,
-    pigment?: HurtState["spray"],
+    variation: number,
+    pigment: NonNullable<HurtState["spray"]>,
   ) {
-    const rim = pigment?.dark ?? (slime ? 0x182009 : 0x240309),
-      mid = pigment?.bright ?? (slime ? 0x89932b : 0x990712);
-    // A narrow track widens at the hanging bead. Paint one continuous
-    // highlight, with transmitted light collecting along its lower lip.
+    const { dark: rim, mist: mid, bright } = pigment;
     const bend = (variation - 0.5) * 3.5;
     for (let j = 0; j < trail; j++) {
       const w = r * (0.41 - (0.23 * j) / trail);
       const dx = x + bend * sin(j * 0.17);
       this.spot(dx, y - j, w + 0.4, rim, 0.78);
-      this.spot(dx, y - j, w, mid, 0.64);
+      this.spot(dx, y - j, w, mid, 0.84);
     }
     const stretch = 0.94 + 0.38 * variation + min(0.89, trail * 0.044);
     for (let j = -Math.ceil(r * stretch) - 1; j <= r + 1; j++) {
@@ -59,35 +55,27 @@ export class Film {
         const u = (i + bend * v * 0.54) / width;
         const d = u * u + v * v;
         if (d >= 1.33) continue;
-        const highlight =
-          (u + 0.14 + 0.39 * variation) ** 2 + (v + 0.32 + 0.27 * variation) ** 2 * 2;
-        const color =
-          highlight < 0.045 * variation ** 2
-            ? slime
-              ? 0xf2ffb4
-              : 0xffd1af
-            : d > 0.9
-              ? rim
-              : v > 0.54 + variation * 0.15 && d > 0.52 && u < 0.13
-                ? (pigment?.mist ?? (slime ? 0xb8d839 : 0xe72414))
-                : d < 0.61
-                  ? (pigment?.dark ?? (slime ? 0x344115 : 0x500511))
-                  : mid;
-        this.pixel(x + i, y + j, color, 0.97 * (1 - smooth(d, 0.91, 1.33)));
+        // Stipple in local coordinates so the grain travels with the clot.
+        const grit = noise(i + 73 * j + floor(variation * 431));
+        const mass = d + (grit - 0.5) * 0.24;
+        const color = mass > 0.88 || v > 0.46 ? rim : u + v + grit * 0.56 < -0.38 ? bright : mid;
+        this.pixel(x + i, y + j, color, 1 - smooth(mass, 0.91, 1.33));
       }
     }
   }
 }
 
-const blood = { body: 0x720616, lip: 0xf42f1e };
+const pooledBlood = { dark: 0x300a10, mist: 0x610e15, bright: 0x981c1d };
+const slime = { dark: 0x202910, mist: 0x535f21, bright: 0x909837 };
+const blood = { body: 0x68101a, lip: 0xbb2a23 };
 const pigments: Record<Contact, typeof blood> = {
   claw: blood,
   bite: blood,
   spikes: blood,
-  bruise: { body: 0x51152b, lip: 0xdb7554 },
-  fire: { body: 0x92330c, lip: 0xffb32d },
-  slime: { body: 0x505811, lip: 0xbdd354 },
-  toxin: { body: 0x392239, lip: 0xcf89f0 },
+  bruise: { body: 0x51152b, lip: 0xb94d39 },
+  fire: { body: 0x92330c, lip: 0xe6862d },
+  slime: { body: 0x505811, lip: 0x9aab41 },
+  toxin: { body: 0x392239, lip: 0xa65d86 },
   ghost: { body: 0x423862, lip: 0xb8e9d8 },
   frost: { body: 0x4b5e85, lip: 0xdaf7ff },
 };
@@ -135,7 +123,7 @@ export class HurtFilm extends Film {
         const y = H * (0.14 + 0.68 * noise(j + 3)) + fall;
         const r = (0.7 + 4.25 * noise(j + 5) ** 4) * smooth(age, 0, 0.042);
         this.opacity = (0.49 + 0.41 * noise(j + 3)) * (1 - smooth(age, 0.37, 0.77));
-        if (r > 0.45) this.drop(x, y, r, r > 2 ? fall : 0, false, noise(j + 6), s.spray);
+        if (r > 0.45) this.drop(x, y, r, r > 2 ? fall : 0, noise(j + 6), s.spray);
       }
       this.opacity = 1;
     }
@@ -170,6 +158,7 @@ export class HurtFilm extends Film {
   private scaleX = 1;
   private depth = 1;
   private seed = 0;
+  private readonly clot = { dark: 0x300a10, mist: 0, bright: 0 };
 
   private x(u: number, v: number) {
     return this.side ? this.origin + this.sign * u * this.depth : this.center + v * this.scaleX;
@@ -194,6 +183,11 @@ export class HurtFilm extends Film {
     const t = reduced ? 0.16 : age;
     const reach = 0.32 + 0.68 * smooth(t, 0, contact === "frost" ? 0.21 : 0.085);
     this.opacity = opacity * (0.73 + 0.27 * k) * (1 - smooth(age, 0.31 + 0.17 * k, MARK_LIFE));
+
+    // As blood dries, lose the scarlet before the mark itself fades.
+    const dry = smooth(age, 0.12, 0.88);
+    this.clot.mist = (Math.round(127 - 55 * dry) << 16) | 0x1116;
+    this.clot.bright = (Math.round(188 - 84 * dry) << 16) | 0x2620;
 
     this.pressure(contact, reach, reduced ? 0 : 1 - smooth(t, 0.016, 0.19));
     switch (contact) {
@@ -228,7 +222,7 @@ export class HurtFilm extends Film {
               const x = this.x(u, v + radius),
                 y = this.y(u, v + radius);
               if (abs(x - W / 2) > 68 || abs(y + fall - H / 2) > 35)
-                this.drop(x, y + fall, 1.5 + 3 * n, fall, false, n);
+                this.drop(x, y + fall, 1.5 + 3 * n, fall, n, this.clot);
             }
           }
         }
@@ -344,7 +338,7 @@ export class HurtFilm extends Film {
           v = y + cos(a) * i;
         const width = sin(Math.PI * f) * (1 + n * 2.4);
         this.spot(this.x(u, v), this.y(u, v), width, 0x310918, 0.82);
-        this.ink(u + width, v, n > 0.87 ? 0xffa177 : 0xd43124, 0.45 + 0.48 * n);
+        this.ink(u + width, v, n > 0.87 ? this.clot.bright : this.clot.mist, 0.45 + 0.48 * n);
       }
     }
   }
@@ -362,7 +356,8 @@ export class HurtFilm extends Film {
         const r = max(cut, metal);
         for (let b = -floor(r) - 1; b <= r + 1; b++) {
           const grit = noise(531 * u + j * 87 + b);
-          const wet = b < -cut + 1 ? (n > 0.8 ? 0xff926d : 0xbf1b19) : b < 0 ? 0x29040c : 0x740b14;
+          const wet =
+            b < -cut + 1 && n > 0.6 ? this.clot.bright : b < 0 ? this.clot.dark : this.clot.mist;
           const glint = n + grit * 0.47;
           const steel =
             b < -metal + 1
@@ -417,7 +412,7 @@ export class HurtFilm extends Film {
         const x = this.x(u, v),
           y = this.y(u, v) + fall;
         if (abs(x - W / 2) > 76 || abs(y - H / 2) > 42)
-          this.drop(x, y, radius * 0.76, fall, false, d);
+          this.drop(x, y, radius * 0.76, fall, d, this.clot);
       }
     }
   }
@@ -428,18 +423,14 @@ export class HurtFilm extends Film {
       const edge = b - lip;
       const c =
         b < -r
-          ? 0x480313
+          ? this.clot.dark
           : edge < -1.3
-            ? 0x8d0919
-            : edge < 0
-              ? 0x8f1014
-              : edge < 1 && n > 0.72
-                ? n > 0.85
-                  ? 0xffc4a0
-                  : 0xff5832
-                : b > r - 1
-                  ? 0x710714
-                  : 0x200209;
+            ? this.clot.mist
+            : edge < 0 && n > 0.54
+              ? this.clot.bright
+              : edge < 0 || b > r - 1
+                ? 0x580e15
+                : 0x24090e;
       this.ink(u, v + b, c, b < -r ? 0.58 : 0.99);
     }
   }
@@ -475,12 +466,12 @@ export class HurtFilm extends Film {
         } else if (contact === "fire") {
           const char = d + n * 6 + 7 * sin(0.39 * v + u * 0.17 - t * 11) - 19 * t;
           const c =
-            d < 2
-              ? 0xffe29b
+            d < 2 && n > 0.55
+              ? 0xe99139
               : char < 1
-                ? 0xff6814
+                ? 0xdb571b
                 : char < 7
-                  ? 0xc0320a
+                  ? 0xa43713
                   : char < 14
                     ? 0x701b10
                     : n > 0.8
@@ -491,10 +482,10 @@ export class HurtFilm extends Film {
           const c =
             d < 2
               ? 0x1a260d
-              : d < 4 && n > 0.23
-                ? 0xd3d869
+              : d < 4 && n > 0.56
+                ? 0x9eaa46
                 : d < 10
-                  ? 0x88932d
+                  ? 0x717d2d
                   : wave + n * 0.33 > 0.35
                     ? 0x576620
                     : 0x354211;
@@ -507,9 +498,9 @@ export class HurtFilm extends Film {
         const x = this.x(noise(j + 85) * 26 * reach, 120 * noise(j + this.seed) - 60);
         const y = this.y(noise(j + 85) * 26 * reach, 120 * noise(j + this.seed) - 60);
         const r = 1 + noise(j + 425) * 3;
-        this.spot(x, y, r + 0.8, 0x9ba738, 0.82);
+        this.spot(x, y, r + 0.8, 0x798334, 0.82);
         this.spot(x, y - 0.5, r, 0x2b380c, 0.83);
-        this.pixel(x - r * 0.5, y - r * 0.5, 0xffffac);
+        this.pixel(x - r * 0.5, y - r * 0.5, 0x959d45);
       }
   }
 
@@ -527,7 +518,7 @@ export class HurtFilm extends Film {
           const u = 30 + i * dx - drift * dy,
             w = v + i * dy + drift * dx;
           this.spot(this.x(u, w), this.y(u, w), r * 2.8, 0x261227, 0.8);
-          this.ink(u, w, 0xd697fc, 0.44 + r * 0.5);
+          this.ink(u, w, 0x99577d, 0.44 + r * 0.5);
         }
       }
       for (let i = -10; i < 19; i++) {
@@ -539,7 +530,7 @@ export class HurtFilm extends Film {
             b < -r
               ? 0x85418e
               : b < 1 - r && n > 0.66
-                ? 0xffe4ec
+                ? 0xb87486
                 : b < -r * 0.45
                   ? 0xae608e
                   : b < r * 0.77
@@ -577,10 +568,13 @@ export class HurtFilm extends Film {
           y,
           r,
           min(max(0, drift), 28),
-          contact === "slime",
           noise(this.seed + 1204 + j),
+          contact === "slime" ? slime : this.clot,
         );
-      else this.spot(x, y, r, j % 4 === 0 ? pigment.body : pigment.lip, 0.54 + c * 0.44);
+      else {
+        const color = pigment === blood ? this.clot.mist : j % 4 === 0 ? pigment.body : pigment.lip;
+        this.spot(x, y, r, color, 0.54 + c * 0.44);
+      }
     }
   }
   private critical(s: HurtState) {
@@ -592,17 +586,8 @@ export class HurtFilm extends Film {
         ((1 - x / 100) ** 2 * (25 + sin(x * 0.23) * 5 + beat * 4) + noise(x) * 2) *
         (1 - smooth(s.cleanse, 0, 0.28));
       for (let y = 0; y < lip; y++) {
-        const d = lip - y,
-          c =
-            d < 1
-              ? 0x28020a
-              : d < 2 && noise(x + 11) > 0.63
-                ? 0xff9875
-                : d < 4
-                  ? 0xd91d22
-                  : d < 7
-                    ? 0x8e0914
-                    : 0x410209;
+        const d = lip - y + noise(x + y * W) * 2;
+        const c = d < 1.8 ? 0x300a10 : d < 4 ? 0x981c1d : d < 8 ? 0x750d14 : 0x420911;
         this.pixel(x, y, c, 0.94);
         this.pixel(W - 1 - x, y, c, 0.94);
       }
@@ -612,7 +597,14 @@ export class HurtFilm extends Film {
       const base = 4 + noise(j + 365) * 39;
       const wash = s.reduced ? 0 : s.cleanse ** 1.55 * (0.88 + noise(j + 91) * 0.85);
       const y = base + wash * H;
-      this.drop(x, y, (1 + noise(j + 82) ** 3 * 6) * (1 + beat * 0.14), base * (1 - s.cleanse));
+      this.drop(
+        x,
+        y,
+        (1 + noise(j + 82) ** 3 * 6) * (1 + beat * 0.14),
+        base * (1 - s.cleanse),
+        noise(j + 42),
+        pooledBlood,
+      );
     }
   }
   private shard(x: number, y: number, tx: number, ty: number, r: number) {
@@ -666,9 +658,11 @@ export class HurtFilm extends Film {
       for (let i = 0; i < reach; i++) {
         const d = 1 - i / reach;
         const grain = noise(y * W + i);
-        const shade = sin(i * 0.25 + y * 0.092 + fold * 0.57) + sin(y * 0.17 - i * 0.13);
+        const patch = noise((y >> 1) * W + (i >> 1));
+        const shade =
+          sin(i * 0.25 + y * 0.092 + fold * 0.57) + sin(y * 0.17 - i * 0.13) + patch - 0.5;
         const a = d * d * (0.61 + 0.14 * grain + 0.09 * shade + pulse);
-        const tone = shade > 0.9 ? 0x636637 : shade > -0.64 ? 0x3a4626 : 0x282e22;
+        const tone = shade + grain * 0.5 > 1.38 ? 0x6e7437 : shade > -0.64 ? 0x404e22 : 0x292524;
         this.pixel(i, y, tone, a);
         this.pixel(W - 1 - i, H - 1 - y, tone, a);
       }
@@ -686,7 +680,7 @@ export class HurtFilm extends Film {
         for (let v = -4; v <= 4; v++) {
           const alpha = 1 - abs(v) / width;
           if (alpha > 0)
-            this.pixel(x, y + v, v < 0 ? 0x625835 : 0x29231e, alpha * fade * (0.59 + pulse));
+            this.pixel(x, y + v, abs(v) < 1.5 ? 0x341c26 : 0x514828, alpha * fade * (0.59 + pulse));
         }
       }
     }
@@ -695,7 +689,8 @@ export class HurtFilm extends Film {
   // behind the rim, then turn to soot. Only the sparks travel freely.
   private burn(s: HurtState) {
     const t = s.reduced ? 0 : s.clock,
-      heat = s.fire;
+      heat = s.fire,
+      tick = s.reduced ? 0 : s.tick;
     this.opacity = heat * 0.81;
     const linger = 1 - smooth(heat, 0.22, 0.8);
     for (let y = 0; y < H; y++) {
@@ -713,25 +708,24 @@ export class HurtFilm extends Film {
           0.24 * cos(x * 0.55 + y * 0.47 + t * 7);
         const n = noise(y * W + x);
         const depth =
-          (9 + f * 8 + s.tick * 4 + 9 * max(0, 1 - dx / 64) * max(0, 1 - dy / 70)) * heat -
-          d +
-          n * 2;
+          (9 + f * 8 + tick * 4 + 9 * max(0, 1 - dx / 64) * max(0, 1 - dy / 70)) * heat - d + n * 2;
         if (depth < -9) continue;
-        const hot = depth + n * 3 + sin(x * 0.28 + y * 0.24 - t * 4) * 2;
+        const coal = noise((y >> 1) * W + (x >> 1));
+        const hot = depth + n * 3 + (coal - 0.5) * 4 + sin(x * 0.28 + y * 0.24 - t * 4) * 2;
         if (linger > 0.54 && depth > 0) this.pixel(x, y, n > 0.77 ? 0x5b2819 : 0x291c1c, 0.93);
-        else if (depth < 0) this.pixel(x, y, 0xff5b08, 0.42 * (1 + depth / 9) ** 2);
+        else if (depth < 0) this.pixel(x, y, 0xbd4015, 0.25 * (1 + depth / 9) ** 2);
         else
           this.pixel(
             x,
             y,
-            depth < 1.45
-              ? 0xe3ad65
+            depth < 2.5 && coal > 0.68
+              ? 0xe58a37
               : hot < 4
-                ? 0xd37930
+                ? 0xca5821
                 : hot < 7
-                  ? 0xb84e22
+                  ? 0xa23a1b
                   : hot < 10
-                    ? 0xaa2311
+                    ? 0x75261a
                     : hot < 15
                       ? 0x491715
                       : n > 0.67
@@ -753,10 +747,10 @@ export class HurtFilm extends Film {
         const bx = x * 0.21 + (j % 2 ? W * 0.79 : 0);
         this.spot(bx, y, 3, 0x9c2f0b);
         this.spot(bx, y - 1, 2, 0x351411);
-        this.pixel(bx - 1, y - 2, 0xffcf50);
+        this.pixel(bx - 1, y - 2, 0xd9601d);
       } else {
         this.spot(x, y, 1, 0xe8430a, 1 - f, 0.5 + noise(j) * 2);
-        this.pixel(x, y + 1, 0xffdf77, 1 - f);
+        this.pixel(x, y + 1, 0xeb9238, 1 - f);
       }
     }
   }

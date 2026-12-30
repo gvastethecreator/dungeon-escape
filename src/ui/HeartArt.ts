@@ -39,10 +39,10 @@ const blood = [
   "#450d20",
   "#811128",
   "#bb1428",
-  "#e62730",
-  "#ff4738",
-  "#ff8258",
-  "#ffe1a0",
+  "#c22529",
+  "#d8372b",
+  "#ee6040",
+  "#f89466",
   "#584465",
   "#bc92a0",
 ];
@@ -78,26 +78,26 @@ const colors = [
   [
     "#3b1620",
     "#c74332",
-    "#ff7b47",
-    "#ffb454",
-    "#ffde91",
-    "#fff5c1",
-    "#fffbe6",
-    "#ffffff",
+    "#db5e3d",
+    "#e67649",
+    "#ef9560",
+    "#f5ab6e",
+    "#ffc38c",
+    "#ffcf99",
     "#ff7640",
-    "#ffe6a3",
+    "#e99660",
   ],
   [
     "#161017",
     "#3b2232",
     "#524131",
     "#748330",
-    "#a4be34",
-    "#c0de4e",
-    "#edff77",
-    "#fffcc4",
+    "#8b9d32",
+    "#a1b43f",
+    "#bad258",
+    "#d1d97b",
     "#63526a",
-    "#e3d6a7",
+    "#bba879",
   ],
   [
     "#1c1017",
@@ -105,11 +105,11 @@ const colors = [
     "#852a16",
     "#ee5316",
     "#ff831b",
-    "#ffb321",
-    "#fff331",
-    "#fffbc1",
+    "#e99124",
+    "#f7b83b",
+    "#ffcc69",
     "#db4c1f",
-    "#ffd335",
+    "#e8a02e",
   ],
   [
     "#110e1b",
@@ -162,7 +162,7 @@ export function makeHeartArt() {
         if (dead && x === cut) color = "#090609";
         if (dead && x === cut + 1 && tone) color = "#705454";
         if (frame === Ink.Half && x === cut - 1 && tone)
-          color = y % 3 === 0 ? "#ffb472" : "#ff503d";
+          color = y % 3 === 0 ? "#e47150" : "#bf352f";
         c.fillStyle = color;
         c.fillRect(frame * SIZE + x, y, 1, 1);
       }
