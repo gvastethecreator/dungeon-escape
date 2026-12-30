@@ -53,9 +53,36 @@ const STEPS_DRY = 6;
 const TONES = 5;
 const SPLASH = 0.036;
 const HEAVIEST = 120;
+/** No drop grows past this, whatever feeds it. */
+const LARGEST = 600;
 const MAX_BEADS = 150;
+/** The glass cannot carry a thicker film. What does not fit is lost. */
+const DEEPEST = 3.2;
 /** Share of the glass that may stay wet. Beyond it the older film dries sooner. */
 const FULL = 0.07;
+
+/** From 0 on the aim to 1 where the glass is free to get dirty. */
+function room(x: number, y: number) {
+  const u = (x - W / 2) / (W * 0.15),
+    v = (y - H / 2) / (H * 0.2);
+  return smooth(u * u * u * u + v * v * v * v, 1, 2.1);
+}
+/** Cells around the aim and the enemy in front. Nothing is ever laid here. */
+const shut = new Uint8Array(W * H);
+for (let i = 0; i < shut.length; i++) shut[i] = +(room(i % W, floor(i / W)) < 0.1);
+
+/** Shading by height, sampled once: how dark, how thin at the lip and how opaque. */
+const FINE = 256;
+const looks = Array.from({ length: 7 * FINE + 1 }, (_, i) => {
+  const h = i / FINE;
+  const deep = 1 - exp(-1.45 * min(h, 0.78 + 0.1 * h));
+  return {
+    value: 1 - 0.6 * deep - 0.26 * (1 - smooth(h, 0.1, 0.85)),
+    cover: smooth(h, 0.1, 0.34) * (0.74 + 0.25 * deep),
+  };
+});
+const lookValue = Float32Array.from(looks, (l) => l.value);
+const lookCover = Float32Array.from(looks, (l) => l.cover);
 
 /**
  * Liquid on the glass in front of the eye. Drops carry mass: they fly in from
@@ -131,7 +158,7 @@ export class LiquidFilm {
       sy: dy / SPLASH,
       vx: 0,
       vy: 0,
-      mass: r * r * r,
+      mass: min(LARGEST, r * r * r),
       ink,
       wait,
       age: 0,
@@ -152,6 +179,7 @@ export class LiquidFilm {
     y = floor(y);
     if (x < 0 || x >= W || y < 0 || y >= H || thick <= 0) return;
     const i = y * W + x;
+    if (shut[i]) return;
     if (this.film[i]! < thick) this.film[i] = thick;
     this.stale[i] = 0;
     this.ink[i] = ink;
@@ -167,16 +195,11 @@ export class LiquidFilm {
     return x < 0 || x >= W || y < 0 || y >= H ? 0 : this.film[y * W + x]!;
   }
 
-  /** From 0 on the aim to 1 where the glass is free to get dirty. */
-  private room(x: number, y: number) {
-    const u = (x - W / 2) / (W * 0.15),
-      v = (y - H / 2) / (H * 0.2);
-    return smooth(u * u * u * u + v * v * v * v, 1, 2.1);
-  }
-
   /** Move by whole steps so the flow does not depend on the frame rate. */
   advance(seconds: number, moving: boolean) {
     if (!this.wet) return;
+    // Motion can be reduced in the middle of a splash. It lands at once.
+    if (!moving && this.beads.length) this.freeze(0.42);
     this.time += min(seconds, 0.1);
     while (this.time >= STEP) {
       this.time -= STEP;
@@ -189,12 +212,14 @@ export class LiquidFilm {
     if (!this.beads.length && this.x1 < this.x0) this.wet = false;
   }
 
-  /** Play the splash through at once and leave it at rest. */
+  /**
+   * Play the splash through at once and leave it at rest. Only the drops in
+   * flight move, so the cost of a blow does not grow with the older film.
+   */
   freeze(seconds: number) {
-    for (let t = 0; t < seconds; t += STEP) {
+    for (let t = 0; t < seconds && this.beads.length; t += STEP) {
       this.flow();
       this.join();
-      this.settle(true);
     }
     for (const b of this.beads) this.bake(b);
     this.beads.length = 0;
@@ -211,7 +236,7 @@ export class LiquidFilm {
       const speed = hypot(b.sx, b.sy);
       if (speed > 9) {
         const keep = exp(-STEP / SPLASH);
-        const hold = this.room(b.x + b.sx * 0.02, b.y + b.sy * 0.02);
+        const hold = room(b.x + b.sx * 0.02, b.y + b.sy * 0.02);
         const run = SPLASH * (1 - keep) * hold;
         const x = b.x + b.sx * run,
           y = b.y + b.sy * run;
@@ -229,7 +254,7 @@ export class LiquidFilm {
       const cell = noise((floor(b.y * 0.3) * 977 + floor(b.x * 0.4)) | 0);
       const ahead = this.at(b.x, b.y + r + 1.5) > 0.12;
       const grip = (1.72 + 1.15 * cell) * (ahead ? 0.72 : 1);
-      const clear = b.y < H / 2 ? this.room(b.x, b.y + r + 5) : 1;
+      const clear = b.y < H / 2 ? room(b.x, b.y + r + 5) : 1;
       // It also thickens in the air, so a long run ends by itself.
       const thin = 1 - 0.9 * smooth(b.age, 0.35, 1.7);
       const goal = max(0, r * r - grip * grip) * 4.1 * this.pace[b.ink]! * clear * thin;
@@ -246,7 +271,7 @@ export class LiquidFilm {
         const thick = 0.26 + 0.07 * r;
         this.smear(b, b.x, b.y - r * 0.3, x, y - r * 0.3, r * 0.68, thick);
         b.mass -= 0.72 * r * thick * b.vy * STEP;
-        if (b.mass < HEAVIEST) b.mass += this.gather(b, r);
+        if (b.mass < HEAVIEST) b.mass = min(LARGEST, b.mass + this.gather(b, r));
         b.x = x;
         b.y = y;
         b.rest = 0;
@@ -362,7 +387,7 @@ export class LiquidFilm {
         const i = y * W + x;
         let h = film[i]!;
         if (h <= 0) continue;
-        if (moving && h > 1.05 && y < H - 1) {
+        if (moving && h > 1.05 && y < H - 1 && !shut[i + W]) {
           const under = film[i + W]!;
           const loose = h - 1.05;
           if (under > 0.1 || h > 1.7) {
@@ -451,8 +476,8 @@ export class LiquidFilm {
     if (b.wait > 0) return;
     this.dome(b, (i, h) => {
       const was = this.film[i]!;
-      if (h < 0.05) return;
-      this.film[i] = was + h;
+      if (h < 0.05 || shut[i]) return;
+      this.film[i] = min(DEEPEST, was + h);
       // Mix the ages by volume. A stopped drop is still the wettest part.
       this.stale[i] = (this.stale[i]! * was + min(0.6, 0.18 + 0.36 * b.age) * h) / (was + h);
       this.ink[i] = b.ink;
@@ -473,6 +498,7 @@ export class LiquidFilm {
     for (const b of this.beads) {
       if (b.wait > 0) continue;
       this.dome(b, (i, h) => {
+        if (shut[i]) return;
         // Neighbouring drops swell into each other instead of stacking up.
         const was = cap[i]!;
         cap[i] = max(was, h) + 0.3 * min(was, h);
@@ -500,17 +526,19 @@ export class LiquidFilm {
         const after = x < W - 1 ? film[i + 1]! + cap[i + 1]! : h;
         // Soft light from above. It models the drop without a glint.
         const slope = 0.17 * (below - above) + 0.07 * (after - before);
-        const deep = 1 - exp(-1.45 * min(h, 0.78 + 0.1 * h));
-        const lip = 0.26 * (1 - smooth(h, 0.1, 0.85));
-        const value = 1 - 0.6 * deep - lip + max(-0.3, min(0.16, slope)) + grain[i]! * 0.03;
+        const look = min(7 * FINE, (h * FINE + 0.5) | 0);
+        const value = lookValue[look]! + max(-0.3, min(0.16, slope)) + grain[i]! * 0.03;
         const tone = value > 0.74 ? 4 : value > 0.56 ? 3 : value > 0.39 ? 2 : value > 0.23 ? 1 : 0;
         const age = stale[i]! * (1 - min(1, dome * 1.4));
-        const dry = min(STEPS_DRY - 1, floor(smooth(age, 0.1, 0.7) * STEPS_DRY + 0.4 * grain[i]!));
-        const k = 3 * ((ink[i]! * TONES + tone) * STEPS_DRY + max(0, dry));
-        const a =
-          smooth(h, 0.1, 0.34) *
-          (0.74 + 0.25 * deep) *
-          (1 - smooth(age + grain[i]! * 0.14, 0.66, 0.98));
+        const speck = grain[i]!;
+        // Fresh film skips the drying curves.
+        const dry =
+          age < 0.1
+            ? 0
+            : max(0, min(STEPS_DRY - 1, floor(smooth(age, 0.1, 0.7) * STEPS_DRY + 0.4 * speck)));
+        const k = 3 * ((ink[i]! * TONES + tone) * STEPS_DRY + dry);
+        const fade = age + speck * 0.14;
+        const a = lookCover[look]! * (fade < 0.66 ? 1 : 1 - smooth(fade, 0.66, 0.98));
         this.blend(data, i * 4, shade[k]!, shade[k + 1]!, shade[k + 2]!, a);
       }
     // Leave the scratch heights empty for the next frame.
