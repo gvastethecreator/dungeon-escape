@@ -1,6 +1,9 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import {
+  openPage,
+  navigate,
+  send as sendCommand,
+  verifySimulation,
+} from "./require-private-browser.mjs";
 
 const baseUrl = process.env.BASE_URL || "http://127.0.0.1:24211";
 const allBiomes = [
@@ -27,87 +30,26 @@ const gestures = ["pointer", "keyboard", "touch"];
 const forcedGesture = gestures.includes(process.env.GESTURE) ? process.env.GESTURE : null;
 const results = [];
 const errors = [];
-const cdpPort = 9333;
-const profile = await mkdtemp(join(tmpdir(), "dungeon-audio-smoke-"));
-const chrome = Bun.spawn(
-  [
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-    `--remote-debugging-port=${cdpPort}`,
-    `--user-data-dir=${profile}`,
-    "--headless=new",
-    "--disable-gpu-sandbox",
-    "--no-first-run",
-    "--window-size=1280,720",
-    "about:blank",
-  ],
-  { stdout: "ignore", stderr: "ignore" },
-);
-
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
-let socket = null;
 let currentBiome = "boot";
-
+const { context, page, close } = await openPage();
 try {
-  let debuggerUrl = "";
-  for (let attempt = 0; attempt < 120 && !debuggerUrl; attempt += 1) {
-    try {
-      const response = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
-      if (response.ok) {
-        const targets = await response.json();
-        debuggerUrl = targets.find((target) => target.type === "page")?.webSocketDebuggerUrl ?? "";
-      }
-    } catch {
-      // Chrome is still starting.
-    }
-    if (!debuggerUrl) await sleep(250);
-  }
-  if (!debuggerUrl) throw new Error("Chrome CDP did not become ready.");
-
-  socket = new WebSocket(debuggerUrl);
-  await new Promise((resolve, reject) => {
-    socket.onopen = resolve;
-    socket.onerror = () => reject(new Error("Chrome CDP WebSocket failed."));
+  const session = await context.newCDPSession(page);
+  session.on("Log.entryAdded", ({ entry }) => {
+    if (entry?.level === "error") errors.push(currentBiome + ": " + entry.text);
   });
-
-  let nextId = 0;
-  const pending = new Map();
-  socket.onmessage = (event) => {
-    const message = JSON.parse(String(event.data));
-    if (message.id && pending.has(message.id)) {
-      const request = pending.get(message.id);
-      pending.delete(message.id);
-      clearTimeout(request.timeout);
-      if (message.error) request.reject(new Error(JSON.stringify(message.error)));
-      else request.resolve(message.result);
-      return;
+  session.on("Runtime.exceptionThrown", ({ exceptionDetails }) => {
+    errors.push(currentBiome + ": " + JSON.stringify(exceptionDetails ?? {}));
+  });
+  session.on("Network.responseReceived", ({ response }) => {
+    if (response?.url?.includes("/assets/audio/") && response.status >= 400) {
+      errors.push(currentBiome + ": " + response.status + " " + response.url);
     }
-    if (message.method === "Log.entryAdded" && message.params?.entry?.level === "error") {
-      errors.push(`${currentBiome}: ${message.params.entry.text}`);
-    }
-    if (message.method === "Runtime.exceptionThrown") {
-      errors.push(`${currentBiome}: ${JSON.stringify(message.params?.exceptionDetails ?? {})}`);
-    }
-    if (message.method === "Network.responseReceived") {
-      const response = message.params?.response;
-      if (response?.url?.includes("/assets/audio/") && response.status >= 400) {
-        errors.push(`${currentBiome}: ${response.status} ${response.url}`);
-      }
-    }
-    if (message.method === "Network.loadingFailed" && !message.params?.canceled) {
-      errors.push(`${currentBiome}: ${message.params?.errorText ?? "network load failed"}`);
-    }
-  };
-
-  const send = (method, params = {}) =>
-    new Promise((resolve, reject) => {
-      const id = ++nextId;
-      const timeout = setTimeout(() => {
-        pending.delete(id);
-        reject(new Error(`${method} timed out`));
-      }, 30_000);
-      pending.set(id, { resolve, reject, timeout });
-      socket.send(JSON.stringify({ id, method, params }));
-    });
+  });
+  session.on("Network.loadingFailed", ({ canceled, errorText }) => {
+    if (!canceled) errors.push(currentBiome + ": " + (errorText ?? "network load failed"));
+  });
+  const send = (method, params) => sendCommand(session, method, params);
 
   const evaluate = async (expression) => {
     const response = await send("Runtime.evaluate", { expression, returnByValue: true });
@@ -159,12 +101,13 @@ try {
     const gesture = forcedGesture ?? gestures[index % gestures.length];
     currentBiome = biome;
     const url = `${baseUrl}/?mode=play&seed=audio-smoke-${biome}&skipRunIntro=1&mood=${biome}&perfAudit=1&qaState=critical`;
-    await send("Page.navigate", { url });
+    await navigate(page, url);
     await waitFor(
       `window.__BLACK_FLAG_DUNGEON_ENGINE__?.ready === true && Boolean(window.__THREE_GAME_DIAGNOSTICS__?.getAudio) && document.querySelector('.app-shell')?.dataset.rendererReady === 'true'`,
       "engine ready",
     );
 
+    await verifySimulation(page);
     if (gesture === "pointer") {
       await Promise.all([
         send("Input.dispatchMouseEvent", {
@@ -220,10 +163,7 @@ try {
     results.push({ biome, gesture, ...audio });
   }
 } finally {
-  socket?.close();
-  chrome.kill();
-  await chrome.exited;
-  await rm(profile, { recursive: true, force: true });
+  await close();
 }
 
 const summary = {
