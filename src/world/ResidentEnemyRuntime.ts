@@ -220,7 +220,6 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
   private lastReplenishElapsed = 0;
   private wasSwarmActive = false;
   private biomeEventCycleValue = -1;
-  private kindRotation = 0;
   private readonly fastSeconds: number;
   private difficultyStateValue: DifficultySnapshot = resolveDifficultySnapshot(
     DEFAULT_DIFFICULTY,
@@ -479,7 +478,6 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         }
       }
       this.activationRandom = createSeededRandom(`${dungeon.seed}:difficulty-activation`);
-      this.kindRotation = 0;
       const selectedKinds = selectEnemyKindsForSpawns(
         dungeon.seed,
         plannedSpawns.map((spawn) => ({ tier: spawn.tier, roomId: spawn.roomId })),
@@ -972,7 +970,6 @@ export class ResidentEnemyRuntimeOwner implements ResidentEnemyRuntime {
         PACE.entranceGrace - this.difficultyElapsedValue,
         input.mode === "play" ? difficultyState.revealSeconds : 0,
       );
-      this.kindRotation += 1;
       this.mutableActors.push(enemy);
       livingPositions.push(enemy.position);
       activatedThisPulse.push(enemy.position);
