@@ -4275,6 +4275,13 @@ function syncSoundscape(
   }
 }
 
+/** The run stops at the gate, but the marks of the last blow keep fading over the crossing. */
+function fadeHurt(delta: number, reduced: boolean) {
+  if (delta <= 0) return;
+  hurt.step(delta, null, false, reduced, () => {});
+  povPost.power.hurt.update(hurt, true, camera.aspect);
+}
+
 let slideFloor: FootstepSurface = "stone";
 /** Fog and lantern of this frame. Returns the brightness of the lantern for the hands. */
 function lightView(delta: number): number {
@@ -4378,6 +4385,7 @@ function frame(now: number): void {
     if (passage) {
       walk.rest(frameDelta, reducedMotion);
       passage.advance(walk.t, reducedMotion);
+      fadeHurt(frameDelta, reducedMotion);
       povPost.render(renderer, passage.scene, walk.camera);
     }
     return;
@@ -4444,6 +4452,7 @@ function frame(now: number): void {
     }
     itemBreaks.frame(running ? delta : 0, world, false, true);
     itemModels.draw(renderer, itemBreaks, running ? delta : 0, true);
+    fadeHurt(dt, reducedMotion);
     povPost.render(renderer, passage?.scene ?? scene, walk.camera);
     threeRenderCount += 1;
     if (!walk.active && !walk.continueRun()) crossed(walk.final);
@@ -4713,6 +4722,7 @@ function frame(now: number): void {
       playView.feedback.advance(frameDelta, reducedMotion, mapper, audio, world);
       world.completionLight = playView.feedback.completing ? playView.feedback.light : 0;
       world.finishGateSparks(frameDelta, camera.position);
+      fadeHurt(frameDelta, reducedMotion);
     }
   } else if (simulationActive)
     playView.feedback.advance(frameDelta, reducedMotion, mapper, audio, world);
