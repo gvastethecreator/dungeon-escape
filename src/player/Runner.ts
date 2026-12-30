@@ -11,6 +11,29 @@ import { FOOT_CLEARANCE } from "./VerticalMotion";
 const runner = await loadModel("/assets/models/runner.glb");
 const cycle = 2 * Math.PI;
 
+// The figure is modelled with an open hand and has no finger bones. Roll the
+// fingers around the palm on the copy that the player sees while running.
+function closeFist(arm: THREE.BufferGeometry, side: number) {
+  const position = (arm.getAttribute("position") as THREE.BufferAttribute).clone();
+  const normal = (arm.getAttribute("normal") as THREE.BufferAttribute).clone();
+  const knuckle = -0.226;
+  const palm = 0.452;
+  for (let i = 0; i < position.count; i++) {
+    const reach = knuckle - position.getY(i);
+    const out = position.getX(i) * side - palm;
+    // The thumb already lies in front of the palm.
+    if (reach <= 0 || out < -0.01) continue;
+    const angle = reach / 0.036;
+    const sin = Math.sin(angle);
+    const cos = Math.cos(angle);
+    position.setXY(i, side * (palm + out * cos), knuckle - out * sin);
+    const x = normal.getX(i) * side;
+    const y = normal.getY(i);
+    normal.setXY(i, side * (x * cos + y * sin), y * cos - x * sin);
+  }
+  arm.setAttribute("position", position).setAttribute("normal", normal);
+}
+
 // One skin, with the triangle split made along the belt and cape at export.
 // Keep the player's existing gloves and weapon on the hands pass.
 export class Runner {
@@ -24,11 +47,15 @@ export class Runner {
   );
   private readonly material = (this.legs.material as THREE.MeshStandardMaterial).clone();
   private readonly stride = new RunnerLegs(this.root, this.legs);
+  private readonly sleeves = [this.sleeve(-1), this.sleeve(1)];
   private readonly equipmentRotation = new THREE.Quaternion();
   private current?: THREE.AnimationAction;
   private age = 0;
   private wall = false;
   private landing = 0;
+
+  /** What the viewmodel layer is holding. Its hands replace the ones on this body. */
+  carried: "torch" | "shotgun" | "empty" = "empty";
 
   private readonly wrist = this.root.getObjectByName("WristR")!;
   private readonly equipment = new THREE.Group();
@@ -65,8 +92,44 @@ export class Runner {
     softenCloseLight(this.material);
     this.coat.material = this.legs.material = this.material;
     (this.hood.material as THREE.MeshBasicMaterial).fog = false;
-    for (const mesh of [this.legs, this.coat, this.hood]) mesh.frustumCulled = false;
+    for (const mesh of [this.legs, this.coat, this.hood, ...this.sleeves]) {
+      mesh.frustumCulled = false;
+    }
+    for (const mesh of this.sleeves) mesh.material = this.material;
     this.scene.add(this.root);
+  }
+
+  // The arms share the coat's vertices. Draw only the triangles that follow one arm.
+  private sleeve(side: number) {
+    const { geometry, skeleton } = this.coat;
+    const { index, attributes } = geometry;
+    const { skinIndex, skinWeight } = attributes;
+    const suffix = side < 0 ? "R" : "L";
+    const arm = ["Arm", "Elbow", "Wrist"].map((name) =>
+      skeleton.bones.findIndex((bone) => bone.name === name + suffix),
+    );
+    const follows = (vertex: number) => {
+      let weight = 0;
+      for (let i = 0; i < 4; i++) {
+        if (arm.includes(skinIndex.getComponent(vertex, i)))
+          weight += skinWeight.getComponent(vertex, i);
+      }
+      return weight > 0.5;
+    };
+    const faces: number[] = [];
+    for (let i = 0; i < index!.count; i += 3) {
+      const face = [index!.getX(i), index!.getX(i + 1), index!.getX(i + 2)];
+      if (face.every(follows)) faces.push(...face);
+    }
+    const part = new THREE.BufferGeometry();
+    for (const name in attributes) part.setAttribute(name, attributes[name]!);
+    part.setIndex(faces);
+    closeFist(part, side);
+    const mesh = new THREE.SkinnedMesh(part, this.coat.material);
+    mesh.name = "Sleeve" + suffix;
+    mesh.bind(skeleton, this.coat.bindMatrix);
+    this.coat.parent!.add(mesh);
+    return mesh;
   }
 
   private show(parent: THREE.Object3D, whole: boolean) {
@@ -74,13 +137,15 @@ export class Runner {
     this.root.visible = true;
     this.stride.restore();
     this.equipment.visible = this.coat.visible = this.hood.visible = whole;
+    this.sleeves[0]!.visible = !whole && this.carried === "empty";
+    this.sleeves[1]!.visible = !whole && this.carried !== "shotgun";
     this.material.lightMapIntensity = parent === this.scene ? 1.35 : 3.4;
   }
   // The last stair is a separate, baked scene without the dungeon's light array.
   preview(stair: THREE.Scene) {
     const figure = this.root.clone();
     figure.traverse((node) => {
-      node.visible = true;
+      node.visible = !node.name.startsWith("Sleeve");
     });
     stair.add(figure);
   }
@@ -88,6 +153,7 @@ export class Runner {
     if (visible) {
       this.show(this.scene, true);
       this.torch.visible = this.gun.visible = true;
+      for (const sleeve of this.sleeves) sleeve.visible = true;
     }
     this.root.visible = visible;
   }
@@ -160,7 +226,7 @@ export class Runner {
       0.951 * scale + p.jumpHeight + FOOT_CLEARANCE,
       p.position.z + Math.cos(p.lookYaw) * behind,
     );
-    this.stride.pose(p, dt, aura);
+    this.stride.pose(p, dt, reduced, aura);
   }
 
   exit(passage: THREE.Scene, t: number, reduced: boolean, held: "torch" | "shotgun" | "empty") {
