@@ -233,7 +233,11 @@ export function makeBays(scene: THREE.Scene, webgpu: boolean, first: CorridorSki
     const overlay = new THREE.Mesh(arch, ring.material.clone());
     ring.renderOrder = 2;
     overlay.renderOrder = 3;
-    for (const mesh of props) mesh.material.map = first.props;
+    for (const mesh of props) {
+      mesh.material.map = first.props;
+      // Skip precompilation without an atlas. WebGPU would reuse the untextured shader.
+      mesh.visible = first.props !== null;
+    }
     scene.add(light, flame.flame, torch, arm, ring, overlay, bulb, ...props);
     torch.scale.setScalar(WALL_TORCH_MESH_SCALE);
     return {
