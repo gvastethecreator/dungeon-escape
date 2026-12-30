@@ -10,6 +10,8 @@ const TILE = 128;
 const EMBERS = 34;
 /** With motion reduced one shape settles out of sight, a few steps per frame. */
 const SETTLE = 24;
+/** A gust is widest earlier than a fire that has to climb. */
+const SETTLE_GUST = 12;
 const SETTLE_PER_FRAME = 3;
 /** Rows a jet can cross in one step. */
 const LEAP = 14;
@@ -145,7 +147,7 @@ export class GasFilm {
     if (this.gusts.length > 3) this.gusts.shift();
     this.gusts.push({ side, sign, at, power, age: 0, seed });
     this.alive = true;
-    this.left = SETTLE;
+    this.left = SETTLE_GUST;
   }
 
   /** `feed` keeps the whole rim lit while the cause lasts. */

@@ -72,8 +72,8 @@ class Sheet {
 
   /** A feather of ice: one rib, and barbs at sixty degrees that shorten to the tip. */
   fern(x: number, y: number, a: number, length: number, seed: number, t: number, squeeze: number) {
-    const bend = (noise(seed) - 0.5) * 0.05;
-    const rib = this.stroke(x, y, a, length, 0.5 + length * 0.012, t, bend, squeeze);
+    const bend = (noise(seed) - 0.5) * 0.07;
+    const rib = this.stroke(x, y, a, length, 0.35 + length * 0.009, t, bend, squeeze);
     for (let s = 2; s < rib.length - 2; s += 2) {
       const [px, py, pa, pt] = rib[s]!;
       const f = s / length;
@@ -81,7 +81,7 @@ class Sheet {
         const n = noise(seed + s * 3 + side);
         if (n < 0.06) continue;
         // Some barbs outgrow the rest and become a feather of their own.
-        const long = length * (0.17 + 0.3 * n ** 4) * (1 - f) ** 0.7;
+        const long = length * (0.24 + 0.3 * n ** 3) * (1 - f) ** 0.8;
         const barb = this.stroke(
           px,
           py,
@@ -172,13 +172,13 @@ export class FrostFilm {
     const { patch } = this;
     patch.clear();
     const squeeze = this.scaleX;
-    const count = 9 + Math.round(8 * power);
+    const count = 8 + Math.round(6 * power);
     for (let j = 0; j < count; j++) {
       const n = (i: number) => noise(seed + j * 13 + i);
       const o = (j + 0.5) / count - 0.5;
       const spread = (side ? 84 : 104 * squeeze) * (0.6 + 0.4 * power);
       const v = at * (side ? H : W) + (o + 0.16 * (n(0) - 0.5)) * spread;
-      const length = (26 + 52 * power) * (0.42 + 0.75 * n(1)) * (1 - 0.5 * abs(o));
+      const length = (24 + 42 * power) * (0.5 + 0.6 * n(1)) * (1 - 0.5 * abs(o));
       const fan = o * 1.5 + 0.9 * (n(2) - 0.5);
       const edge = sign > 0 ? 0 : (side ? W : H) - 1;
       const a = side ? (sign > 0 ? fan : PI - fan) : sign > 0 ? PI / 2 - fan : fan - PI / 2;
