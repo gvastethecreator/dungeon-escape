@@ -201,6 +201,42 @@ describe("damage feedback — HUD markup and styles", () => {
     film.texture.dispose();
   });
 
+  test("still ice thaws where it was struck, and a fast screen paints no more often", () => {
+    const film = new HurtFilm();
+    const { width } = film.texture.image;
+    const left = () => {
+      let cells = 0;
+      for (let i = 0; i < film.data.length / 4; i++)
+        if (i % width < width / 2 && film.data[i * 4 + 3]!) cells++;
+      return cells;
+    };
+    for (const turned of [false, true]) {
+      const state = new HurtState();
+      let before = 0;
+      for (let i = 0; i < 84; i++) {
+        // The second blow comes from the other side once the first mark is gone.
+        if (i === 0 || (i === 82 && !turned))
+          state.hit("enemy", 10, "white-eyed-shadow", i ? 1 : -1, 0, 0);
+        state.step(1 / 60, null, false, !turned || i >= 58, () => {});
+        film.update(state, true);
+        if (i === 12) expect(left()).toBeGreaterThan(1000);
+        if (turned && i === 57) before = left();
+        if (turned && i === 58) expect(left()).toBeLessThanOrEqual(before);
+      }
+      if (!turned) expect(left()).toBe(0);
+    }
+
+    const state = new HurtState();
+    state.hit("enemy", 10, "goblin", 1, 0, 0);
+    const from = film.texture.version;
+    for (let i = 0; i < 120; i++) {
+      state.step(1 / 240, null, false, false, () => {});
+      film.update(state, true);
+    }
+    expect(film.texture.version - from).toBeLessThanOrEqual(32);
+    film.texture.dispose();
+  });
+
   const causes = ["fire", "ice", "toxin", "goblin", "imp", "ghost", "white-eyed-shadow", "spikes"];
   test.each(causes.map((cause, n) => [cause, n] as const))(
     "%s parts around the hearts and the notices and keeps the rest of its paint",

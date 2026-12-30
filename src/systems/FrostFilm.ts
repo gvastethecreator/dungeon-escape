@@ -276,8 +276,7 @@ export class FrostFilm {
         else biteLeft[i] = mark > 0 ? biteLeft[i]! / mark : 0;
       }
     if (level === 0) rimLeft.fill(1);
-    else if (risen > 0)
-      for (let i = 0; i < W * H; i++) rimLeft[i]! += (1 - rimLeft[i]!) * risen;
+    else if (risen > 0) for (let i = 0; i < W * H; i++) rimLeft[i]! += (1 - rimLeft[i]!) * risen;
   }
 
   paint(data: Uint8Array) {

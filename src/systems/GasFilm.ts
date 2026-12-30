@@ -116,6 +116,8 @@ export class GasFilm {
   private feed = 0;
   private still = false;
   private left = 0;
+  /** A blow lands on a still fire. It settles alone and leaves the fire as it was. */
+  private guest = false;
   private veil = 1;
 
   constructor(private readonly gas: Gas) {
@@ -140,7 +142,7 @@ export class GasFilm {
     this.gusts.length = 0;
     for (const e of this.embers) e.life = 0;
     this.time = this.feed = this.left = 0;
-    this.alive = this.still = false;
+    this.alive = this.still = this.guest = false;
     this.veil = 1;
   }
 
@@ -149,6 +151,10 @@ export class GasFilm {
     if (this.gusts.length > 3) this.gusts.shift();
     this.gusts.push({ side, sign, at, power, age: 0, seed });
     this.alive = true;
+    if (this.still && this.feed > 0 && !this.left) {
+      this.guest = true;
+      this.heat.fill(0);
+    }
     this.left = SETTLE_GUST;
     this.veil = 1;
   }
@@ -174,9 +180,15 @@ export class GasFilm {
       this.still = true;
       if (this.left > 0) {
         for (let i = 0; i < SETTLE_PER_FRAME && this.left > 0; i++, this.left--)
-          this.flow(feed > 0 ? 1 : 0);
+          this.flow(feed > 0 && !this.guest ? 1 : 0);
         for (const e of this.embers) e.life = 0;
-        if (!this.left) this.held.set(this.heat);
+        if (!this.left) {
+          if (this.guest)
+            for (let i = 0; i < this.held.length; i++)
+              this.held[i] = max(this.held[i]!, this.heat[i]!);
+          else this.held.set(this.heat);
+          this.guest = false;
+        }
         this.time = 0;
       }
       this.time += seconds;
@@ -190,7 +202,7 @@ export class GasFilm {
       this.time = 0;
     }
     if (feed > 0.8) this.veil = min(1, this.veil + 3 * seconds);
-    this.still = false;
+    this.still = this.guest = false;
     this.left = 0;
     this.time += min(seconds, 0.1);
     while (this.time >= STEP) {
@@ -269,7 +281,7 @@ export class GasFilm {
         next[i] = t > 0.02 ? t : 0;
         if (t > most) most = t;
         if (t > 0.02) live = 1;
-        if (!gas.burns) continue;
+        if (!gas.burns || this.guest) continue;
         // Glass blackens slowly near the rim and clears once the heat is gone.
         const s = soot[i]!;
         const rim = min(1, max(0, bark[i]! + 0.12) * 1.25) * min(1, feed + t);

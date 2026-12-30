@@ -149,6 +149,9 @@ function sideLip(x: number, y: number) {
 export type Seat = readonly [number, number, number, number];
 const NO_SEAT: Seat = [0, 0, 0, 0];
 
+/** The matter on the glass moves in sixtieths. A faster screen shows the last one again. */
+const BEAT = 1 / 60;
+
 /** A single reusable linear texture. Only repaint while the glass is marked. */
 export class HurtFilm extends Film {
   readonly texture = new DataTexture(this.data, W, H);
@@ -169,6 +172,7 @@ export class HurtFilm extends Film {
   private readonly wounds = pool(cornerLip, 40);
   private readonly bile = pool(sideLip, 640);
   private clock = 0;
+  private next = 0;
   private lastHit = -1;
   private lastSpray = -1;
   private lastBeat = 0;
@@ -184,8 +188,21 @@ export class HurtFilm extends Film {
     if (s.clock < this.clock) {
       for (const layer of [liquid, flame, mist, frost]) layer.clear();
       this.lastHit = this.lastSpray = -1;
+      this.clock = s.clock;
+      this.next = 0;
     }
-    const dt = max(0, s.clock - this.clock);
+    const dt = s.clock - this.clock;
+    // Look and cost stay the same at any refresh rate. A new blow never waits.
+    const due =
+      dt > 0.013 ||
+      s.clock > this.next - 0.001 ||
+      !this.params.x ||
+      (s.age < 0.3 && s.seed !== this.lastHit);
+    if (!due) {
+      this.params.set(+active, s.reduced ? 0 : 1, active ? s.toxin : 0, active ? s.fire : 0);
+      return;
+    }
+    this.next = min(s.clock, max(this.next, s.clock - BEAT)) + BEAT;
     this.clock = s.clock;
     this.scaleX = min(1, W / (H * aspect));
     liquid.scaleX = flame.scaleX = mist.scaleX = frost.scaleX = this.scaleX;
