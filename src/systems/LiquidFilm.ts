@@ -122,7 +122,6 @@ export class LiquidFilm {
   private cover = 0;
   /** Time since liquid last came from outside. */
   private quiet = 0;
-  private rested = false;
   // Bounds of the film, one cell wider than the matter it holds.
   private x0 = W;
   private x1 = -1;
@@ -155,7 +154,6 @@ export class LiquidFilm {
     this.stale.fill(0);
     this.beads.length = 0;
     this.time = this.cover = this.quiet = 0;
-    this.rested = false;
     this.x0 = W;
     this.y0 = H;
     this.x1 = this.y1 = -1;
@@ -233,11 +231,6 @@ export class LiquidFilm {
   /** Move by whole steps so the flow does not depend on the frame rate. */
   advance(seconds: number, moving: boolean) {
     if (!this.wet) return;
-    // Motion can be reduced in the middle of a splash. It lands at once.
-    if (!moving && this.beads.length) this.freeze(0.42);
-    // Blood that came to rest stays put when motion returns.
-    if (moving && this.rested) this.level();
-    this.rested = !moving;
     this.time += min(seconds, 0.1);
     while (this.time >= STEP) {
       this.time -= STEP;
@@ -249,12 +242,6 @@ export class LiquidFilm {
       this.settle(moving);
     }
     if (!this.beads.length && this.x1 < this.x0) this.wet = false;
-  }
-
-  private level() {
-    for (let y = this.y0; y <= this.y1; y++)
-      for (let i = y * W + this.x0; i <= y * W + this.x1; i++)
-        this.film[i] = min(CLING, this.film[i]!);
   }
 
   /**

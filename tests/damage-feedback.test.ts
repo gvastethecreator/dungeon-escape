@@ -201,43 +201,72 @@ describe("damage feedback — HUD markup and styles", () => {
     film.texture.dispose();
   });
 
-  test("still ice thaws where it was struck, and a fast screen paints no more often", () => {
-    const film = new HurtFilm();
-    const { width } = film.texture.image;
-    const left = () => {
-      let cells = 0;
-      for (let i = 0; i < film.data.length / 4; i++)
-        if (i % width < width / 2 && film.data[i * 4 + 3]!) cells++;
-      return cells;
-    };
-    for (const turned of [false, true]) {
-      const state = new HurtState();
-      let before = 0;
-      for (let i = 0; i < 84; i++) {
-        // The second blow comes from the other side once the first mark is gone.
-        if (i === 0 || (i === 82 && !turned))
-          state.hit("enemy", 10, "white-eyed-shadow", i ? 1 : -1, 0, 0);
-        state.step(1 / 60, null, false, !turned || i >= 58, () => {});
-        film.update(state, true);
-        if (i === 12) expect(left()).toBeGreaterThan(1000);
-        if (turned && i === 57) before = left();
-        if (turned && i === 58) expect(left()).toBeLessThanOrEqual(before);
-      }
-      if (!turned) expect(left()).toBe(0);
-    }
-
-    const state = new HurtState();
-    state.hit("enemy", 10, "goblin", 1, 0, 0);
-    const from = film.texture.version;
-    for (let i = 0; i < 120; i++) {
-      state.step(1 / 240, null, false, false, () => {});
-      film.update(state, true);
-    }
-    expect(film.texture.version - from).toBeLessThanOrEqual(32);
-    film.texture.dispose();
-  });
-
   const causes = ["fire", "ice", "toxin", "goblin", "imp", "ghost", "white-eyed-shadow", "spikes"];
+  test.each([...causes, "spider"])(
+    "%s and any other effect outlive a change of motion without a trace",
+    (first) => {
+      const film = new HurtFilm();
+      const { width, height } = film.texture.image;
+      const floor = (cause: string) => ["fire", "ice", "toxin"].includes(cause);
+      for (const [n, second] of [...causes, "spider"].entries()) {
+        const state = new HurtState();
+        const hz = 144;
+        // Seconds: the mode turns, the other effect starts, the mode turns back.
+        const turn = [0.3, 0.42, 0.6][n % 3]!;
+        const start = turn + [0, 0.05, 0.12][Math.floor(n / 3)]!;
+        const back = start + [0.2, 0.1][n % 2]!;
+        const at = (seconds: number) => Math.round(seconds * hz);
+        const hit = (cause: string, side: number) =>
+          state.hit(
+            cause === "spikes" ? cause : "enemy",
+            10,
+            cause === "spikes" ? null : cause,
+            side,
+            0,
+            0,
+          );
+        let before = new Uint8Array(width * height);
+        let sum = 0;
+        // Steps are measured against at least one percent of the glass.
+        let peak = 0.01 * 255 * width * height;
+        let paints = 0;
+        const end = at(back) + 12;
+        for (let i = 0; i < end; i++) {
+          if (i === 0 && !floor(first)) hit(first, -1);
+          if (i === at(start) && !floor(second)) hit(second, 1);
+          // Over a floor that burns or freezes the blow comes later.
+          if (i === at(start + 0.05) && floor(second) && !floor(first)) hit(first, 1);
+          const cause = i < at(0.25) ? first : i >= at(start) ? second : "";
+          const reduced = (i >= at(turn) && i < at(back)) !== (n % 2 === 0);
+          const kind = floor(cause) ? (cause as "fire" | "ice" | "toxin") : null;
+          state.step(1 / hz, kind, false, reduced, () => {});
+          const version = film.texture.version;
+          film.update(state, true);
+          if (film.texture.version === version) continue;
+          paints++;
+          const now = new Uint8Array(width * height);
+          let total = 0;
+          let lit = 0;
+          for (let k = 0; k < now.length; k++) {
+            total += now[k] = film.data[4 * k + 3]!;
+            if (k % width < width * 0.4 && now[k]! > before[k]! + 3) lit++;
+          }
+          peak = Math.max(peak, total);
+          // What left a side stays away unless struck again. Floors and spikes reach both.
+          if (i >= at(turn) && !floor(second) && second !== "spikes")
+            expect([second, i, lit]).toEqual([second, i, 0]);
+          if (i === at(turn) || i === at(back))
+            expect(Math.abs(total - sum) / peak).toBeLessThan(0.12);
+          before = now;
+          sum = total;
+        }
+        // Once per sixtieth, plus the blows and the changes of motion.
+        expect(paints).toBeLessThanOrEqual((end / hz) * 60 + 5);
+      }
+      film.texture.dispose();
+    },
+  );
+
   test.each(causes.map((cause, n) => [cause, n] as const))(
     "%s parts around the hearts and the notices and keeps the rest of its paint",
     (cause, n) => {

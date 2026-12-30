@@ -151,6 +151,8 @@ const NO_SEAT: Seat = [0, 0, 0, 0];
 
 /** The matter on the glass moves in sixtieths. A faster screen shows the last one again. */
 const BEAT = 1 / 60;
+/** Seconds in which the glass passes from one mode of motion to the other. */
+const TURN = 0.25;
 
 /** A single reusable linear texture. Only repaint while the glass is marked. */
 export class HurtFilm extends Film {
@@ -167,6 +169,8 @@ export class HurtFilm extends Film {
   private kept: number[] = [];
   private readonly liquid = new LiquidFilm();
   private readonly flame = new GasFilm(FLAME);
+  /** With motion reduced, a burning blow lies over the fire of the floor. */
+  private readonly flare = new GasFilm(FLAME);
   private readonly mist = new GasFilm(MIST);
   private readonly frost = new FrostFilm();
   private readonly wounds = pool(cornerLip, 40);
@@ -176,6 +180,19 @@ export class HurtFilm extends Film {
   private lastHit = -1;
   private lastSpray = -1;
   private lastBeat = 0;
+  private reduced = false;
+  private marked = false;
+  /** The glass as it was when motion was last reduced or allowed, and how far it is gone. */
+  private readonly photo = new Uint8Array(W * H * 4);
+  private turned = 1;
+  /** The last blow of that time. */
+  private past = -1;
+  private readonly causes = {
+    fire: { was: 0, felt: 0 },
+    ice: { was: 0, felt: 0 },
+    toxin: { was: 0, felt: 0 },
+    vital: { was: 0, felt: 0 },
+  };
   constructor() {
     super();
     matters.forEach((matter, i) => this.liquid.setMatter(i, matter));
@@ -183,39 +200,57 @@ export class HurtFilm extends Film {
     this.texture.needsUpdate = true;
   }
   update(s: HurtState, active: boolean, aspect = W / H) {
-    const { liquid, flame, mist, frost } = this;
+    const { liquid, flame, flare, mist, frost } = this;
     // A new run starts its own clock on clean glass.
     if (s.clock < this.clock) {
-      for (const layer of [liquid, flame, mist, frost]) layer.clear();
-      this.lastHit = this.lastSpray = -1;
+      this.wipe();
+      for (const cause of Object.values(this.causes)) cause.was = cause.felt = 0;
+      this.lastHit = this.lastSpray = this.past = -1;
+      this.turned = 1;
+      this.marked = false;
       this.clock = s.clock;
       this.next = 0;
     }
     const dt = s.clock - this.clock;
     // Look and cost stay the same at any refresh rate. A new blow never waits.
     const due =
-      dt > 0.013 ||
+      dt > 0.0145 ||
       s.clock > this.next - 0.001 ||
       !this.params.x ||
+      s.reduced !== this.reduced ||
       (s.age < 0.3 && s.seed !== this.lastHit);
     if (!due) {
-      this.params.set(+active, s.reduced ? 0 : 1, active ? s.toxin : 0, active ? s.fire : 0);
+      this.params.set(+active, this.params.y, active ? s.toxin : 0, active ? s.fire : 0);
       return;
     }
     this.next = min(s.clock, max(this.next, s.clock - BEAT)) + BEAT;
     this.clock = s.clock;
     this.scaleX = min(1, W / (H * aspect));
-    liquid.scaleX = flame.scaleX = mist.scaleX = frost.scaleX = this.scaleX;
-    if (active) this.pour(s, dt);
-    const live = liquid.wet || flame.alive || mist.alive || frost.alive;
+    for (const layer of [liquid, flame, flare, mist, frost]) layer.scaleX = this.scaleX;
+    if (active) {
+      const turn = s.reduced !== this.reduced;
+      if (turn) this.turn(s.reduced);
+      this.pour(s, dt, turn);
+      // The picture waits for a fire that lasts to take shape behind it.
+      if (!flame.settling) this.turned = min(1, this.turned + dt / TURN);
+    }
+    const live =
+      this.turned < 1 || liquid.wet || flame.alive || flare.alive || mist.alive || frost.alive;
     const enabled = active && (s.visible || live);
-    this.params.set(+enabled, s.reduced ? 0 : 1, active ? s.toxin : 0, active ? s.fire : 0);
+    this.params.set(
+      +enabled,
+      s.reduced ? 1 - this.turned : this.turned,
+      active ? s.toxin : 0,
+      active ? s.fire : 0,
+    );
+    if (active) this.marked = enabled;
     if (!enabled) return;
     this.data.fill(0);
     frost.paint(this.data);
     flame.paint(this.data);
+    flare.paint(this.data);
     mist.paint(this.data);
-    if (s.age < MARK_LIFE) {
+    if (s.age < MARK_LIFE && s.seed !== this.past) {
       this.flush(s);
       if (s.contact === "spikes") {
         this.aim(s);
@@ -224,8 +259,54 @@ export class HurtFilm extends Film {
       }
     }
     liquid.paint(this.data);
+    if (this.turned < 1) this.dissolve();
     this.part(1 - Math.exp(-14 * dt), aspect);
     this.texture.needsUpdate = true;
+  }
+
+  private wipe() {
+    for (const layer of [this.liquid, this.flame, this.flare, this.mist, this.frost]) layer.clear();
+  }
+
+  /**
+   * Motion was reduced or allowed again. No layer carries its marks over: what the
+   * glass shows dissolves as a picture and only causes that still last start anew.
+   */
+  private turn(reduced: boolean) {
+    this.reduced = reduced;
+    this.past = this.lastHit;
+    this.turned = 1;
+    this.wipe();
+    const { photo, data, open } = this;
+    if (!this.marked || !data.some((v, k) => v > 0 && k % 4 === 3)) return;
+    photo.set(data);
+    // The openings around the readouts are cut again over the mix.
+    for (const i of this.kept)
+      if (open[i]! < 1) photo[4 * i + 3] = min(255, data[4 * i + 3]! / (1 - open[i]!));
+    this.turned = 0;
+  }
+
+  private dissolve() {
+    const { photo, data, turned } = this;
+    for (let k = 0; k < data.length; k += 4) {
+      const old = photo[k + 3]! * (1 - turned),
+        sum = old + data[k + 3]! * turned;
+      if (sum <= 0) continue;
+      const f = old / sum;
+      for (let c = k; c < k + 3; c++) data[c] = data[c]! + (photo[c]! - data[c]!) * f;
+      data[k + 3] = sum;
+    }
+  }
+
+  /** Strength of a lasting cause. One that was leaving when the mode turned has to grow back. */
+  private level(name: keyof HurtFilm["causes"], now: number, turn: boolean) {
+    const cause = this.causes[name];
+    const { was, felt } = cause;
+    cause.was = now;
+    if (turn && now < was) return (cause.felt = 0);
+    if (felt === was || now === 0 || now === 1) return (cause.felt = now);
+    return (cause.felt =
+      now > was ? felt + ((1 - felt) * (now - was)) / (1 - was) : (felt * now) / was);
   }
 
   /** Where the hearts are drawn, or nothing while they are away. */
@@ -281,17 +362,21 @@ export class HurtFilm extends Film {
   }
 
   /** Turn new blows, shots and hazards into matter on the glass, then let it move. */
-  private pour(s: HurtState, dt: number) {
-    const { liquid, flame, mist, frost } = this;
-    if (s.vital > 0.02 && s.cleanse < 0.05) this.soak(this.wounds, s.vital, BLOOD);
-    if (s.toxin > 0.02) this.soak(this.bile, s.toxin, TOXIN);
+  private pour(s: HurtState, dt: number, turn: boolean) {
+    const { liquid, flame, flare, mist, frost } = this;
+    const vital = this.level("vital", s.vital, turn),
+      toxin = this.level("toxin", s.toxin, turn),
+      fire = this.level("fire", s.fire, turn),
+      ice = this.level("ice", s.ice, turn);
+    if (vital > 0.02 && s.cleanse < 0.05) this.soak(this.wounds, vital, BLOOD);
+    if (toxin > 0.02) this.soak(this.bile, toxin, TOXIN);
     if (!s.reduced) {
       // Low health bleeds once per heartbeat. A flask lets the pools go.
       const beat = s.pulse > 0.6;
       if (beat && !this.lastBeat) {
         const j = floor(s.clock * 60);
-        if (s.vital > 0.5) this.weep(j, 2.7 + 0.9 * noise(j + 5), 16, BLOOD);
-        if (s.toxin > 0.5) this.weep(j + 77, 3.2 + 1.3 * noise(j + 6), 62, TOXIN);
+        if (vital > 0.5) this.weep(j, 2.7 + 0.9 * noise(j + 5), 16, BLOOD);
+        if (toxin > 0.5) this.weep(j + 77, 3.2 + 1.3 * noise(j + 6), 62, TOXIN);
       }
       this.lastBeat = +beat;
       if (s.spray && s.sprayAge < 0.2 && s.spraySeed !== this.lastSpray) {
@@ -311,16 +396,18 @@ export class HurtFilm extends Film {
       if (s.contact in liquids) {
         this.strike(s, liquids[s.contact]!);
         if (s.reduced) liquid.freeze(0.42);
-      } else if (s.contact === "fire") flame.blow(side, sign, at, s.strength, s.seed);
+      } else if (s.contact === "fire")
+        (s.reduced ? flare : flame).blow(side, sign, at, s.strength, s.seed);
       else if (s.contact === "ghost") mist.blow(side, sign, at, s.strength, s.seed);
       else frost.strike(side, sign, at, s.strength, s.seed, s.clock);
     }
     liquid.advance(dt, !s.reduced);
     // Burning floor flares in short bursts, so the glass catches fire at once.
     // Each burn makes the flames jump before they settle again.
-    flame.advance(dt, smooth(s.fire, 0, 0.42) * min(1, 0.84 + 0.3 * s.tick), !s.reduced);
+    flame.advance(dt, smooth(fire, 0, 0.42) * min(1, 0.84 + 0.3 * s.tick), !s.reduced, turn);
+    flare.advance(dt, 0, !s.reduced);
     mist.advance(dt, 0, !s.reduced);
-    frost.advance(s.clock, s.ice, !s.reduced);
+    frost.advance(s.clock, ice, !s.reduced);
   }
 
   /** Hold a pool at the rim while its cause lasts. */

@@ -4684,6 +4684,7 @@ function frame(now: number): void {
       bodySound,
       runHud.poisoned,
     );
+  else if (crossing && !pause.open && !document.hidden) fadeHurt(frameDelta, reducedMotion);
   audio.setPoisoned(walk.active || (simulationActive && alive && hurt.muted));
   const handsActive =
     !crossing &&
@@ -4722,7 +4723,6 @@ function frame(now: number): void {
       playView.feedback.advance(frameDelta, reducedMotion, mapper, audio, world);
       world.completionLight = playView.feedback.completing ? playView.feedback.light : 0;
       world.finishGateSparks(frameDelta, camera.position);
-      fadeHurt(frameDelta, reducedMotion);
     }
   } else if (simulationActive)
     playView.feedback.advance(frameDelta, reducedMotion, mapper, audio, world);

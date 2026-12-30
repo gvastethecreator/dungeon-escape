@@ -102,8 +102,9 @@ export class GasFilm {
   alive = false;
   private heat = new Float32Array(GW * GH);
   private next = new Float32Array(GW * GH);
-  /** What the glass shows with motion reduced. */
+  /** What the glass shows with motion reduced, and when each cell was struck. */
   private readonly held = new Float32Array(GW * GH);
+  private readonly since = new Float64Array(GW * GH);
   private readonly soot = new Float32Array(GW * GH);
   /** Rows that carry gas or soot. The rest cost nothing. */
   private rows = new Uint8Array(GH);
@@ -116,9 +117,10 @@ export class GasFilm {
   private feed = 0;
   private still = false;
   private left = 0;
-  /** A blow lands on a still fire. It settles alone and leaves the fire as it was. */
-  private guest = false;
-  private veil = 1;
+  /** Steps a moving fire still has to catch up. */
+  private behind = 0;
+  /** When the last still blow landed. */
+  private last = 0;
 
   constructor(private readonly gas: Gas) {
     for (let i = 0; i < this.bark.length; i++) {
@@ -136,79 +138,77 @@ export class GasFilm {
     this.heat.fill(0);
     this.next.fill(0);
     this.held.fill(0);
+    this.since.fill(0);
     this.soot.fill(0);
     this.rows.fill(0);
     this.ahead.fill(0);
     this.gusts.length = 0;
     for (const e of this.embers) e.life = 0;
-    this.time = this.feed = this.left = 0;
-    this.alive = this.still = this.guest = false;
-    this.veil = 1;
+    this.time = this.feed = this.left = this.behind = this.last = 0;
+    this.alive = false;
   }
 
   /** Let gas in through one edge. `at` runs along that edge from 0 to 1. */
   blow(side: boolean, sign: number, at: number, power: number, seed: number) {
+    if (this.still && !this.left) {
+      // A still blow settles alone, over what the glass already shows.
+      this.heat.fill(0);
+      this.gusts.length = 0;
+    }
     if (this.gusts.length > 3) this.gusts.shift();
     this.gusts.push({ side, sign, at, power, age: 0, seed });
     this.alive = true;
-    if (this.still && this.feed > 0 && !this.left) {
-      this.guest = true;
-      this.heat.fill(0);
-    }
     this.left = SETTLE_GUST;
-    this.veil = 1;
   }
 
-  /** `feed` keeps the whole rim lit while the cause lasts. */
-  advance(seconds: number, feed: number, moving: boolean) {
+  /** The fire of the floor has not taken its full shape yet. */
+  get settling() {
+    return this.feed > 0 && this.left + this.behind > 0;
+  }
+
+  /** `feed` keeps the whole rim lit while the cause lasts. `ready` hurries its first moments. */
+  advance(seconds: number, feed: number, moving: boolean, ready = false) {
     const lit = feed > 0 && !this.feed;
     const out = !feed && this.feed > 0;
     this.feed = feed;
+    this.still = !moving;
     if (feed > 0) this.alive = true;
     if (!this.alive) return;
     if (!moving) {
       // One settled shape. It holds and then fades, without travelling.
       // A still fire already faded with its cause.
-      if (out && this.still) return this.clear();
-      // What was moving holds its shape. A lasting fire settles behind it.
-      if (!this.still && !this.left) {
-        this.held.set(this.heat);
-        this.time = 0;
-        if (feed > 0) this.left = SETTLE;
-      }
+      if (out) return this.clear();
       if (lit) this.left = SETTLE;
-      this.still = true;
       if (this.left > 0) {
         for (let i = 0; i < SETTLE_PER_FRAME && this.left > 0; i++, this.left--)
-          this.flow(feed > 0 && !this.guest ? 1 : 0);
+          this.flow(feed > 0 ? 1 : 0);
         for (const e of this.embers) e.life = 0;
-        if (!this.left) {
-          if (this.guest)
-            for (let i = 0; i < this.held.length; i++)
-              this.held[i] = max(this.held[i]!, this.heat[i]!);
-          else this.held.set(this.heat);
-          this.guest = false;
-        }
-        this.time = 0;
+        if (!this.left) this.land();
       }
       this.time += seconds;
-      if (!feed && this.time > 0.9) this.clear();
+      if (!feed && !this.left && this.time - this.last > 0.9) this.clear();
       return;
     }
-    // Motion returns as faint as the glass last showed it, and the time spent
-    // still is not caught up. Only a cause that keeps burning brightens it again.
-    if (this.still) {
-      this.veil = this.shown();
-      this.time = 0;
-    }
-    if (feed > 0.8) this.veil = min(1, this.veil + 3 * seconds);
-    this.still = this.guest = false;
+    if (lit && ready) this.behind = SETTLE;
+    for (let i = 0; i < SETTLE_PER_FRAME && this.behind > 0; i++, this.behind--) this.flow(feed);
     this.left = 0;
     this.time += min(seconds, 0.1);
     while (this.time >= STEP) {
       this.time -= STEP;
       this.flow(feed);
     }
+  }
+
+  /** The new shape takes only the cells where it is stronger than what is left there. */
+  private land() {
+    const { heat, held, since, time } = this;
+    if (!this.last) since.fill(time);
+    for (let i = 0; i < heat.length; i++)
+      if (heat[i]! > 0 && heat[i]! >= held[i]! * this.shown(i)) {
+        held[i] = heat[i]!;
+        since[i] = time;
+      }
+    this.last = time;
   }
 
   private flow(feed: number) {
@@ -281,7 +281,7 @@ export class GasFilm {
         next[i] = t > 0.02 ? t : 0;
         if (t > most) most = t;
         if (t > 0.02) live = 1;
-        if (!gas.burns || this.guest) continue;
+        if (!gas.burns) continue;
         // Glass blackens slowly near the rim and clears once the heat is gone.
         const s = soot[i]!;
         const rim = min(1, max(0, bark[i]! + 0.12) * 1.25) * min(1, feed + t);
@@ -381,10 +381,11 @@ export class GasFilm {
     }
   }
 
-  /** Opacity. A still shape does not travel, it only fades. */
-  private shown() {
-    if (!this.still) return this.veil;
-    return this.veil * (this.feed > 0 ? min(1, this.feed) : 1 - smooth(this.time, 0.35, 0.9));
+  /** Opacity. A still shape does not travel, it only fades, each cell from its own blow. */
+  private shown(i: number) {
+    if (!this.still) return 1;
+    if (this.feed > 0) return min(1, this.feed);
+    return 1 - smooth(this.time - this.since[i]!, 0.35, 0.9);
   }
 
   paint(data: Uint8Array) {
@@ -393,7 +394,6 @@ export class GasFilm {
     // Until the shape settles, the previous one stays.
     const heat = this.still ? this.held : this.heat;
     const { tones, levels } = gas;
-    const held = this.shown();
     for (let y = 0; y < H; y++) {
       const gy = min(GH - 1.001, max(0, (y - 0.5) / 2));
       const iy = floor(gy),
@@ -406,6 +406,7 @@ export class GasFilm {
         const ix = floor(gx),
           fx = gx - ix;
         const k = iy * GW + ix;
+        const held = this.shown(k);
         const a = heat[k]!,
           b = heat[k + 1]!,
           c = heat[k + GW]!,
