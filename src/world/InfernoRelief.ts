@@ -504,65 +504,6 @@ export function grasp() {
   return fuse(parts);
 }
 
-// Wet muscular sphincter collar and tendon ties anchoring stone doorway frames
-// into the living walls. Strictly keeps |x| >= 1.18 below y = 2.48 so the
-// walkable opening and swinging door leaves remain 100% unobstructed.
-export function doorWrap() {
-  const parts: THREE.BufferGeometry[] = [];
-  for (const face of pair) {
-    const fz = face * 0.27;
-    const outerZ = face * 0.36;
-    for (const s of pair) {
-      // Lower jamb-to-floor muscular cuff.
-      parts.push(
-        strand(
-          deepClot,
-          [
-            [s * 1.18, -0.06, outerZ + face * 0.16, 0.055],
-            [s * 1.28, 0.1, outerZ, 0.13],
-            [s * 1.46, 0.24, fz, 0.14],
-            [s * 1.66, 0.06, face * 0.14, 0.11],
-            [s * 1.82, -0.06, face * 0.06, 0.045],
-          ],
-          6,
-          meat,
-          0.2,
-        ),
-        // Vertical muscular lip biting around the stone surround jamb into the arch.
-        strand(
-          meat,
-          [
-            [s * 1.28, 0.06, fz, 0.105],
-            [s * 1.38, 0.92, outerZ, 0.115],
-            [s * 1.34, 1.86, outerZ, 0.11],
-            [s * 1.18, 2.66, outerZ, 0.118],
-            [s * 0.58, 3.04, outerZ, 0.112],
-            [0, 3.12, outerZ, 0.105],
-          ],
-          6,
-          clot,
-          0.22,
-        ),
-        // Strained sinew cord lashing the upper stone arch to the living ceiling.
-        strand(
-          sinew,
-          [
-            [s * 1.48, 1.42, fz, 0.032],
-            [s * 1.36, 2.34, outerZ + face * 0.04, 0.038],
-            [s * 0.88, 2.94, outerZ + face * 0.04, 0.036],
-            [s * 0.42, 3.68, fz, 0.044],
-            [s * 0.16, 4.46, face * 0.08, 0.055],
-          ],
-          5,
-          meat,
-          0.24,
-        ),
-      );
-    }
-  }
-  return fuse(parts);
-}
-
 // Wet muscular root cuffs and climbing tendons gripping stone columns into the
 // living floor, plus descending ceiling cords clamping the 2.73 m column capital.
 export function pillarWrap(broken: boolean, height: number) {

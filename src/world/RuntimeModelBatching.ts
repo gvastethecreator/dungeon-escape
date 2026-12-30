@@ -83,11 +83,6 @@ export interface RuntimeModelBatchingOptions {
   geometryKeyPrefix?: string;
 }
 
-export interface RuntimeStaticModelBatchStats {
-  sourceMeshes: number;
-  batches: number;
-}
-
 function isBelow(object: THREE.Object3D, ancestor: THREE.Object3D): boolean {
   let current: THREE.Object3D | null = object;
   while (current) {
@@ -225,30 +220,6 @@ function disposeSourceMeshes(
     released.add(mesh.geometry);
     if (!strategy?.isBorrowedGeometry?.(mesh.geometry)) mesh.geometry.dispose();
   }
-}
-
-/**
- * Collapse one root-animated pickup or prop into one mesh per material. The
- * authored factory remains untouched; only the play-route clone is flattened.
- */
-export function batchStaticModelForRuntime(
-  root: THREE.Object3D,
-  label: string,
-  options?: RuntimeModelBatchingOptions,
-): RuntimeStaticModelBatchStats {
-  root.updateMatrixWorld(true);
-  const sourceMeshes: THREE.Mesh[] = [];
-  root.traverse((object) => {
-    if (object instanceof THREE.Mesh) sourceMeshes.push(object);
-  });
-  if (sourceMeshes.length === 0) return { sourceMeshes: 0, batches: 0 };
-  const batches = mergeAtAnchor(root, sourceMeshes, label, options);
-  disposeSourceMeshes(sourceMeshes, options?.geometryStrategy);
-  root.add(...batches);
-  root.updateMatrixWorld(true);
-  const stats = { sourceMeshes: sourceMeshes.length, batches: batches.length };
-  root.userData.runtimeBatching = stats;
-  return stats;
 }
 
 /**

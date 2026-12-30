@@ -11,7 +11,6 @@ import {
   type SeamMode,
 } from "./TextureTreatment";
 import {
-  ENEMY_ANIMATIONS,
   ENEMY_ATLAS_SRC,
   ENEMY_ATLAS_SIZE,
   type EnemyAnimationDefinition,
@@ -36,11 +35,6 @@ export interface AtlasFrame {
 export interface SourcedAtlasFrame extends AtlasFrame {
   src?: string;
   size?: readonly [number, number];
-}
-
-export interface AtlasDefinition {
-  src: string;
-  size: readonly [number, number];
 }
 
 /** Full PBR stack for one surface layer (albedo + DepthAnything maps). */
@@ -717,9 +711,6 @@ export class AssetLibrary {
     return texture;
   }
 }
-
-/** @deprecated Use ENEMY_ANIMATIONS for all new runtime work. */
-export const ENEMY_FRAMES = ENEMY_ANIMATIONS;
 
 export const ITEM_FRAMES = {
   skullSeal: { x: 0, y: 0, w: 222, h: 443 },
