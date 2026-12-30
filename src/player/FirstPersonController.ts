@@ -548,6 +548,46 @@ export class FirstPersonController {
     this.hasLastCell = false;
   }
 
+  /** Keep old saves beside changed scenery. Do not relax exact placement for other callers. */
+  restoreSavedPose(pose: ControllerPose): boolean {
+    if (this.restorePose(pose)) return true;
+    const gate = this.lockedGate?.();
+    if (
+      !this.dungeon ||
+      (gate && overlapsWorldCollider(pose, this.radius, gate)) ||
+      !canOccupy(this.dungeon, pose, this.tileSize, this.radius, this.isBlockedCell)
+    )
+      return false;
+    const gap = this.radius + 1e-5; // Tangency still counts as overlap.
+    for (const box of this.solidColliders) {
+      const dx = pose.x - THREE.MathUtils.clamp(pose.x, box.minX, box.maxX);
+      const dz = pose.z - THREE.MathUtils.clamp(pose.z, box.minZ, box.maxZ);
+      const distance = Math.hypot(dx, dz);
+      if (distance > this.radius) continue;
+      if (distance > 0) {
+        // Follow the contact normal, including at corners. Recheck the whole body.
+        const step = (gap - distance) / distance;
+        if (this.restorePose({ ...pose, x: pose.x + dx * step, z: pose.z + dz * step }))
+          return true;
+      } else {
+        // A thin obstacle can now cover the centre. Try its nearest free face first.
+        const exits = [
+          { x: box.minX - gap, z: pose.z },
+          { x: box.maxX + gap, z: pose.z },
+          { x: pose.x, z: box.minZ - gap },
+          { x: pose.x, z: box.maxZ + gap },
+        ];
+        const shift = (p: { x: number; z: number }) => Math.hypot(p.x - pose.x, p.z - pose.z);
+        exits.sort((a, b) => shift(a) - shift(b));
+        for (const exit of exits) {
+          if (shift(exit) > 2 * gap) break;
+          if (this.restorePose({ ...pose, ...exit })) return true;
+        }
+      }
+    }
+    return false;
+  }
+
   /**
    * Place the player at a saved pose after setDungeon. Keeps dungeon collision
    * bindings; only body, look, and distance resume.

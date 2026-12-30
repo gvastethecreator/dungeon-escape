@@ -892,7 +892,7 @@ function applyRunResumePlan(plan: RunResumeActivationPlan, allowStart = true): v
     floorExploration.start(dungeon, dungeon.spawn);
   }
   if (plan.playerPose) {
-    if (!controller.restorePose(plan.playerPose))
+    if (!controller.restoreSavedPose(plan.playerPose))
       restoreBesideChest(controller, plan.playerPose, world.getActiveFloorRuntime()?.chests ?? []);
   } else if (plan.distanceAtSpawn !== undefined) {
     const spawn = controller.getState();
@@ -1692,7 +1692,7 @@ async function uploadVisibleMaps(current: () => boolean, root: THREE.Object3D = 
 }
 
 // The boot and subsequent descents must submit exactly the same passes.
-async function preparePlayDraw(current: () => boolean, onLinked?: () => void) {
+async function preparePlayDraw(current: () => boolean, onSceneLinked?: () => void) {
   world.prepareVisibleZone(camera.position);
   world.setPickupEffectsWarmupVisible(true);
   playView.setWarmupVisible(true);
@@ -1713,14 +1713,10 @@ async function preparePlayDraw(current: () => boolean, onLinked?: () => void) {
       await uploadVisibleMaps(current);
     }
     if (!current()) return;
-    const [composite] = await Promise.all([
-      compositeReady,
-      povPost.compileAsync(renderer, scene, camera, {
-        current,
-        nextFrame: yieldMapLoadFrame,
-      }),
-    ]);
-    if (composite) throw composite.error;
+    await povPost.compileAsync(renderer, scene, camera, {
+      current,
+      nextFrame: yieldMapLoadFrame,
+    });
     if (webGlRenderer && current()) await uploadVisibleMaps(current);
     // WebGPU shares compile state. Warm the unlit stair separately, using
     // the same offscreen target we will draw into after the final gate.
@@ -1730,13 +1726,21 @@ async function preparePlayDraw(current: () => boolean, onLinked?: () => void) {
       await povPost.compileAsync(renderer, stair, camera);
     }
   }
-  onLinked?.();
+  onSceneLinked?.();
   if (current()) {
     await povPost.primeGeometry(renderer, scene, camera, current, yieldMapLoadFrame);
   }
   if (!current()) return;
   await yieldMapLoadFrame();
   if (!current()) return;
+  // WebGL primes geometry straight into the scene target. Let the full-screen
+  // programs link during texture uploads, stair compilation and geometry draws.
+  // Only the composite draw below needs them. Polling a link is not progress.
+  if (compositeReady) {
+    const composite = await compositeReady;
+    if (composite) throw composite.error;
+    if (!current()) return;
+  }
   // Frames during async compilation hide unequipped hands. Restore them
   // for the real depth pass before the first torch appears.
   playView.setWarmupVisible(true);

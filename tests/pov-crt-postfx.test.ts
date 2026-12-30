@@ -1,3 +1,4 @@
+import { loadReport } from "../src/ui/LoadRecovery";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { loadTslMaterialModules } from "../src/systems/TslMaterialModules";
 import * as THREE from "three";
@@ -184,6 +185,99 @@ describe("POV CRT post effect", () => {
     expect(internals.material.uniforms.uGrain.value).toBeCloseTo(0.005, 5);
 
     post.dispose();
+  });
+
+  test("entry can draw while curses link and the late warmup never replaces the live pass", async () => {
+    const post = new PovPostFx();
+    const { material } = post as unknown as PovPostFxInternals;
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+    const draws: THREE.ShaderMaterial[] = [];
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const renderer: DungeonRenderer = {
+      compileAsync: async (object) => {
+        if (object instanceof THREE.Mesh && object.material === material) await pending;
+      },
+      render(pass) {
+        const plane = pass.children[0];
+        if (plane instanceof THREE.Mesh && plane.material.uniforms.uClock)
+          draws.push(plane.material);
+      },
+      setRenderTarget() {},
+      getRenderTarget: () => null,
+      setAnimationLoop() {},
+      clear() {},
+      autoClear: true,
+      toneMapping: THREE.ACESFilmicToneMapping,
+    };
+    try {
+      await post.compileComposite(renderer);
+      post.warmup(renderer, scene, camera);
+      expect(draws).not.toContain(material);
+      const entry = draws.at(-1)!;
+      expect(entry).toBeDefined();
+      // The chest opens before the last link. A revive can overlap its curse.
+      post.power.clock.z = 1;
+      post.power.omens.elements[3] = 0;
+      post.render(renderer, scene, camera);
+      expect(draws.at(-1)!.defines).toEqual({ PICKUPS: 1 });
+      post.power.clock.y = 0.4;
+      post.power.blessings.elements[15] = 1;
+      post.render(renderer, scene, camera);
+      expect(draws.at(-1)!.defines.WAVE).toBe(1);
+      expect(draws).not.toContain(material);
+      post.power.clock.set(-1, -1, 0, 1);
+      finish();
+      await post.fullCompositeReady;
+      draws.length = 0;
+      post.render(renderer, scene, camera);
+      post.render(renderer, scene, camera);
+      expect(draws).toHaveLength(3);
+      expect(draws[0]).toBe(material);
+      expect(draws[1]).toBe(entry);
+      expect(draws[2]).toBe(entry);
+      post.power.clock.z = 1;
+      post.power.omens.elements[3] = 0;
+      post.render(renderer, scene, camera);
+      expect(draws.at(-1)).toBe(material);
+
+      const retry = new PovPostFx();
+      const full = (retry as unknown as PovPostFxInternals).material;
+      let reject!: (error: Error) => void;
+      const late = new Promise<void>((_, fail) => {
+        reject = fail;
+      });
+      renderer.compileAsync = async (object) => {
+        if (object instanceof THREE.Mesh && object.material === full) await late;
+      };
+      try {
+        draws.length = 0;
+        await retry.compileComposite(renderer);
+        retry.warmup(renderer, scene, camera);
+        retry.render(renderer, scene, camera);
+        reject(new Error("rejected late composite"));
+        await retry.fullCompositeReady;
+        retry.render(renderer, scene, camera);
+        retry.setCrtEnabled(false);
+        retry.setSize(960, 540, 1);
+        retry.setMood("molten");
+        retry.power.clock.z = 1;
+        retry.power.omens.elements[3] = 0;
+        retry.warmup(renderer, scene, camera);
+        retry.render(renderer, scene, camera);
+        expect(draws).not.toContain(full);
+        expect(draws.at(-1)!.defines).toEqual({ PICKUPS: 1 });
+        expect(loadReport().match(/rejected late composite/g)).toHaveLength(1);
+      } finally {
+        retry.dispose();
+      }
+    } finally {
+      finish();
+      post.dispose();
+    }
   });
 
   test("sizes both history buffers at the effective render ratio", () => {

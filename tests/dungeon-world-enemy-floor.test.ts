@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
-import { gridToWorld, worldToGrid } from "../src/dungeon/gridCollision";
+import { gridToWorld, overlapsWorldCollider, worldToGrid } from "../src/dungeon/gridCollision";
 import { generateDungeonBuild } from "../src/dungeon/DungeonGenerationEngine";
+import { enemyFootRadius } from "../src/world/EnemyArchetypes";
 import { hasGridLineOfSight } from "../src/world/LightOcclusion";
 import { generateDungeonFloorSet } from "../src/dungeon/generateDungeonFloors";
 import type { DungeonData } from "../src/dungeon/types";
@@ -207,6 +208,19 @@ describe("DungeonWorld per-floor enemy occupancy", () => {
       expect(snapshot?.plan?.startedAtMs).toBeLessThanOrEqual(
         snapshot?.sceneCommit?.startedAtMs ?? Number.POSITIVE_INFINITY,
       );
+
+      // From this saved position the nearest hidden spawn at 15 m is inside the gate.
+      world.restoreSession(["bone"]);
+      world.restoreRuntimeProgress({ difficultyElapsed: 47 }, { x: 64.05, z: -35.3 });
+      const hunter = world.getActiveEnemyRuntime()!.actors.find((actor) => actor.pursuer?.active)!;
+      expect(hunter.kind).toBe("ratling");
+      expect(
+        overlapsWorldCollider(
+          hunter.position,
+          enemyFootRadius(hunter.kind),
+          world.getLockedGateCollider()!,
+        ),
+      ).toBe(false);
 
       const runtime = new PlayRuntime(world);
       const next = floorSet.floors[1]!;

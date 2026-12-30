@@ -1,4 +1,6 @@
 import { warmGeometry, warmWebGlMaterials } from "./WarmInstancePass";
+import { recordLoad } from "../ui/LoadRecovery";
+import { mapLanguage } from "./BiomeIdentity";
 import { LightVolume } from "./LightVolume";
 import { surfaceResponse } from "./SurfaceResponse";
 import { HurtFilm } from "./HurtFilm";
@@ -84,6 +86,9 @@ export class PovPostFx {
   private entryPass?: THREE.RawShaderMaterial;
   private pickupPass?: THREE.RawShaderMaterial;
   private primePickup = false;
+  private fullLink: "unavailable" | "prime" | "ready" = "ready";
+  private fullFadeStart?: number;
+  fullCompositeReady?: Promise<void>;
   private wavePass?: THREE.RawShaderMaterial;
   private readonly copyMaterial: THREE.ShaderMaterial | null;
   private readonly geometry: THREE.PlaneGeometry | null;
@@ -172,6 +177,8 @@ export class PovPostFx {
     // conversion. Three supplies toneMappingExposure on material refresh.
     this.material = new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3,
+      blendSrc: THREE.ConstantAlphaFactor,
+      blendDst: THREE.OneMinusConstantAlphaFactor,
       uniforms: {
         uScreen: { value: false },
         uAir: { value: this.air },
@@ -831,6 +838,59 @@ export class PovPostFx {
     }
   }
 
+  private drawComposite(renderer: DungeonRenderer): void {
+    const mesh = this.mesh!;
+    const selected = mesh.material;
+    const full = this.material!;
+    if (this.fullLink === "prime") {
+      this.fullLink = "ready";
+      // The selected draw overwrites this one before presentation or a history swap.
+      if (selected !== full) {
+        mesh.material = full;
+        try {
+          renderer.render(this.fsScene!, this.fsCamera!);
+        } finally {
+          mesh.material = selected;
+        }
+      }
+    }
+
+    if (selected !== full) {
+      this.fullFadeStart = undefined;
+    } else if (this.fullLink === "unavailable") {
+      // Even the first uniform lookup can block on an unfinished program.
+      mesh.material = this.partialComposite();
+      this.fullFadeStart = 0;
+    } else if (this.fullFadeStart !== undefined) {
+      const now = performance.now();
+      this.fullFadeStart ||= now;
+      const mix = THREE.MathUtils.smoothstep(now - this.fullFadeStart, 0, 140);
+      if (mix < 1) {
+        // Blend the missing detail over the same live frame, before any history swap.
+        mesh.material = this.partialComposite();
+        renderer.render(this.fsScene!, this.fsCamera!);
+        mesh.material = full;
+        full.blending = THREE.CustomBlending;
+        full.blendAlpha = mix;
+        renderer.autoClear = false;
+        try {
+          renderer.render(this.fsScene!, this.fsCamera!);
+        } finally {
+          renderer.autoClear = true;
+          full.blending = THREE.NormalBlending;
+        }
+        return;
+      }
+      this.fullFadeStart = undefined;
+    }
+    renderer.render(this.fsScene!, this.fsCamera!);
+  }
+
+  private partialComposite(): THREE.RawShaderMaterial {
+    // Prioritize the rescue wave over pickup details. Both include the hurt film.
+    return this.power.clock.y >= 0 ? this.wavePass! : this.pickupPass!;
+  }
+
   private renderGlsl(renderer: DungeonRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
     const prevTarget = renderer.getRenderTarget();
     if (!this.enabled) {
@@ -865,7 +925,7 @@ export class PovPostFx {
 
         renderer.setRenderTarget(historyWrite);
         renderer.clear();
-        renderer.render(this.fsScene!, this.fsCamera!);
+        this.drawComposite(renderer);
 
         this.copyMaterial!.uniforms.tDiffuse.value = historyWrite.texture;
         renderer.setRenderTarget(null);
@@ -874,7 +934,7 @@ export class PovPostFx {
         this.historyReady = true;
       } else {
         renderer.setRenderTarget(null);
-        renderer.render(this.fsScene!, this.fsCamera!);
+        this.drawComposite(renderer);
       }
     } finally {
       renderer.autoClear = prevAutoClear;
@@ -905,16 +965,30 @@ export class PovPostFx {
     this.mesh!.material = this.entryPass;
     // Submit every independent link now. Waiting for the first two links
     // before submitting the rest wastes the entire scene construction window.
-    await Promise.all([
+    const entry = Promise.all([
       renderer.compileAsync(this.fsScene!, this.fsCamera!),
       renderer.compileAsync(this.copyScene!, this.fsCamera!),
       // A key can be taken immediately. Its draw must never synchronously
       // query uniforms on the still-linking full curse and rescue program.
       renderer.compileAsync(new THREE.Mesh(this.geometry!, this.pickupPass), this.fsCamera!),
-      ...[this.wavePass, active].map((material) =>
-        renderer.compileAsync!(new THREE.Mesh(this.geometry!, material), this.fsCamera!),
-      ),
+      renderer.compileAsync(new THREE.Mesh(this.geometry!, this.wavePass), this.fsCamera!),
     ]);
+    // Keep the first four passes usable even if the optional late link rejects.
+    this.fullLink = "unavailable";
+    this.fullCompositeReady = renderer
+      .compileAsync(new THREE.Mesh(this.geometry!, active), this.fsCamera!)
+      .then(
+        () => {
+          this.fullLink = "prime";
+        },
+        (error: unknown) => {
+          const label = mapLanguage === "es" ? "Enlace de efectos" : "Effect link";
+          const detail =
+            error instanceof Error ? error.message : typeof error === "string" ? error : "";
+          recordLoad("WebGL2 · " + label + (detail ? " · " + detail : ""));
+        },
+      );
+    await entry;
     this.primePickup = true;
   }
 
@@ -1125,7 +1199,7 @@ export class PovPostFx {
         // scene and depth textures, before the covered frame is replaced.
         if (this.primePickup) {
           this.primePickup = false;
-          for (const pass of [this.pickupPass!, this.wavePass!, this.material!]) {
+          for (const pass of [this.pickupPass!, this.wavePass!]) {
             this.mesh!.material = pass;
             renderer.render(this.fsScene!, this.fsCamera!);
           }
