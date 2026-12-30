@@ -5,7 +5,6 @@ import {
   getBiomeIdentity,
   isBiomeId,
   listBiomeIdentities,
-  listBiomeIds,
   type BiomeId,
 } from "./BiomeIdentity";
 
@@ -92,11 +91,4 @@ export function expandBiomeStars(
   }
 
   return stars;
-}
-
-/** CSS custom properties for every biome hover accent. */
-export function biomeHoverCssVariables(): string {
-  return listBiomeIds()
-    .map((id) => `--biome-hover-${id}: ${BIOME_HOVER_COLOR[id]};`)
-    .join("\n  ");
 }

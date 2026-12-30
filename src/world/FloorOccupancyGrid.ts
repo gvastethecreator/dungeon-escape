@@ -36,12 +36,6 @@ export type FloorOccupancyCategory =
   | "hazard"
   | "ceilingDecoration";
 
-export interface FloorOccupancyCell {
-  floorIndex: number;
-  x: number;
-  y: number;
-}
-
 export interface FloorOccupancyBitCount {
   bit: FloorOccupancyBit;
   category: FloorOccupancyCategory;

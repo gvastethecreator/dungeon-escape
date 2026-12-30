@@ -21,13 +21,6 @@ export const actionNames = {
   back: "Back",
 } satisfies Record<PlayerAction | MenuAction, string>;
 
-export function bindingName(action: PlayerAction | MenuAction) {
-  const name = actionNames[action];
-  if (action === "dash") return name + " (tap while moving)";
-  if (action === "run") return name + " (hold)";
-  if (action === "slide") return name + " (hold) / Slide while running";
-  return name;
-}
 export function movementHint(label: (action: PlayerAction) => string | null) {
   return `${label("run")} run · Hold ${label("slide")} to crouch · Tap while moving to dash or running to slide · Shared charge`;
 }

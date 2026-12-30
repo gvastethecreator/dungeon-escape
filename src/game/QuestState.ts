@@ -1,10 +1,5 @@
 import { COPY, KEY_ORDER, formatTime, type KeyId } from "../ui/copy";
 
-export interface KeyFindRecord {
-  id: KeyId;
-  foundAt: number;
-}
-
 export interface QuestSnapshot {
   keysFound: number;
   keysTotal: number;

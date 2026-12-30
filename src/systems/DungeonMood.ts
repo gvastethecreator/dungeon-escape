@@ -2,7 +2,6 @@ import { ancientPalette } from "./AncientPalette";
 import type { DungeonData } from "../dungeon/types";
 import {
   getBiomeIdentity,
-  isBiomeId,
   listBiomeIds,
   parseBiomeId,
   type BiomeId,
@@ -575,11 +574,6 @@ export function getDungeonMood(id: DungeonMoodId): DungeonMood {
 
 export function listDungeonMoodIds(): readonly DungeonMoodId[] {
   return ALL_MOOD_IDS;
-}
-
-/** True when `raw` is a known mood id (case-insensitive). */
-export function isDungeonMoodId(raw: string | null | undefined): raw is DungeonMoodId {
-  return isBiomeId(raw);
 }
 
 /** Parse a mood id from free text (URL param, etc.). */

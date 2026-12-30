@@ -361,27 +361,3 @@ export function selectEnemyKindsForSpawns(
 
   return results;
 }
-
-/**
- * Pick a kind for the current progress wave: prefer the newest unlocked tier
- * (so each pulse or key find rotates into a fresh type band), then cycle kinds.
- */
-export function selectEnemyKindForProgress(
-  seed: string,
-  activationIndex: number,
-  unlockedMaxTier: number,
-): EnemyKind {
-  const maxTier = Math.max(0, Math.min(4, Math.floor(unlockedMaxTier)));
-  // Alternate newest-band vs full unlocked range so the roster keeps rotating.
-  const preferNewest = activationIndex % 3 !== 2;
-  const tier = preferNewest ? maxTier : activationIndex % (maxTier + 1);
-  const exact = ENEMY_ROSTER.filter((kind) => ENEMY_DANGER_TIER[kind] === tier) as EnemyKind[];
-  const deck = exact.length > 0 ? exact : ([...ENEMY_ROSTER] as EnemyKind[]);
-  let hash = 2166136261;
-  const key = `${seed}:progress-kind:${tier}:${activationIndex}`;
-  for (let i = 0; i < key.length; i += 1) {
-    hash ^= key.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return deck[Math.abs(hash) % deck.length] ?? "goblin";
-}

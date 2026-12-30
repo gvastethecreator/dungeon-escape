@@ -113,12 +113,6 @@ export function floodFill(
   return { distances, visited };
 }
 
-function countFloorCells(grid: readonly Uint8Array[]): number {
-  let count = 0;
-  for (const row of grid) for (let x = 0; x < row.length; x++) if (row[x] === FLOOR) count += 1;
-  return count;
-}
-
 function findRoomAt(rooms: readonly RoomDraft[], cell: GridCell): RoomDraft {
   const containing = rooms.find(
     (room) =>
@@ -187,23 +181,6 @@ export function generateDungeon(
 
 export function isExitReachable(dungeon: DungeonData): boolean {
   return (dungeon.distances[cellIndex(dungeon.width, dungeon.exit.x, dungeon.exit.y)] ?? -1) >= 0;
-}
-
-/** Refresh connectivity derived from a grid after structural floor edits. */
-export function refreshDungeonConnectivity(dungeon: DungeonData): DungeonData {
-  const fill = floodFill(dungeon.grid, dungeon.spawn);
-  const exitDistance =
-    fill.distances[cellIndex(dungeon.width, dungeon.exit.x, dungeon.exit.y)] ?? -1;
-  return {
-    ...dungeon,
-    distances: fill.distances,
-    stats: {
-      ...dungeon.stats,
-      floorCount: countFloorCells(dungeon.grid),
-      reachableFloorCount: fill.visited,
-      exitDistance,
-    },
-  };
 }
 
 export function isFloorCell(dungeon: Pick<DungeonData, "grid">, x: number, y: number): boolean {

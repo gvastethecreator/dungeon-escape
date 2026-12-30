@@ -331,9 +331,3 @@ export function biomeParticleHandles(material: THREE.Material): BiomeParticleUni
   return (material.userData.biomeParticleHandles ??
     (material as THREE.ShaderMaterial).uniforms) as BiomeParticleUniformHandles | null;
 }
-
-export function isBiomeParticleMaterial(
-  material: THREE.Material,
-): material is BiomeParticleMaterial {
-  return material.userData.biomeParticle === true;
-}

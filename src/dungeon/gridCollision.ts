@@ -445,15 +445,6 @@ export function spatialChunkKey(
   return `${cx},${cy}`;
 }
 
-export function parseSpatialChunkKey(key: string): { cx: number; cy: number } | null {
-  const comma = key.indexOf(",");
-  if (comma <= 0) return null;
-  const cx = Number(key.slice(0, comma));
-  const cy = Number(key.slice(comma + 1));
-  if (!Number.isFinite(cx) || !Number.isFinite(cy)) return null;
-  return { cx, cy };
-}
-
 /** Group placements so each InstancedMesh covers one spatial chunk. */
 export function groupBySpatialChunk<T>(
   items: readonly T[],
