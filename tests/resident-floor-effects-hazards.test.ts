@@ -399,35 +399,28 @@ const SUNKEN_ISOLATED_FINGERPRINTS: readonly string[] = [
 ];
 
 describe("resident floor effects, hazards, and minimap projections", () => {
-  test("keeps all four Sunken isolated floor builds equal to the reference", () => {
-    const restoreDocument = installCanvasDocument();
-    const floors = sunkenMaps();
-    const mood = getDungeonMood("sunken");
-    try {
-      const isolated = floors.map((floor) => {
-        const isolatedWorld = new DungeonWorld(new THREE.Scene());
-        try {
-          isolatedWorld.setDungeon(floor, mood);
-          const runtime = activeRuntime(isolatedWorld);
-          const reserved = new Set(floor.topology?.doorways.map(({ cell }) => cellSignature(cell)));
-          if (floor.floor?.index) reserved.add(cellSignature(stairLanding(floor).cell));
-          const fires = runtime.minimapProjection!.features.fires;
-          expect(fires.filter((cell) => reserved.has(cellSignature(cell)))).toEqual([]);
-          return residentFloorContract(runtime);
-        } finally {
-          isolatedWorld.dispose();
-        }
-      });
-      // Both runs must match the same frozen reference. Check the sequential
-      // rebuilds during the texture lifecycle test to avoid four duplicate builds.
-      expect(isolated.map(residentContractCounts)).toEqual([...SUNKEN_ISOLATED_COUNTS]);
-      expect(isolated.map(fingerprint)).toEqual([...SUNKEN_ISOLATED_FINGERPRINTS]);
-    } finally {
-      restoreDocument();
-    }
-  });
+  for (const [index, floor] of sunkenMaps().entries()) {
+    test(`matches the isolated Sunken floor ${index + 1} reference and keeps doorways clear`, () => {
+      const restoreDocument = installCanvasDocument();
+      const world = new DungeonWorld(new THREE.Scene());
+      try {
+        world.setDungeon(floor, getDungeonMood("sunken"));
+        const runtime = activeRuntime(world);
+        const reserved = new Set(floor.topology?.doorways.map(({ cell }) => cellSignature(cell)));
+        if (floor.floor?.index) reserved.add(cellSignature(stairLanding(floor).cell));
+        const fires = runtime.minimapProjection!.features.fires;
+        expect(fires.filter((cell) => reserved.has(cellSignature(cell)))).toEqual([]);
+        const contract = residentFloorContract(runtime);
+        expect(residentContractCounts(contract)).toEqual(SUNKEN_ISOLATED_COUNTS[index]);
+        expect(fingerprint(contract)).toBe(SUNKEN_ISOLATED_FINGERPRINTS[index]);
+      } finally {
+        world.dispose();
+        restoreDocument();
+      }
+    });
+  }
 
-  test("matches all four Sunken layers on rebuild and releases textures once across clear and double dispose", () => {
+  test("matches all four Sunken layers, refreshes hazards, effects and minimap keys, and releases textures once across clear and double dispose", () => {
     const restoreDocument = installCanvasDocument();
     const textureSink = new TrackingTextureSink();
     const world = new DungeonWorld(new THREE.Scene(), { textureRegistry: textureSink });
@@ -447,6 +440,22 @@ describe("resident floor effects, hazards, and minimap projections", () => {
         const textures = residentRuntimeTextures(runtime);
         expect(textures.size).toBe(2);
         for (const texture of textures) residentTextures.add(texture);
+
+        // Snapshot the untouched floor above before exercising its live effects.
+        const hazards = runtime.hazardTileSystem!;
+        const features = world.getMinimapFeatures();
+        expect(features).toBe(runtime.minimapProjection!.features);
+        expect(features.keys).toHaveLength(4);
+        expect(
+          hazards.root.parent === runtime.root || hazards.root.parent === runtime.detailRoot,
+        ).toBe(true);
+        const label = floor.seed;
+        hazards.sample = () => scriptedSurfaceEffect(label);
+        const position = new THREE.Vector3(0, 1.5, 0);
+        expect(world.update(0.016, position, false).surfaceEffect.label).toBe(label);
+        world.updateEffects(0.016, position);
+        expect(runtime.fixedSceneEffects.diagnostics.gateBeamUpdates).toBe(1);
+        expect(world.getMinimapFeatures()).toBe(features);
       }
       expect(rebuilt.map(fingerprint)).toEqual([...SUNKEN_ISOLATED_FINGERPRINTS]);
       expect(rebuilt.map(residentContractCounts)).toEqual([...SUNKEN_ISOLATED_COUNTS]);
@@ -492,10 +501,9 @@ describe("resident floor effects, hazards, and minimap projections", () => {
       const floors = sunkenMaps();
       const mood = getDungeonMood("sunken");
       const internals = internalsOf(world);
-      // Warm the long-lived world-owned assets first. The partial build must
-      // return exactly to this registry baseline, not merely to an empty scene.
-      // The third map introduces four wall-art maps cached for the life of the world.
-      for (const floor of floors.slice(0, 3)) world.setDungeon(floor, mood);
+      // Floor three loads all shared textures used through the failure, including
+      // the four wall-art maps absent from the preceding floors.
+      world.setDungeon(floors[2]!, mood);
       internals.clear();
       const registryBaseline = textureSink.registry.diagnostics().registered;
       const staticScene = internals.staticScene;
@@ -549,34 +557,6 @@ describe("resident floor effects, hazards, and minimap projections", () => {
 
       world.dispose();
       expect(textureSink.registry.diagnostics().registered).toBe(0);
-    } finally {
-      world.dispose();
-      restoreDocument();
-    }
-  });
-
-  test("refreshes hazards, effects and minimap keys on every map", () => {
-    const restoreDocument = installCanvasDocument();
-    const world = new DungeonWorld(new THREE.Scene());
-    try {
-      for (const floor of sunkenMaps()) {
-        world.setDungeon(floor, getDungeonMood("sunken"));
-        const runtime = activeRuntime(world);
-        const hazards = runtime.hazardTileSystem!;
-        const features = world.getMinimapFeatures();
-        expect(features).toBe(runtime.minimapProjection!.features);
-        expect(features.keys).toHaveLength(4);
-        expect(
-          hazards.root.parent === runtime.root || hazards.root.parent === runtime.detailRoot,
-        ).toBe(true);
-        const label = floor.seed;
-        hazards.sample = () => scriptedSurfaceEffect(label);
-        const position = new THREE.Vector3(0, 1.5, 0);
-        expect(world.update(0.016, position, false).surfaceEffect.label).toBe(label);
-        world.updateEffects(0.016, position);
-        expect(runtime.fixedSceneEffects.diagnostics.gateBeamUpdates).toBe(1);
-        expect(world.getMinimapFeatures()).toBe(features);
-      }
     } finally {
       world.dispose();
       restoreDocument();
