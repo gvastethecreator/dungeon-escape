@@ -1,6 +1,6 @@
 import type { EnemyRosterKind } from "./EnemySpriteAtlas.ts";
 import type { DungeonMoodId } from "../systems/DungeonMood.ts";
-import { INFERNO_ROSTER } from "./InfernoRoster";
+import { INFERNO_ROSTER } from "./InfernoRoster.ts";
 import {
   ENEMY_VISUAL_METRICS,
   ENEMY_VISUAL_METRIC_FRAME_SIZE,
