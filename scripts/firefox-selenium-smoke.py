@@ -1,42 +1,25 @@
-"""Headed Firefox smoke via Selenium (Playwright juggler is broken on this host)."""
+"""System Firefox smoke via Selenium."""
 
 from __future__ import annotations
 
 import json
+import os
 import time
 import traceback
 from pathlib import Path
 
-from selenium import webdriver
-from selenium.webdriver.common.by import By
-from selenium.webdriver.firefox.options import Options
-from selenium.webdriver.firefox.service import Service
-from selenium.webdriver.support.ui import WebDriverWait
-from webdriver_manager.firefox import GeckoDriverManager
+from firefox_session import open_firefox, open_picker, require_play, start_ancient
 
-URL = "https://dungeon.gvaste.ar/"
+URL = os.getenv("FIREFOX_BASE_URL", "https://dungeon.gvaste.ar/")
 OUT = Path(".scratch/firefox-smoke")
 OUT.mkdir(parents=True, exist_ok=True)
 
 
 def main() -> int:
-    options = Options()
-    options.binary_location = r"C:\Program Files\Mozilla Firefox\firefox.exe"
-    options.set_preference("webgl.force-enabled", True)
-    options.set_preference("webgl.disabled", False)
-    options.set_preference("layers.acceleration.force-enabled", True)
-    options.set_preference("gfx.webrender.all", True)
-    options.set_preference("media.webspeech.synth.enabled", False)
-    options.set_preference("dom.webnotifications.enabled", False)
-
-    service = Service(GeckoDriverManager().install())
-    print("starting firefox...")
-    driver = webdriver.Firefox(service=service, options=options)
-    driver.set_window_size(1280, 720)
+    driver = open_firefox(URL, force_acceleration=True)
     report: dict = {"url": URL, "logs": [], "errors": []}
 
     try:
-        driver.get(URL)
         print("loaded", driver.title)
 
         # Early error trap
@@ -117,7 +100,7 @@ def main() -> int:
                 ]
             }
             print("snap", json.dumps(brief, ensure_ascii=False))
-            if snapshot.get("welcomeHidden") is False:
+            if snapshot.get("welcomeHidden") is False and snapshot.get("bootHidden") is True:
                 break
             if snapshot.get("bootHidden") is True and time.time() > deadline - 30:
                 break
@@ -129,73 +112,57 @@ def main() -> int:
         report["snapshot"] = snapshot
         driver.save_screenshot(str(OUT / "welcome.png"))
 
-        try:
-            btn = WebDriverWait(driver, 8).until(lambda d: d.find_element(By.ID, "welcome-new"))
-            if btn.is_displayed():
-                print("click NEW GAME")
-                btn.click()
-                time.sleep(1.0)
-                biomes = driver.find_elements(
-                    By.CSS_SELECTOR,
-                    "#welcome-biome-picker button, .biome-pick, [data-biome]",
+        open_picker(driver)
+        report["biomeClick"] = start_ancient(driver)
+        play = None
+        for i in range(80):
+            play = driver.execute_script(
+                """
+                const shell = document.querySelector('.app-shell');
+                const status = document.getElementById('status');
+                const welcome = document.getElementById('welcome-screen');
+                const engine = window.__BLACK_FLAG_DUNGEON_ENGINE__;
+                const canvas = document.getElementById('scene');
+                const diag = window.__THREE_GAME_DIAGNOSTICS__;
+                const fade = document.getElementById('scene-fade');
+                const loader = document.getElementById('scene-loader');
+                try {
+                  return {
+                    rendererReady: shell?.dataset?.rendererReady ?? null,
+                    renderPath: shell?.dataset?.renderPath ?? null,
+                    ready: shell?.dataset?.ready ?? null,
+                    mode: shell?.dataset?.mode ?? null,
+                    welcomeHidden: welcome?.hidden ?? null,
+                    status: status?.textContent?.trim() ?? null,
+                    engineReady: engine?.ready ?? null,
+                    bodyClasses: [...document.body.classList],
+                    fadeHidden: fade?.hidden ?? null,
+                    loaderHidden: loader?.hidden ?? null,
+                    canvas: canvas ? {w: canvas.width, h: canvas.height} : null,
+                    errors: window.__FF_ERRORS__ || [],
+                    renderer: diag?.getRenderer?.() ?? null,
+                  };
+                } catch (e) {
+                  return {error: String(e), errors: window.__FF_ERRORS__ || []};
+                }
+                """
+            )
+            if i % 4 == 0:
+                print(
+                    "play",
+                    play.get("rendererReady"),
+                    play.get("status"),
+                    play.get("welcomeHidden"),
+                    play.get("fadeHidden"),
                 )
-                print("biome buttons", len(biomes))
-                if biomes:
-                    biomes[0].click()
-                play = None
-                for i in range(80):
-                    play = driver.execute_script(
-                        """
-                        const shell = document.querySelector('.app-shell');
-                        const status = document.getElementById('status');
-                        const welcome = document.getElementById('welcome-screen');
-                        const engine = window.__BLACK_FLAG_DUNGEON_ENGINE__;
-                        const canvas = document.getElementById('scene');
-                        const diag = window.__THREE_GAME_DIAGNOSTICS__;
-                        const fade = document.getElementById('scene-fade');
-                        const loader = document.getElementById('scene-loader');
-                        try {
-                          return {
-                            rendererReady: shell?.dataset?.rendererReady ?? null,
-                            renderPath: shell?.dataset?.renderPath ?? null,
-                            ready: shell?.dataset?.ready ?? null,
-                            mode: shell?.dataset?.mode ?? null,
-                            welcomeHidden: welcome?.hidden ?? null,
-                            status: status?.textContent?.trim() ?? null,
-                            engineReady: engine?.ready ?? null,
-                            bodyClasses: [...document.body.classList],
-                            fadeHidden: fade?.hidden ?? null,
-                            loaderHidden: loader?.hidden ?? null,
-                            canvas: canvas ? {w: canvas.width, h: canvas.height} : null,
-                            errors: window.__FF_ERRORS__ || [],
-                            renderer: diag?.getRenderer?.() ?? null,
-                          };
-                        } catch (e) {
-                          return {error: String(e), errors: window.__FF_ERRORS__ || []};
-                        }
-                        """
-                    )
-                    if i % 4 == 0:
-                        print(
-                            "play",
-                            play.get("rendererReady"),
-                            play.get("status"),
-                            play.get("welcomeHidden"),
-                            play.get("fadeHidden"),
-                        )
-                    if play.get("rendererReady") in ("true", "error", "timeout"):
-                        break
-                    if play.get("errors") and i > 20:
-                        break
-                    time.sleep(0.5)
-                report["play"] = play
-                driver.save_screenshot(str(OUT / "play.png"))
-            else:
-                print("welcome-new not displayed")
-                report["playError"] = "welcome-new not displayed"
-        except Exception as exc:
-            report["playError"] = str(exc)
-            traceback.print_exc()
+            if play.get("welcomeHidden") and play.get("rendererReady") in ("true", "error", "timeout"):
+                break
+            if play.get("errors") and i > 20:
+                break
+            time.sleep(0.5)
+        report["play"] = play
+        driver.save_screenshot(str(OUT / "play.png"))
+        require_play(driver)
 
         report["pageErrors"] = driver.execute_script("return window.__FF_ERRORS__ || []")
         report["resources"] = driver.execute_script(
@@ -227,7 +194,7 @@ def main() -> int:
         path.write_text(json.dumps(report, indent=2), encoding="utf-8")
         print("WROTE", path)
         print(json.dumps(report, indent=2)[:5000])
-    return 0 if not report.get("fatal") else 1
+    return 1 if "fatal" in report else 0
 
 
 if __name__ == "__main__":

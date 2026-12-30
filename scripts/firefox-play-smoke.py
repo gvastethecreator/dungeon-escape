@@ -3,18 +3,24 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 import traceback
 from pathlib import Path
 
-from selenium import webdriver
-from selenium.webdriver.common.by import By
-from selenium.webdriver.firefox.options import Options
-from selenium.webdriver.firefox.service import Service
+from firefox_session import (
+    input_target,
+    open_firefox,
+    open_picker,
+    require_play,
+    start_ancient,
+    verify_simulation,
+)
+from selenium.webdriver.common.action_chains import ActionChains
+from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait
-from webdriver_manager.firefox import GeckoDriverManager
 
-URL = "https://dungeon.gvaste.ar/"
+URL = os.getenv("FIREFOX_BASE_URL", "https://dungeon.gvaste.ar/")
 OUT = Path(".scratch/firefox-smoke")
 OUT.mkdir(parents=True, exist_ok=True)
 
@@ -63,18 +69,10 @@ def snap(driver):
 
 
 def main() -> int:
-    options = Options()
-    options.binary_location = r"C:\Program Files\Mozilla Firefox\firefox.exe"
-    options.set_preference("webgl.force-enabled", True)
-    options.set_preference("webgl.disabled", False)
-    service = Service(GeckoDriverManager().install())
-    driver = webdriver.Firefox(service=service, options=options)
-    driver.set_window_size(1280, 720)
+    driver = open_firefox(URL)
     report: dict = {"url": URL, "steps": []}
 
     try:
-        driver.get(URL)
-        # clear storage for deterministic first-run then also support existing profile
         driver.execute_script(
             """
             window.__FF_ERRORS__ = [];
@@ -97,62 +95,17 @@ def main() -> int:
         print("boot", s0.get("profileHidden"), s0.get("homeHidden"), s0.get("status"))
         driver.save_screenshot(str(OUT / "01-boot.png"))
 
-        # Profile path or home path
-        if s0.get("profileHidden") is False:
-            name = driver.find_element(By.ID, "welcome-profile-name")
-            name.clear()
-            name.send_keys("FirefoxQA")
-            submit = driver.find_element(By.ID, "welcome-profile-submit")
-            print("click profile submit")
-            submit.click()
-            time.sleep(1.0)
-        elif s0.get("homeHidden") is False:
-            print("click welcome-new")
-            driver.find_element(By.ID, "welcome-new").click()
-            time.sleep(0.8)
-        else:
-            # try both
-            for sel in ("#welcome-profile-submit", "#welcome-new"):
-                els = driver.find_elements(By.CSS_SELECTOR, sel)
-                if els and els[0].is_displayed():
-                    print("click", sel)
-                    els[0].click()
-                    time.sleep(0.8)
-                    break
-
+        open_picker(driver)
         s1 = snap(driver)
         report["steps"].append({"name": "after-primary", "snap": s1})
         print("after primary", s1.get("pickerHidden"), s1.get("homeHidden"), s1.get("visibleButtons")[:8])
         driver.save_screenshot(str(OUT / "02-after-primary.png"))
 
-        # Biome picker
-        for i in range(40):
-            s = snap(driver)
-            if s.get("pickerHidden") is False:
-                break
-            # maybe already loading play
-            if s.get("welcomeHidden") is True:
-                break
-            time.sleep(0.25)
         s2 = snap(driver)
         report["steps"].append({"name": "biome-or-load", "snap": s2})
         driver.save_screenshot(str(OUT / "03-biome.png"))
 
-        if s2.get("pickerHidden") is False:
-            # click first enabled biome button
-            clicked = driver.execute_script(
-                """
-                const btns = [...document.querySelectorAll(
-                  '#welcome-biome-picker button, .biome-picker-option, [data-biome-id], [data-biome]'
-                )].filter(b => !b.disabled && (b.offsetWidth||b.offsetHeight));
-                if (!btns.length) return {ok:false, count:0};
-                btns[0].click();
-                return {ok:true, id: btns[0].id, text: (btns[0].textContent||'').trim().slice(0,40), count: btns.length};
-                """
-            )
-            print("biome click", clicked)
-            report["biomeClick"] = clicked
-            time.sleep(0.5)
+        report["biomeClick"] = start_ancient(driver)
 
         # Wait for play / renderer ready
         play = None
@@ -199,19 +152,42 @@ def main() -> int:
         report["frameSamples"] = samples
         report["pageErrors"] = driver.execute_script("return window.__FF_ERRORS__ || []")
 
-        # Try WASD frame to ensure loop continues
-        driver.execute_script(
-            """
-            const c = document.getElementById('scene');
-            c?.focus();
-            """
-        )
-        from selenium.webdriver.common.action_chains import ActionChains
-        from selenium.webdriver.common.keys import Keys
+        require_play(driver)
+        wait = WebDriverWait(driver, 8)
+        wait.until(lambda d: d.execute_script(
+            "return document.querySelector('.app-shell').dataset.runIntroInputGate !== 'true'"
+        ))
+        # Verify that the game sees the simulated lock at both points where
+        # it would otherwise confine the desktop cursor.
+        locked = "() => document.pointerLockElement === document.getElementById('scene')"
+        verify_simulation(driver)
+        driver.script.execute("() => document.getElementById('scene').click()")
+        verify_simulation(driver)
+        if driver.script.execute(locked) is not True:
+            raise RuntimeError("The scene did not acquire the simulated lock.")
+        ActionChains(driver).send_keys(Keys.ESCAPE).perform()
+        resume = input_target(driver, "#options-resume")
+        if driver.script.execute(locked) is not False:
+            raise RuntimeError("Pause did not release the simulated lock.")
+        resume.click()
+        verify_simulation(driver)
+        if driver.script.execute(locked) is not True:
+            raise RuntimeError("Resume did not restore the simulated lock.")
+        print("Verified simulated lock on start, pause and resume.")
 
-        actions = ActionChains(driver)
-        actions.send_keys("w").pause(0.5).send_keys("w").perform()
-        time.sleep(1.0)
+        position = "return window.__THREE_GAME_DIAGNOSTICS__.getController().position.toArray()"
+        before = driver.execute_script(position)
+        verify_simulation(driver)
+        try:
+            ActionChains(driver).key_down("w").pause(0.5).perform()
+        finally:
+            verify_simulation(driver)
+            ActionChains(driver).key_up("w").perform()
+        verify_simulation(driver)
+        after = driver.execute_script(position)
+        report["movement"] = {"before": before, "after": after}
+        if before[0] == after[0] and before[2] == after[2]:
+            raise RuntimeError("W did not move the player.")
         report["afterMove"] = snap(driver)
         driver.save_screenshot(str(OUT / "05-after-move.png"))
 
@@ -246,7 +222,7 @@ def main() -> int:
             "fps": ((play or {}).get("renderer") or {}).get("fps") if play else None,
         }
         print("SUMMARY", json.dumps(summary, indent=2))
-    return 0
+    return 1 if "fatal" in report else 0
 
 
 if __name__ == "__main__":

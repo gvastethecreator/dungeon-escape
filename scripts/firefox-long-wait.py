@@ -3,60 +3,35 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from pathlib import Path
 
-from selenium import webdriver
-from selenium.webdriver.common.by import By
-from selenium.webdriver.firefox.options import Options
-from selenium.webdriver.firefox.service import Service
+from firefox_session import open_firefox, open_picker, require_play, start_ancient
 from selenium.webdriver.support.ui import WebDriverWait
-from webdriver_manager.firefox import GeckoDriverManager
 
+URL = os.getenv("FIREFOX_BASE_URL", "http://127.0.0.1:24211/")
 OUT = Path(".scratch/firefox-smoke")
 OUT.mkdir(parents=True, exist_ok=True)
 
 
 def main() -> int:
-    options = Options()
-    options.binary_location = r"C:\Program Files\Mozilla Firefox\firefox.exe"
-    options.set_preference("webgl.force-enabled", True)
-    driver = webdriver.Firefox(service=Service(GeckoDriverManager().install()), options=options)
-    driver.set_window_size(1280, 720)
+    driver = open_firefox(URL)
     try:
-        driver.get("http://127.0.0.1:24211/")
         driver.execute_script(
             """
-            localStorage.clear();
-            sessionStorage.clear();
             window.__FF_ERRORS__ = [];
             window.addEventListener('error', e => window.__FF_ERRORS__.push(e.message));
             """
         )
-        driver.get("http://127.0.0.1:24211/")
         WebDriverWait(driver, 30).until(
             lambda d: d.execute_script(
                 "return document.getElementById('boot-screen')?.hidden === true"
             )
         )
         time.sleep(0.5)
-        if driver.execute_script(
-            "return document.getElementById('welcome-profile')?.hidden === false"
-        ):
-            el = driver.find_element(By.ID, "welcome-profile-name")
-            el.clear()
-            el.send_keys("FirefoxQA")
-            driver.find_element(By.ID, "welcome-profile-submit").click()
-        else:
-            driver.find_element(By.ID, "welcome-new").click()
-        time.sleep(0.8)
-        driver.execute_script(
-            """
-            const b = [...document.querySelectorAll('#welcome-biome-picker button')]
-              .find(x => /ancient/i.test(x.textContent) && !x.disabled);
-            b && b.click();
-            """
-        )
+        open_picker(driver)
+        start_ancient(driver)
 
         last = None
         for i in range(120):
@@ -138,7 +113,11 @@ def main() -> int:
                 indent=2,
             ),
         )
-        return 0
+        require_play(driver)
+        return 0 if (
+            last["data"].get("runIntro") in (None, "false", False, "")
+            and ((last.get("renderer") or {}).get("triangles") or 0) > 100
+        ) else 1
     finally:
         driver.quit()
 
