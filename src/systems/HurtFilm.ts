@@ -499,13 +499,13 @@ export class HurtFilm extends Film {
   }
 
   /** Iron drives in from below and pulls back. The liquid does the rest. */
-  /** Uneven forged iron. No two spikes share height, lean or thickness. */
+  /** Uneven forged iron, lower in the middle to leave the aim clear. */
   private spike(j: number, seed: number) {
     const n = (i: number) => noise(seed * 7 + j * 19 + i);
     const off = j - (SPIKES - 1) / 2;
     return {
       at: off * 47 + 22 * (n(1) - 0.5),
-      long: (62 + 46 * n(2)) * (1 - 0.055 * abs(off)),
+      long: (62 + 46 * n(2)) * (0.7 + 0.12 * abs(off)),
       lean: 0.07 * off + 0.16 * (n(3) - 0.5),
       wide: 9 + 5 * n(4),
       late: 0.03 * n(5),

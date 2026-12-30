@@ -157,7 +157,30 @@ describe("damage feedback — HUD markup and styles", () => {
         run(150, false);
         expect(film.params.x).toBe(0);
       }
-    // Motion comes back while a still shape fades. It must not light up again.
+    film.texture.dispose();
+  });
+
+  test("spikes rise from below and stop short of the aim, whatever their shape", () => {
+    const film = new HurtFilm();
+    const { width } = film.texture.image;
+    for (let seed = 0; seed < 12; seed++) {
+      const state = new HurtState();
+      state.seed = seed * 7;
+      state.hit("spikes", 20, null, 0, 0, 0);
+      for (let i = 0; i < 8; i++) {
+        state.step(1 / 60, null, false, false, () => {});
+        film.update(state, true);
+      }
+      let aim = 0;
+      for (let y = 66; y < 158; y++)
+        for (let x = 164; x < 220; x++) aim += +(film.data[(y * width + x) * 4 + 3]! > 90);
+      expect(aim).toBe(0);
+    }
+    film.texture.dispose();
+  });
+
+  test("a still flame or mist that fades never lights up again when motion returns", () => {
+    const film = new HurtFilm();
     for (const cause of ["fire", "imp", "ghost"] as const) {
       const state = new HurtState();
       if (cause !== "fire") state.hit("enemy", 16, cause, 1, 0, 0);
