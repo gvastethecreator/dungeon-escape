@@ -42,6 +42,12 @@
       "problemMatcher": []
     },
     {
+      "label": "🎮 Play build",
+      "type": "shell",
+      "command": "bun run build:play",
+      "problemMatcher": []
+    },
+    {
       "label": "💻 Code",
       "type": "shell",
       "command": "bun run build:code",
@@ -64,12 +70,6 @@
       "label": "🖼️ Assets",
       "type": "shell",
       "command": "bun run audit:runtime-assets",
-      "problemMatcher": []
-    },
-    {
-      "label": "🪜 Smoke",
-      "type": "shell",
-      "command": "bun run smoke:multi-floor",
       "problemMatcher": []
     },
     {
