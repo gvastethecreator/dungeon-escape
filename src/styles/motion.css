@@ -415,14 +415,9 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
   }
 }
 
-/* Hard light keeps the masonry and silhouettes in the red. Its red channel
-   stays above half even over a pitch-black room behind the lettering. */
 .app-shell:has(> #death-screen:not([hidden])) {
   & > :not(#scene, #death-screen, #end-overlay) {
     visibility: hidden;
-  }
-  & #scene {
-    filter: grayscale(1) brightness(1.3);
   }
 }
 #death-screen {
@@ -431,9 +426,8 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
   z-index: 29;
   display: grid;
   place-items: center;
-  mix-blend-mode: hard-light;
-  background: radial-gradient(ellipse at center, #eb1009 0%, #de0808 37%, #ad0408 74%, #850208);
-  animation: death-red 220ms ease-out;
+  background: #cc191b;
+  animation: death-words 220ms ease-out;
   & .play-vitals {
     left: var(--hud-inset);
     bottom: 6dvh;
@@ -459,18 +453,8 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
       death-words 250ms 1700ms ease-in reverse forwards;
   }
 }
-@keyframes death-red {
-  from {
-    opacity: 0.48;
-  }
-}
 @keyframes death-words {
   from {
     opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  #death-screen {
-    animation: death-words 220ms ease-out;
   }
 }

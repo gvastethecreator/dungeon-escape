@@ -66,6 +66,61 @@ describe("damage feedback — HUD markup and styles", () => {
     expect(presentation).toContain("damageIntent.washKind");
   });
 
+  test("blood follows the damage, stays bounded in a flurry and leaves the glass clean", () => {
+    const film = new HurtFilm();
+    const blow = (amounts: number[], rest: number, still = false, calmAt = Infinity) => {
+      const state = new HurtState();
+      let most = 0;
+      let aim = 0;
+      const { width, height } = film.texture.image;
+      const run = (seconds: number) => {
+        for (let t = 0; t < seconds; t += 1 / 60) {
+          state.step(1 / 60, null, false, still || state.clock > calmAt, () => {});
+          film.update(state, true);
+          let wet = 0;
+          for (let i = 0; i < width * height; i++) {
+            if (film.data[i * 4 + 3]! < 120) continue;
+            wet++;
+            const u = Math.abs((i % width) - width / 2) / width;
+            const v = Math.abs(Math.floor(i / width) - height / 2) / height;
+            if (u < 0.1 && v < 0.12) aim++;
+          }
+          most = Math.max(most, wet / (width * height));
+        }
+      };
+      for (const [i, amount] of amounts.entries()) {
+        // Reduced motion used to pile every frontal blow on the same edge.
+        const turn = still ? 0 : i % 3;
+        state.hit("enemy", amount, "goblin", [0, 1, -1][turn]!, turn ? 0 : -1, 0);
+        run(still ? 0.7 : 0.3);
+      }
+      run(rest);
+      return { most, aim, clean: film.params.x === 0 };
+    };
+    const graze = blow([5], 0.5);
+    const heavy = blow([20], 0.5);
+    const flurry = blow(
+      Array.from({ length: 12 }, () => 16),
+      5,
+    );
+    const calm = blow(
+      Array.from({ length: 8 }, () => 20),
+      4,
+      true,
+    );
+    const paused = blow([20], 4, false, 0.13);
+    expect(calm.most).toBeGreaterThan(0);
+    expect(calm.most).toBeLessThan(0.1);
+    expect(calm.aim + paused.aim).toBe(0);
+    expect([calm.clean, paused.clean]).toEqual([true, true]);
+    expect(graze.most).toBeGreaterThan(0);
+    expect(heavy.most).toBeGreaterThan(graze.most * 2);
+    expect(flurry.most).toBeLessThan(0.2);
+    expect(graze.aim + heavy.aim + flurry.aim).toBe(0);
+    expect(flurry.clean).toBe(true);
+    film.texture.dispose();
+  });
+
   test("a left hit uploads its marks away from the aim point, even with motion reduced", async () => {
     const film = new HurtFilm();
     const state = new HurtState();

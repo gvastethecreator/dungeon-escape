@@ -254,8 +254,8 @@ export class Heart {
     const poison = hue === Ink.Poison;
     const fire = hue === Ink.Cinder;
     const ice = hue === Ink.Frost;
-    const glint = poison ? "#edff70" : fire ? "#ffcd3a" : ice ? "#c9ecff" : "#ffe1b3";
-    const fluid = poison ? "#9ab728" : fire ? "#ff6624" : ice ? "#9883c2" : "#ec2630";
+    const glint = poison ? "#baca57" : fire ? "#ffab3a" : ice ? "#c9ecff" : "#ed8358";
+    const fluid = poison ? "#9ab728" : fire ? "#ff6624" : ice ? "#9883c2" : "#b51e25";
     const split = poison ? 0.22 : 0.14;
     if (t < split) {
       this.sprite(t < 0.08 || hue !== Ink.Flash ? hue : from, x, -1, 2);
