@@ -358,7 +358,12 @@ export class RunnerLegs {
       if (p.sliding) hips.position.y = floor;
       this.settle(changed, dt);
       hips.position.y = Math.max(hips.position.y, floor);
-      for (const leg of this.legs) leg.ankle(leg.drawn).add(hips.position);
+      root.updateMatrix();
+      for (const leg of this.legs) {
+        leg.ankle(leg.drawn).add(hips.position);
+        // Land where the boot is now, not where it left the floor.
+        leg.plant.copy(leg.drawn).applyMatrix4(root.matrix);
+      }
     }
 
     this.hipY = hips.position.y;

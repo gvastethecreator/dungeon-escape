@@ -273,8 +273,9 @@ export class PlayView {
     else if (this.torchHeld) this.releaseAge = 0;
     else if (handsActive) this.releaseAge += delta;
     this.torchHeld = lit && !armed;
-    this.runner.carried = armed ? "shotgun" : lit ? "torch" : "empty";
     const dropping = this.releaseAge < 0.36;
+    // The body's right arm waits until the hand letting go of the torch has left.
+    this.runner.carried = armed ? "shotgun" : lit || dropping ? "torch" : "empty";
     const showTorch = handsActive && (lit || dropping) && (!armed || (grab >= 0.16 && grab < 0.84));
     this.torch.setVisible(showTorch);
     if (showTorch) {
