@@ -226,8 +226,9 @@ export class HurtFilm extends Film {
       else frost.strike(side, sign, at, s.strength, s.seed, s.clock);
     }
     liquid.advance(dt, !s.reduced);
-    // Each burn makes the fire at the rim flare up before it settles again.
-    flame.advance(dt, s.fire && min(1, s.fire * (0.82 + 0.3 * s.tick)), !s.reduced);
+    // Burning floor flares in short bursts, so the glass catches fire at once.
+    // Each burn makes the flames jump before they settle again.
+    flame.advance(dt, smooth(s.fire, 0, 0.42) * min(1, 0.84 + 0.3 * s.tick), !s.reduced);
     mist.advance(dt, 0, !s.reduced);
     frost.advance(s.clock, s.ice, !s.reduced);
   }

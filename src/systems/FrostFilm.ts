@@ -5,7 +5,7 @@ const { abs, cos, floor, hypot, max, min, sin, PI } = Math;
 const NEVER = 1e9;
 const BRANCH = PI / 3;
 // Matte ice, from the clouded film to the ridge that catches the light.
-const TONES = [0x2f3840, 0x46525b, 0x616e76, 0x7f8c91, 0x9ca7a9] as const;
+const TONES = [0x47525b, 0x5a6770, 0x72808a, 0x8f9ca2, 0xacb6b8] as const;
 
 /** Ice drawn once, with the moment at which each pixel freezes. */
 class Sheet {
@@ -74,14 +74,14 @@ class Sheet {
   fern(x: number, y: number, a: number, length: number, seed: number, t: number, squeeze: number) {
     const bend = (noise(seed) - 0.5) * 0.05;
     const rib = this.stroke(x, y, a, length, 0.5 + length * 0.012, t, bend, squeeze);
-    for (let s = 2; s < rib.length - 2; s += 2 + floor(1.6 * noise(seed + s))) {
+    for (let s = 2; s < rib.length - 2; s += 2) {
       const [px, py, pa, pt] = rib[s]!;
       const f = s / length;
       for (const side of [-1, 1]) {
         const n = noise(seed + s * 3 + side);
-        if (n < 0.1) continue;
+        if (n < 0.06) continue;
         // Some barbs outgrow the rest and become a feather of their own.
-        const long = length * (0.13 + 0.34 * n ** 4) * (1 - f) ** 0.6;
+        const long = length * (0.17 + 0.3 * n ** 4) * (1 - f) ** 0.7;
         const barb = this.stroke(
           px,
           py,
@@ -134,9 +134,9 @@ function pane() {
     const patch = 0.6 * cloud(x, y, 15, 3) + 0.4 * cloud(x, y, 5, 71);
     const mist = 1.05 - hypot(dx, dy) * (0.55 + 1.1 * patch);
     const rim = 1.15 * cloud(x, y, 23, 91) - 0.12 - min(dx * 5, dy * 4) * (0.5 + patch);
-    const film = max(mist, rim) * 0.42 + 0.08 * (noise(i) - 0.5);
+    const film = max(mist, rim) * 0.56 + 0.08 * (noise(i) - 0.5);
     if (film <= 0.03) continue;
-    sheet.put(x, y, min(0.36, film), 74 - film * 70);
+    sheet.put(x, y, min(0.44, film), 74 - film * 70);
   }
   return sheet;
 }
@@ -172,14 +172,14 @@ export class FrostFilm {
     const { patch } = this;
     patch.clear();
     const squeeze = this.scaleX;
-    const count = 7 + Math.round(6 * power);
+    const count = 9 + Math.round(8 * power);
     for (let j = 0; j < count; j++) {
       const n = (i: number) => noise(seed + j * 13 + i);
       const o = (j + 0.5) / count - 0.5;
-      const spread = (side ? 58 : 76 * squeeze) * (0.6 + 0.4 * power);
+      const spread = (side ? 84 : 104 * squeeze) * (0.6 + 0.4 * power);
       const v = at * (side ? H : W) + (o + 0.16 * (n(0) - 0.5)) * spread;
       const length = (26 + 52 * power) * (0.42 + 0.75 * n(1)) * (1 - 0.5 * abs(o));
-      const fan = o * 2.5 + 0.4 * (n(2) - 0.5);
+      const fan = o * 1.5 + 0.9 * (n(2) - 0.5);
       const edge = sign > 0 ? 0 : (side ? W : H) - 1;
       const a = side ? (sign > 0 ? fan : PI - fan) : sign > 0 ? PI / 2 - fan : fan - PI / 2;
       patch.fern(
@@ -205,10 +205,10 @@ export class FrostFilm {
         const x = side ? deep : q,
           y = side ? q : deep;
         const film =
-          (1 - far * (0.55 + 0.95 * cloud(x, y, 11, seed))) * 0.46 +
+          (1 - far * (0.55 + 0.95 * cloud(x, y, 11, seed))) * 0.62 +
           0.07 * (noise(y * W + x) - 0.5);
         if (film > 0.04)
-          patch.put(x, y, min(0.36, film), far * (14 + 46 * cloud(x, y, 7, seed + 5)));
+          patch.put(x, y, min(0.44, film), far * (14 + 46 * cloud(x, y, 7, seed + 5)));
       }
     const pace = 0.2 / 60;
     for (let y = patch.y0; y <= patch.y1; y++)
@@ -223,7 +223,7 @@ export class FrostFilm {
           bite.body[i] = 0;
         }
         bite.put(x, y, body, born);
-        gone[i] = clock + 0.52 + 0.24 * power + 0.42 * bite.body[i]! + 0.1 * noise(i >> 1);
+        gone[i] = clock + 0.52 + 0.24 * power + 0.2 * bite.body[i]! + 0.1 * noise(i >> 1);
       }
     this.last = clock;
     this.alive = true;
