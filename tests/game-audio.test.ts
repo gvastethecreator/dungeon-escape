@@ -7,7 +7,6 @@ import {
   applyAudioListenerPose,
   applyPannerPosition,
   routeSpatialStereo,
-  creatureToneForMood,
   musicTrackForBiome,
   type AudioCue,
 } from "../src/audio/GameAudio";
@@ -294,17 +293,6 @@ describe("GameAudio dungeon soundscape", () => {
       expect(await asset.exists()).toBe(true);
       expect(asset.size).toBeGreaterThan(150_000);
     }
-  });
-
-  test("mood maps to creature tone families", () => {
-    expect(creatureToneForMood("frost")).toBe("frost");
-    expect(creatureToneForMood("sunken")).toBe("sunken");
-    expect(creatureToneForMood("fungal")).toBe("fungal");
-    expect(creatureToneForMood("molten")).toBe("molten");
-    expect(creatureToneForMood("obsidian")).toBe("obsidian");
-    expect(creatureToneForMood("backrooms")).toBe("backrooms");
-    expect(creatureToneForMood("ancient")).toBe("base");
-    expect(creatureToneForMood(null)).toBe("base");
   });
 
   test("every enemy take and biome skin asset exists on disk", async () => {

@@ -40,7 +40,6 @@ export type { BiomeMusicTrack, BiomeGateMusicTrack, MusicTrack } from "./AudioMu
 export { musicTrackForBiome, MUSIC_ASSET_IDS } from "./AudioMusicPolicy";
 export { CREATURE_TONES, CREATURE_VOICES } from "./AudioAssetCatalog";
 export type { AudioCue, AudioGroup, CreatureTone, CreatureVoice } from "./AudioAssetCatalog";
-export { creatureToneForMood } from "./CreatureTakeSelector";
 export { threatIntensityFromDistance } from "./AudioThreatPolicy";
 
 export interface AudioPosition {
