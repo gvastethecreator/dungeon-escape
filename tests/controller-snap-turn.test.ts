@@ -7,6 +7,7 @@ import type { DungeonData } from "../src/dungeon/types";
 import { PACE } from "../src/game/PaceTuning";
 import { FirstPersonController } from "../src/player/FirstPersonController";
 import { RunnerLegs } from "../src/player/RunnerLegs";
+import { EnemyPathField } from "../src/world/EnemyPathField";
 import { loadModel } from "../src/world/LoadModel";
 
 const originalWindow = globalThis.window;
@@ -130,6 +131,30 @@ test("the boot passes under the hip and stays planted through footfall", async (
     const planted = ankle.clone();
     tick();
     expect(ankle.distanceTo(planted)).toBeLessThan(0.001);
+  } finally {
+    controller.dispose();
+  }
+});
+
+test("resuming beside a solid keeps the nearest free pose and a route for pursuers", () => {
+  const controller = makeController();
+  try {
+    const side = { minX: -1.45, maxX: -0.34, minZ: -1.169, maxZ: -0.959 };
+    controller.setSolidColliders([side]);
+    const path = new EnemyPathField(runDungeon(), 2.4, [side]);
+    for (const offset of [0.52, 0.71, 0.84, 1.02]) {
+      const pose = { x: -1.16, y: 1.54, z: -offset, yaw: 0.3, pitch: -0.09, distanceTravelled: 85 };
+      expect(controller.restorePose(pose)).toBe(offset === 0.52);
+      expect(controller.restoreSavedPose(pose)).toBe(true);
+      const player = controller.getState();
+      expect(player.position.x).toBe(pose.x);
+      expect(player.position.z).toBeCloseTo(-Math.min(offset, 0.639), 4);
+      expect(player.lookYaw).toBeCloseTo(pose.yaw, 6);
+      expect(player.lookPitch).toBe(pose.pitch);
+      expect(player.distanceTravelled).toBe(85);
+      path.aimAt(player.position);
+      expect(path.reachable({ x: 2.4, z: 0 })).toBe(true);
+    }
   } finally {
     controller.dispose();
   }

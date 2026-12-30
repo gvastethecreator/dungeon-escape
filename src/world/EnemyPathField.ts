@@ -121,8 +121,27 @@ export class EnemyPathField {
   }
 
   /** Only flood when an obstructed hunter needs a route or a spawn is requested. */
-  aimAt(player: WorldPoint): void {
-    this.pending = this.index(player);
+  aimAt(target: WorldPoint): void {
+    this.pending = this.index(target);
+    // Spawns and steering must agree when the nearest lane lies inside a solid.
+    if (!this.open[this.pending] || this.gateCells[this.pending]) {
+      let nearest = Infinity;
+      const origin = this.pending;
+      for (let row = -2; row <= 2; row++)
+        for (let col = -2; col <= 2; col++) {
+          const i = origin + row * this.width + col;
+          if (!this.open[i] || this.gateCells[i]) continue;
+          this.center(i, this.sample);
+          const distance = Math.hypot(this.sample.x - target.x, this.sample.z - target.z);
+          if (
+            distance < nearest &&
+            this.clearance.clear(target, this.sample.x, this.sample.z, 0, true)
+          ) {
+            nearest = distance;
+            this.pending = i;
+          }
+        }
+    }
   }
   // Resume the same breadth-first search for farther actors. Once a cell
   // has a distance, all shorter paths to neighbouring cells are known.
@@ -163,29 +182,9 @@ export class EnemyPathField {
     return Number.isFinite(this.travelDistance(point));
   }
 
-  // The closest lane may lie inside furniture, even though the feet are
-  // clear. Pick a reachable point from the actual position, not from that
-  // lane's centre. Looking ahead across several links cuts open corners.
+  // Looking ahead across several links cuts open corners.
   steerInto(position: WorldPoint, target: WorldPoint, radius: number, out: WorldPoint): boolean {
     this.aimAt(target);
-    if (!this.open[this.pending] || this.gateCells[this.pending]) {
-      let nearest = Infinity;
-      const origin = this.pending;
-      for (let row = -2; row <= 2; row++)
-        for (let col = -2; col <= 2; col++) {
-          const i = origin + row * this.width + col;
-          if (!this.open[i] || this.gateCells[i]) continue;
-          this.center(i, this.sample);
-          const distance = Math.hypot(this.sample.x - target.x, this.sample.z - target.z);
-          if (
-            distance < nearest &&
-            this.clearance.clear(target, this.sample.x, this.sample.z, 0, true)
-          ) {
-            nearest = distance;
-            this.pending = i;
-          }
-        }
-    }
     const cell = this.index(position);
     this.expandTo(cell);
     const stepsToGoal = this.distances[cell]!;

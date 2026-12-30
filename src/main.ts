@@ -889,7 +889,7 @@ function applyRunResumePlan(plan: RunResumeActivationPlan, allowStart = true): v
     floorExploration.start(dungeon, dungeon.spawn);
   }
   if (plan.playerPose) {
-    if (!controller.restorePose(plan.playerPose))
+    if (!controller.restoreSavedPose(plan.playerPose))
       restoreBesideChest(controller, plan.playerPose, world.getActiveFloorRuntime()?.chests ?? []);
   } else if (plan.distanceAtSpawn !== undefined) {
     const spawn = controller.getState();
