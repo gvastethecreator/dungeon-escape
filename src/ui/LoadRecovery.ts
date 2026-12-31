@@ -31,21 +31,25 @@ const reportKey = "dungeon.load-log";
 const recoveryKey = "dungeon.load-retry";
 const watches = new Set<() => void>();
 
+export function currentLoadProgress() {
+  return Array.from(watches).at(-1);
+}
+
 // Real work may span many frames without a change to the stage label.
 export function noteLoadBatch() {
-  Array.from(watches).at(-1)?.();
+  currentLoadProgress()?.();
 }
 
 // Each compilation owns a fresh counter. Late completions from an earlier
 // load must never extend the deadline of its replacement.
 export function trackLoadProgress() {
-  const progress = Array.from(watches).at(-1);
+  const progress = currentLoadProgress();
   if (!progress) return;
   let completed = 0;
   return ({ loaded }: ProgressEvent) => {
     if (loaded > completed) {
       completed = loaded;
-      progress();
+      if (progress === currentLoadProgress()) progress();
     }
   };
 }
@@ -94,7 +98,7 @@ export function watchLoading(stage: () => string, context = "") {
       elapsed = now - last;
     last = now;
     // A nested scene load owns the message and recovery while the engine imports.
-    if (Array.from(watches).at(-1) !== progress) {
+    if (currentLoadProgress() !== progress) {
       advanced = now;
       previous = "";
       return;

@@ -1,4 +1,4 @@
-import { loadReport } from "../src/ui/LoadRecovery";
+import { loadReport, trackLoadProgress, watchLoading } from "../src/ui/LoadRecovery";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { loadTslMaterialModules } from "../src/systems/TslMaterialModules";
 import * as THREE from "three";
@@ -118,6 +118,71 @@ describe("POV CRT post effect", () => {
         expect(target).toBe(callerTarget);
         expect(incoming.parent).toBe(detached);
         expect(live.layers.mask).toBe(mask);
+
+        // With CRT off the canvas compiles before the depth pass. Cancel A
+        // during that await and leave B stalled while A finishes at 7 s.
+        gpu.setCrtEnabled(false);
+        gpu.setEnabled(false);
+        let now = 0;
+        let tick!: () => void;
+        const retries: number[] = [];
+        const globals = {
+          document: new EventTarget(),
+          window: {
+            setInterval(fn: () => void) {
+              tick = fn;
+              return 0;
+            },
+            stop() {},
+          },
+          performance: { now: () => now },
+          sessionStorage: { getItem: () => null, setItem() {} },
+          location: { reload: () => retries.push(now) },
+        };
+        const previous = Object.keys(globals).map((key) => ({
+          key,
+          descriptor: Object.getOwnPropertyDescriptor(globalThis, key),
+        }));
+        Object.assign(renderer, {
+          getMRT: () => null,
+          setMRT() {},
+          getDrawingBufferSize: (size: THREE.Vector2) => size.set(1, 1),
+          async compileAsync() {
+            const progress = trackLoadProgress();
+            await Promise.resolve();
+            progress?.({ loaded: 1 } as ProgressEvent);
+          },
+        });
+        try {
+          for (const [key, value] of Object.entries(globals)) {
+            Object.defineProperty(globalThis, key, { configurable: true, value });
+          }
+          for (const stair of [false, true]) {
+            now = 0;
+            const first = watchLoading(() => "warmup");
+            let current = true;
+            const load = stair ? undefined : { current: () => current, nextFrame: async () => {} };
+            const pending = gpu.compileAsync(renderer, scene, camera, load);
+            current = false;
+            first.finish();
+            const second = watchLoading(() => "warmup");
+            try {
+              tick();
+              now = 7000;
+              await pending;
+              const before = retries.length;
+              for (; now <= 23000 && retries.length === before; now += 250) tick();
+            } finally {
+              second.finish();
+            }
+          }
+          expect(retries).toEqual([16000, 16000]);
+        } finally {
+          for (const { key, descriptor } of previous) {
+            if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+            else Reflect.deleteProperty(globalThis, key);
+          }
+        }
       } finally {
         gpu.dispose();
       }

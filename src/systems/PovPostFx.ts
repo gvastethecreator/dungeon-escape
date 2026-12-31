@@ -1,5 +1,5 @@
 import { warmGeometry, warmWebGlMaterials } from "./WarmInstancePass";
-import { recordLoad } from "../ui/LoadRecovery";
+import { currentLoadProgress, recordLoad } from "../ui/LoadRecovery";
 import { mapLanguage } from "./BiomeIdentity";
 import { LightVolume } from "./LightVolume";
 import { surfaceResponse } from "./SurfaceResponse";
@@ -1123,7 +1123,12 @@ export class PovPostFx {
         });
         // With CRT off we draw directly until a power needs the depth pass.
         // Warm both targets while the whole set of representatives is visible.
-        if (!this.enabled) await renderer.compileAsync?.(scene, camera);
+        if (!this.enabled) {
+          const owner = currentLoadProgress();
+          await renderer.compileAsync?.(scene, camera);
+          // PassNode starts a fresh compile. Never start it under a newer load.
+          if (owner !== currentLoadProgress() || (load && !load.current())) return;
+        }
         await this.tslPipeline!.compileAsync(renderer, scene, camera);
         return;
       }
