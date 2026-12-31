@@ -241,15 +241,8 @@ export class ItemMotion {
     if (!key && !take.chest && take.brief) this.holdEnd = briefHold(this.holdEnd, this.age);
     const t = (this.age += delta * (key && take.brief ? 1.32 : 1));
     const approach = take.full ? 0.22 : 0;
-    if (
-      !key &&
-      take.full &&
-      !take.quiet &&
-      !take.shown &&
-      !take.credited &&
-      t >= approach &&
-      !settle
-    ) {
+    // A queued item can reach the hands after its effect has already applied.
+    if (!key && take.full && !take.quiet && !take.shown && t >= approach && !settle) {
       this.hold = take;
       take.shown = true;
     }

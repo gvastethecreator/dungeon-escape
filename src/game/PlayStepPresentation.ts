@@ -16,11 +16,13 @@ export function shouldStartDeathScreen(effects: RunSessionEffects): boolean {
 export interface PlayStepPresentationPickup {
   readonly kind: NonNullable<SessionWorldUpdate["collectedPickupKind"]>;
   readonly keyId?: NonNullable<RunSessionEffects["pickup"]>["keyId"];
+  readonly abandonedHeart?: boolean;
   readonly position: { readonly x: number; readonly y: number; readonly z: number };
 }
 
 export interface PlayStepPresentationUpdate {
   readonly collectedPickup: PlayStepPresentationPickup | null;
+  readonly earlierPickups?: readonly PlayStepPresentationPickup[];
   readonly gateCharged?: boolean;
   readonly annihilationPulse: {
     readonly position: { readonly x: number; readonly y: number; readonly z: number };
@@ -71,7 +73,7 @@ export type PlayStepPresentationEvent =
   | {
       readonly kind: "pickup";
       readonly pickup: PlayStepPresentationPickup;
-      readonly feedback: NonNullable<RunSessionEffects["pickup"]>;
+      readonly feedback?: NonNullable<RunSessionEffects["pickup"]>;
     }
   | { readonly kind: "gate" }
   | {
@@ -123,6 +125,9 @@ export function collectPlayStepPresentation(
   const events = out;
   events.length = 0;
   if (effects.status) events.push({ kind: "status", text: effects.status });
+  if (worldUpdate.earlierPickups) {
+    for (const pickup of worldUpdate.earlierPickups) events.push({ kind: "pickup", pickup });
+  }
   if (effects.playPickup && effects.pickup && worldUpdate.collectedPickup) {
     events.push({
       kind: "pickup",
@@ -188,6 +193,7 @@ export function collectPlayStepPresentation(
 export interface PlayStepPresentationHost {
   setStatus(text: string): void;
   playPickup(pickup: PlayStepPresentationPickup): void;
+  breakPickup(kind: "resolve" | "annihilation-pulse" | "shell-box"): void;
   playGate(): void;
   showPickupFeedback(label: string, pickup: NonNullable<RunSessionEffects["pickup"]>): void;
   playAnnihilationPulse(position: { x: number; y: number; z: number }): void;
@@ -226,12 +232,20 @@ export function applyPlayStepPresentation(
       case "status":
         host.setStatus(event.text);
         break;
-      case "pickup":
-        host.playPickup(
-          event.feedback.keyId ? { ...event.pickup, keyId: event.feedback.keyId } : event.pickup,
-        );
-        host.showPickupFeedback(event.feedback.label, event.feedback);
+      case "pickup": {
+        const { pickup, feedback } = event;
+        const { kind } = pickup;
+        // The bell breaks on release. Later rings and the Phoenix share its field.
+        if (
+          (kind === "resolve" && !pickup.abandonedHeart) ||
+          kind === "annihilation-pulse" ||
+          kind === "shell-box"
+        )
+          host.breakPickup(kind);
+        host.playPickup(feedback?.keyId ? { ...pickup, keyId: feedback.keyId } : pickup);
+        if (feedback) host.showPickupFeedback(feedback.label, feedback);
         break;
+      }
       case "gate":
         host.playGate();
         break;

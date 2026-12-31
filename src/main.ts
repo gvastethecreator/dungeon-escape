@@ -3746,6 +3746,7 @@ const locomotionModsScratch = {
 const playStepPresentationEvents: PlayStepPresentationEvent[] = [];
 const playStepPresentationHost: PlayStepPresentationHost = {
   setStatus,
+  breakPickup: (kind) => itemBreaks.queue(kind),
   playPickup: (pickup) => {
     if (pickup.kind === "shell" || pickup.kind === "shell-box" || pickup.kind === "fire-shell")
       audio.play("metal", pickup.position);
@@ -3898,7 +3899,7 @@ function stepRun(
     if (worldUpdate.chestSound && elements.playObjective.dataset.state === "hunt")
       hideObjectiveBanner();
     const held = world.itemMotion.hold;
-    if (held) {
+    if (held && !held.credited) {
       playView.feedback.impact(0.23, 0.015, 0.52);
       const kind = held.pickup.kind;
       const key = held.pickup.keyId;
@@ -3912,6 +3913,9 @@ function stepRun(
         const row = pickupSessionEffects(kind)?.pickup;
         if (row) showPickupFeedback(row.label, row);
       }
+    }
+    if (held) {
+      const kind = held.pickup.kind;
       audio.playFootstep(
         kind === "time-freeze"
           ? "ice"
@@ -3923,14 +3927,7 @@ function stepRun(
         0.36,
       );
     }
-    // The bell breaks when it releases the field. Its later rings and the Phoenix share that field.
     const spent = worldUpdate.collectedPickup?.kind;
-    if (
-      (spent === "resolve" && !worldUpdate.heartFound) ||
-      spent === "annihilation-pulse" ||
-      spent === "shell-box"
-    )
-      itemBreaks.queue(spent);
     if (worldUpdate.chestBite) {
       audio.playerMoment("bite");
       audio.play("enemyAttack", worldUpdate.chestSound?.position);

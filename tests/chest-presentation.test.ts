@@ -2,6 +2,13 @@ import { attachEye } from "../src/world/AncientScenery";
 import { eyeSeats, planSupplies } from "../src/game/ItemRules";
 import { applyPickupToRunPowers, createRunPowerRuntime } from "../src/game/RunPowerRuntime";
 import { reloadShotgun, tickShotgun } from "../src/game/Shotgun";
+import { PlayRuntime } from "../src/game/PlayRuntime";
+import {
+  applyPlayStepPresentation,
+  collectPlayStepPresentation,
+  type PlayStepPresentationHost,
+} from "../src/game/PlayStepPresentation";
+import { DungeonWorld } from "../src/world/DungeonWorld";
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
@@ -252,6 +259,8 @@ describe("ChestPresentation", () => {
 
     // At 60 Hz the protection is due 72 frames after opening, even while another
     // reward occupies the hands. Reloading from a full pouch admits the next box.
+    flight.restoreSeen(["shell-box"]);
+    const grips: string[] = [];
     for (const kind of ["resolve", "time-freeze"] as const) {
       for (const boxFirst of [true, false]) {
         const frames: number[] = [];
@@ -277,6 +286,7 @@ describe("ChestPresentation", () => {
             if (award === box) ammoFrames.push(frame - reload);
             applyPickupToRunPowers(powers, award.kind);
           }
+          if (flight.hold) grips.push(flight.hold.pickup.kind);
         }
         expect(frames).toEqual([72]);
         expect(ammoFrames).toEqual([120]);
@@ -284,5 +294,70 @@ describe("ChestPresentation", () => {
         expect(flight.waiting).toBe(false);
       }
     }
+
+    // Opening 12 frames later makes both awards due on frame 120.
+    const world = new DungeonWorld(new THREE.Scene());
+    const atChest = new THREE.Vector3(0, 1.54, 1);
+    const old = fakeChest(true);
+    const next = fakeChest(false);
+    next.id = "next";
+    next.reward.id = "flask";
+    stockChests(
+      "late",
+      [old],
+      ["extra"],
+      () => new THREE.Group(),
+      () => {},
+    );
+    Object.assign(world, {
+      nearestThreatDistance: () => 3,
+      activeFloorRuntime: {
+        root: new THREE.Group(),
+        chests: [old, next],
+        pickups: [old.reward, old.ammunition, next.reward],
+        fires: [],
+        doors: [],
+      },
+    });
+    const run = new PlayRuntime(world);
+    run.restore({ ...run.snapshot(), resolve: 20 });
+    old.reward.collected = true;
+    world.itemMotion.restoreSeen(["shell-box"]);
+    Object.assign(world.powers.shotgun, { armed: true, shells: 5, spare: 17 });
+    reloadShotgun(world.powers.shotgun);
+    const sounds: string[] = [];
+    const breaks: string[] = [];
+    const host: Partial<PlayStepPresentationHost> = {
+      playPickup: ({ kind }) => sounds.push(kind),
+      breakPickup: (kind) => breaks.push(kind),
+      showPickupFeedback() {},
+      flash() {},
+      updateResolve() {},
+    };
+    for (let frame = 1; frame <= 220; frame++) {
+      const { worldUpdate, effects } = run.step({
+        delta: 1 / 60,
+        player: atChest,
+        atExit: false,
+        openGateLeadsToEscape: false,
+      });
+      if (frame === 48) {
+        openChest(next);
+        world.itemMotion.reserve(next.reward, next);
+      }
+      if (worldUpdate?.collectedPickup) {
+        expect(frame).toBe(120);
+        applyPlayStepPresentation(
+          collectPlayStepPresentation(worldUpdate, effects),
+          host as PlayStepPresentationHost,
+        );
+      }
+    }
+    expect([world.shotgunShells, world.spareShells]).toEqual([6, 17]);
+    expect({ sounds, breaks, grips }).toEqual({
+      sounds: ["shell-box", "resolve"],
+      breaks: ["shell-box", "resolve"],
+      grips: ["resolve", "resolve", "time-freeze", "time-freeze"],
+    });
   });
 });

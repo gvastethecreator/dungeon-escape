@@ -188,9 +188,13 @@ export interface WorldUpdate {
   /** Position is kept for the presentation layer that plays the collection source. */
   collectedPickup: {
     kind: StaticPickupKind | "hand-torch";
+    keyId?: KeyId;
+    abandonedHeart?: boolean;
     route?: WorldPoint[];
     position: { x: number; y: number; z: number };
   } | null;
+  /** Contacts before the one used for the session's single pickup notification. */
+  earlierPickups?: readonly NonNullable<WorldUpdate["collectedPickup"]>[];
   /** Remaining gameplay seconds in the active time-freeze field. */
   timeFreezeRemaining: number;
   /** Remaining gameplay seconds in the sun blessing window (saved under the original relic key). */
@@ -1377,6 +1381,7 @@ export class DungeonWorld {
     this.collectedKeyIdsScratch.length = 0;
     const collectedKeyIds = this.collectedKeyIdsScratch;
     let collectedPickup: WorldUpdate["collectedPickup"] = null;
+    let earlierPickups: NonNullable<WorldUpdate["collectedPickup"]>[] | undefined;
     let doorSound: WorldUpdate["doorSound"] = null;
     let chestSound: WorldUpdate["chestSound"] = null;
     let interactionPrompt: WorldUpdate["interactionPrompt"] = null;
@@ -1821,6 +1826,7 @@ export class DungeonWorld {
           collectedKeyIds.push(pickup.keyId);
           collectedPickup = {
             kind: "key",
+            keyId: pickup.keyId,
             position: { x: pickupPosition.x, y: pickupPosition.y, z: pickupPosition.z },
           };
           this.refreshDifficultyState();
@@ -1853,8 +1859,10 @@ export class DungeonWorld {
           (this.activeMood.id === "ancient" || pickup.kind === "shotgun")
         )
           this.effects?.pickupBurstPool?.attract(player, aim, lightForPickup(pickup.kind)[0]);
+        if (collectedPickup) (earlierPickups ??= []).push(collectedPickup);
         collectedPickup = {
           kind: pickup.kind,
+          abandonedHeart: pickup.abandonedHeart,
           position: {
             x: pickupPosition.x,
             y: pickupPosition.y,
@@ -1975,6 +1983,7 @@ export class DungeonWorld {
     }
     if (collectedPickup) this.effects?.matter?.aura.wake.take(collectedPickup.kind);
     out.collectedPickup = collectedPickup;
+    out.earlierPickups = earlierPickups;
     out.timeFreezeRemaining = this.powers.timeFreezeSeconds;
     out.luminousWardRemaining = this.powers.luminousWardSeconds;
     out.annihilationPulseRemaining = this.powers.annihilationPulse.remaining;
