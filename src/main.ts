@@ -3562,8 +3562,8 @@ function configureGate() {
 function enterFloor(next: DungeonData) {
   localRunSave.flush();
   const progress = currentMapProgress();
-  const { gate, yaw, landing } = world.enterFloor();
-  playRuntime.enterFloor();
+  const { gate, yaw, landing, healing } = world.enterFloor();
+  playRuntime.enterFloor(healing);
   dungeon = next;
   mapProgress = progress;
   controller.crossFloor(next, gate, yaw, landing, movementOrigin);

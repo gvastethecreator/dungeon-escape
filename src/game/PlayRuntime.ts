@@ -2,6 +2,7 @@ import type { LegacyMap } from "./LocalRunSave";
 import { HALF_HEART } from "./Hearts";
 import { ITEM_RULES, type ItemProgress } from "./ItemRules";
 import {
+  applyHealing,
   applyWorldUpdate,
   createRunSession,
   resetRunSession,
@@ -227,10 +228,11 @@ export class PlayRuntime<TDungeon, TMood, TPlayer, TWorldUpdate extends PlayWorl
   }
 
   /** Each gate spends four keys. Keep the session and its active clock. */
-  enterFloor(): void {
+  enterFloor(healing?: Pick<SessionWorldUpdate, "resolveGain" | "heartFound">): void {
     this.assertActive();
     if (!this.quest.gateOpen || this.session.runMode !== "playing")
       throw new Error("A closed gate cannot lead to the next floor");
+    if (healing) applyHealing(this.session, healing);
     this.quest.restore(
       { foundIds: [], escaped: false, running: true, runSeconds: this.runSeconds() },
       this.gameplayClockMs,

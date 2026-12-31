@@ -162,6 +162,14 @@ export function restoreRunSession(
   );
 }
 
+export function applyHealing(
+  session: RunSessionState,
+  { resolveGain, heartFound }: Pick<SessionWorldUpdate, "resolveGain" | "heartFound">,
+) {
+  if (heartFound && session.maxHearts < MAX_HEARTS) session.maxHearts++;
+  session.resolve = Math.min(session.maxHearts * HEART, session.resolve + heartSteps(resolveGain));
+}
+
 /**
  * Pure play-session reducer. Mutates session + quest; returns effects for the host.
  * Gate/key HUD authority after collect: quest (not world-only flags).
@@ -201,11 +209,7 @@ export function applyWorldUpdate(
   applyPickupSessionEffects(effects, update.collectedPickupKind);
 
   if (update.resolveGain > 0) {
-    if (update.heartFound && session.maxHearts < MAX_HEARTS) session.maxHearts++;
-    session.resolve = Math.min(
-      session.maxHearts * HEART,
-      session.resolve + heartSteps(update.resolveGain),
-    );
+    applyHealing(session, update);
     effects.pickup = {
       label: RELICS.resolve[0],
       restoreResolve: true,

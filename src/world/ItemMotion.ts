@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { holdKey, KeyHand, KeyFlights } from "./KeyFlight";
 import { PACE } from "../game/PaceTuning";
-import { isSupply, ITEM_RULES } from "../game/ItemRules";
+import { FLASK_HEAL } from "../game/Hearts";
+import { ITEM_RULES } from "../game/ItemRules";
 import { applyPickupToRunPowers, type RunPowerRuntimeState } from "../game/RunPowerRuntime";
 import type { StaticChestActor, StaticPickupActor } from "./StaticDungeonScene";
 import { shotSurface, shotScenery, type ShotgunRoom } from "./ShotgunSurface";
@@ -14,12 +15,17 @@ type Take = {
   pickup: StaticPickupActor;
   chest: boolean;
   brief: boolean;
+  full: boolean;
+  elapsed?: number;
+  hold: number;
   credited?: boolean;
+  quiet: boolean;
   shown?: boolean;
   rank?: number;
 };
 type Point = THREE.Vector3Like;
 const ease = THREE.MathUtils.smoothstep;
+const briefHold = (hold: number, elapsed: number) => Math.min(hold, Math.max(0.42, elapsed));
 
 // Measure the solid model once at take-off, excluding glow cards and stands.
 function shape(body: THREE.Object3D) {
@@ -55,6 +61,7 @@ export class ItemMotion {
   readonly keys = new KeyFlights();
   private readonly keyHand = new KeyHand();
   private readonly pending: Take[] = [];
+  private readonly contacts: Take[] = [];
   private readonly seen = new Set<string>();
   private age = 0;
   private urgency = 0;
@@ -72,27 +79,35 @@ export class ItemMotion {
   private readonly center = new THREE.Vector3();
   private height = 1;
   private startScale = 1;
-  private full = false;
-  private announced = false;
   hold?: Take;
-  contact?: Take;
+  get contact() {
+    return this.contacts.at(-1);
+  }
   hands = 0;
   impulse = 0;
   fov = 70;
   aspect = 16 / 9;
   clear(carry?: RunPowerRuntimeState) {
-    // An intermediate floor switch retires the actors before the next update.
-    // Only the carried pouch survives. Use the same cap as a normal pickup.
+    // The floor changes before the next tick. Settle only outstanding effects
+    // and pass any healing to the session before the new checkpoint is saved.
+    let resolveGain = 0;
+    let heartFound = false;
     if (carry) {
-      for (const { pickup } of this.pending) {
-        if (isSupply(pickup.kind)) applyPickupToRunPowers(carry, pickup.kind);
+      for (const { pickup, credited } of this.pending) {
+        if (credited || pickup.keyId) continue;
+        if (pickup.kind === "resolve") {
+          resolveGain += FLASK_HEAL;
+          heartFound ||= !!pickup.abandonedHeart;
+        } else applyPickupToRunPowers(carry, pickup.kind);
       }
     }
     this.keys.clear();
     this.pending.length = 0;
+    this.contacts.length = 0;
     this.seen.clear();
-    this.body = this.contact = this.hold = undefined;
+    this.body = this.hold = undefined;
     this.hands = this.impulse = 0;
+    if (resolveGain) return { resolveGain, heartFound };
   }
   snapshot() {
     return {
@@ -109,11 +124,26 @@ export class ItemMotion {
     // Extra boxes have their own save ID. They rise after the main prize,
     // including on resume, so they don't arrive with the chest argument.
     const fromChest = !!chest || (pickup.kind === "shell-box" && !!pickup.autoCollect);
-    this.pending.push({ id: pickup.id!, pickup, chest: fromChest, brief: false, rank });
+    const kind = pickup.kind;
+    const repeated = this.seen.has(kind);
+    const full =
+      !!pickup.abandonedHeart || fromChest || kind === "key" || kind === "shotgun" || !repeated;
+    this.pending.push({
+      id: pickup.id!,
+      pickup,
+      chest: fromChest,
+      brief: false,
+      rank,
+      full,
+      hold: full ? PACE.pickupHold : 0,
+      // Repeated boxes announce at contact without another grip sound.
+      quiet: kind === "shell-box" && repeated,
+    });
   }
   get reservedShells() {
     let count = 0;
-    for (const { pickup } of this.pending) {
+    for (const { pickup, credited } of this.pending) {
+      if (credited) continue;
       if (pickup.kind === "shell-box") count += ITEM_RULES.box;
       if (pickup.kind === "shell") count += ITEM_RULES.shell;
     }
@@ -127,18 +157,7 @@ export class ItemMotion {
     const body = (this.body = pickupBody(p));
     this.age = 0;
     this.urgency = 0;
-    const kind = p.kind;
-    // Repeated boxes still announce at contact, without an extra grip sound.
-    this.announced = kind === "shell-box" && this.seen.has(kind);
-    this.full =
-      !!p.abandonedHeart ||
-      take.chest ||
-      kind === "key" ||
-      kind === "shotgun" ||
-      !this.seen.has(kind);
-    this.holdEnd = this.full ? PACE.pickupHold : 0;
-    // The permanent heart shares the heal effect, but isn't the first blood flask.
-    if (!p.abandonedHeart) this.seen.add(kind);
+    this.holdEnd = take.full ? PACE.pickupHold : 0;
     if (p.keySignal) {
       this.keyHand.reset();
       this.urgency = take.brief ? 1 : 0;
@@ -168,12 +187,46 @@ export class ItemMotion {
     urgent: boolean,
     settle = false,
   ) {
-    this.hold = this.contact = undefined;
+    this.hold = undefined;
+    this.contacts.length = 0;
     this.impulse = Math.max(0, this.impulse - delta * 6);
     this.hands = 0;
+    // Each pickup owns its clock. Only the camera presentation is serial.
+    for (const take of this.pending) {
+      if (urgent) take.brief = true;
+      const p = take.pickup;
+      if (take.credited || (!p.available && !settle)) continue;
+      if (take.elapsed === undefined) {
+        take.elapsed = 0;
+        if (!p.abandonedHeart) this.seen.add(p.kind);
+        // The reveal consumed this frame's delta.
+        if (take.chest && !settle) continue;
+      }
+      // The world already claimed the key on contact.
+      if (p.keyId) continue;
+      if (take.brief && !(take.chest && p.kind === "shell-box"))
+        take.hold = briefHold(take.hold, take.elapsed);
+      take.elapsed += delta;
+      if (!settle && take.elapsed < take.hold + PACE.pickupFinish) continue;
+      take.credited = true;
+      this.contacts.push(take);
+    }
+    if (this.contacts.length) this.impulse = 1;
+    do {
+      this.present(delta, player, aim, room, reduced, settle);
+    } while (settle && this.waiting);
+    return this.contacts;
+  }
+  private present(
+    delta: number,
+    player: Point,
+    aim: Point | undefined,
+    room: ShotgunRoom | undefined,
+    reduced: boolean,
+    settle: boolean,
+  ) {
     const take = this.pending[0];
     if (!take) return;
-    if (urgent) take.brief = true;
     if (!settle && !take.pickup.available) return;
     const forward = aim ?? defaultForward;
     if (!this.body) {
@@ -185,22 +238,26 @@ export class ItemMotion {
     const p = take.pickup;
     const key = p.keySignal;
     const box = take.chest && p.kind === "shell-box";
+    if (!key && !take.chest && take.brief) this.holdEnd = briefHold(this.holdEnd, this.age);
     const t = (this.age += delta * (key && take.brief ? 1.32 : 1));
-    const approach = this.full ? 0.22 : 0;
-    if (!key && !box && take.brief)
-      this.holdEnd = Math.min(this.holdEnd, Math.max(0.42, t - delta));
-    if (!key && this.full && !this.announced && t >= approach && !settle) {
+    const approach = take.full ? 0.22 : 0;
+    if (
+      !key &&
+      take.full &&
+      !take.quiet &&
+      !take.shown &&
+      !take.credited &&
+      t >= approach &&
+      !settle
+    ) {
       this.hold = take;
       take.shown = true;
-      this.announced = true;
     }
-    // Keep the original combat deadline independent of the chest inspection.
-    const visualHold = take.chest ? PACE.pickupHold : this.holdEnd;
     const finish = settle
       ? 1
       : key
         ? t / 0.67
-        : ease(t, visualHold, visualHold + PACE.pickupFinish);
+        : ease(t, this.holdEnd, this.holdEnd + PACE.pickupFinish);
     if (key) {
       if (take.brief) this.urgency = Math.min(1, this.urgency + delta * 7);
       const elapsed = Math.max(0, t - 0.67) / (take.brief ? 1.32 : 1);
@@ -221,16 +278,16 @@ export class ItemMotion {
       );
       if (finish < 1) return;
       this.keys.launch(p, settle, this.keyHand, elapsed, reduced);
+      this.impulse = 1;
     }
     if (settle || finish >= 1) {
       this.pending.shift();
       this.body = undefined;
       p.reserved = false;
       if (!key) setPickupDormant(p.object, true);
-      if (!take.credited) return this.credit(take);
       return;
     }
-    const reach = this.full ? ease(t, 0, approach) : ease(t, 0, 0.26);
+    const reach = take.full ? ease(t, 0, approach) : ease(t, 0, 0.26);
     this.hands = reach * (1 - finish);
     this.look.lerp(forward, reduced || box ? 1 : 1 - Math.exp(-delta * 18)).normalize();
     if (this.look.dot(forward) < 0.93) this.look.copy(forward);
@@ -326,7 +383,7 @@ export class ItemMotion {
     // Catch, rock back in the palm, settle. The timing matches the grip sound.
     const catchAge = t - approach;
     const catchBeat =
-      reduced || !this.full || catchAge <= 0
+      reduced || !take.full || catchAge <= 0
         ? 0
         : Math.sin(catchAge * 23) * Math.exp(-9 * catchAge);
     body.rotateZ(catchBeat * 0.26 + (toHud ? 0.41 * Math.sin(Math.PI * pull) : 0));
@@ -356,14 +413,6 @@ export class ItemMotion {
     body.position
       .copy(point)
       .sub(this.offset.copy(this.center).multiply(body.scale).applyQuaternion(body.quaternion));
-    if (take.chest && !take.credited && !isSupply(p.kind) && t >= this.holdEnd + PACE.pickupFinish)
-      return this.credit(take);
-  }
-  private credit(take: Take) {
-    take.credited = true;
-    this.impulse = 1;
-    this.contact = take;
-    return take;
   }
 }
 const defaultForward = new THREE.Vector3(0, 0, -1);

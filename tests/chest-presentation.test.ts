@@ -1,6 +1,6 @@
 import { attachEye } from "../src/world/AncientScenery";
 import { eyeSeats, planSupplies } from "../src/game/ItemRules";
-import { createRunPowerRuntime } from "../src/game/RunPowerRuntime";
+import { applyPickupToRunPowers, createRunPowerRuntime } from "../src/game/RunPowerRuntime";
 import { reloadShotgun, tickShotgun } from "../src/game/Shotgun";
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
@@ -149,7 +149,7 @@ describe("ChestPresentation", () => {
     const player = new THREE.Vector3(5, 10, 6);
     const flight = new ItemMotion();
     const tick = (delta: number, rush = false) =>
-      flight.step(delta, player, undefined, undefined, false, rush);
+      flight.step(delta, player, undefined, undefined, false, rush).map((take) => take.pickup);
     object.add(new THREE.Mesh(new THREE.BoxGeometry()));
     const wait = (elapsed: number, reduced = false) =>
       updateIdlePickupMotion(pickup, { player, elapsed, delta: 0.01, reduced });
@@ -165,26 +165,27 @@ describe("ChestPresentation", () => {
     flight.reserve(chest.reward, chest);
     flight.reserve(pickup);
     expect(flight.snapshot().reserved).toEqual(["heart", "map"]);
-    expect(tick(0.2)).toBeUndefined();
+    expect(tick(0.2)).toHaveLength(0);
     updateChestPresentation(chest, 0.45);
-    expect(tick(0.45)).toBeUndefined();
+    expect(tick(0.45)).toHaveLength(0);
     expect(chest.reward.object.position.y).toBe(chest.reward.baseY);
-    expect(tick(0.23)).toBeUndefined();
+    expect(tick(0.23)).toHaveLength(0);
     expect(flight.hold?.pickup).toBe(chest.reward);
     expect(chest.reward.object.position.z).toBeCloseTo(5.2);
-    expect(tick(1)).toBeUndefined();
+    // The map was ready first. Its effect is due while the chest is still in view.
+    expect(tick(1)).toEqual([pickup]);
     const reward = chest.reward.object;
     const projected = () => reward.scale.x / (player.z - reward.position.z);
     const held = projected();
-    expect(tick(0.14)).toBeUndefined();
+    expect(tick(0.14)).toHaveLength(0);
     expect(reward.position.z).toBeGreaterThan(5.2);
     expect(projected()).toBeGreaterThanOrEqual(held);
-    expect(tick(0.16)?.pickup).toBe(chest.reward);
-    expect(tick(0.24, true)).toBeUndefined();
+    expect(tick(0.16)).toEqual([chest.reward]);
+    expect(tick(0.24, true)).toHaveLength(0);
     expect(object.position.x).toBeCloseTo(5);
     expect(object.position.y).toBeCloseTo(10 - 8.8 - 0.8 * 0.046 * Math.tan((Math.PI * 35) / 180));
     expect(object.getWorldPosition(new THREE.Vector3()).z).toBeCloseTo(5.2);
-    expect(tick(0.5)?.pickup).toBe(pickup);
+    expect(tick(0.5)).toHaveLength(0);
     expect(flight.waiting).toBe(false);
 
     const pair = [fakeChest(true), fakeChest(true)];
@@ -207,12 +208,14 @@ describe("ChestPresentation", () => {
       tick(0.01);
       tick(0.22, firing);
       const held = box.object.position.clone();
-      expect(tick(1, firing)).toBeUndefined();
+      expect(tick(1, firing)).toHaveLength(0);
       expect(box.object.position.distanceTo(held)).toBeCloseTo(0);
-      expect(tick(0.15)).toBeUndefined();
+      expect(tick(0.15)).toHaveLength(0);
       expect(box.object.position.x).toBeGreaterThan(held.x);
-      expect(tick(0.16)?.pickup).toBe(box);
-      expect(flight.reservedShells).toBe(index === 0 ? 4 : 0);
+      // Both boxes became available together. Only their visuals take turns.
+      expect(tick(0.16)).toEqual(index === 0 ? pair.map((item) => item.ammunition!) : []);
+      expect(box.reserved).toBe(false);
+      expect(flight.reservedShells).toBe(0);
     }
     expect(flight.waiting).toBe(false);
 
@@ -227,32 +230,59 @@ describe("ChestPresentation", () => {
     tick(0.01);
     tick(0.22);
     flight.clear(powers);
-    const ammo = [gun.shells, gun.spare];
+    expect([gun.shells, gun.spare]).toEqual([6, 17]);
     expect(flight.reservedShells).toBe(0);
 
     // Combat keeps the original 0.42 + 0.30 s contact, even during the longer hold.
-    const effects = (["resolve", "time-freeze"] as const).map((kind) => {
+    for (const kind of ["resolve", "time-freeze"] as const) {
       const c = fakeChest(true);
       c.reward.kind = kind;
       c.reward.id = kind;
       updateChestPresentation(c, 0.5);
       flight.reserve(c.reward, c);
       tick(0.01, true);
-      expect(tick(0.71, true)).toBeUndefined();
-      const contact = tick(0.01, true)?.pickup.kind;
-      const reserved = flight.snapshot().reserved;
+      expect(tick(0.71, true)).toHaveLength(0);
+      expect(tick(0.01, true)).toEqual([c.reward]);
+      expect(flight.snapshot().reserved).toEqual([]);
       expect(flight.waiting).toBe(true);
-      expect(tick(0.49, true)).toBeUndefined();
-      const repeat = tick(0.32, true)?.pickup.kind;
+      expect(tick(0.49, true)).toHaveLength(0);
+      expect(tick(0.32, true)).toHaveLength(0);
       expect(flight.waiting).toBe(false);
-      return { contact, reserved, repeat };
-    });
-    expect({ ammo, effects }).toEqual({
-      ammo: [6, 17],
-      effects: [
-        { contact: "resolve", reserved: [], repeat: undefined },
-        { contact: "time-freeze", reserved: [], repeat: undefined },
-      ],
-    });
+    }
+
+    // At 60 Hz the protection is due 72 frames after opening, even while another
+    // reward occupies the hands. Reloading from a full pouch admits the next box.
+    for (const kind of ["resolve", "time-freeze"] as const) {
+      for (const boxFirst of [true, false]) {
+        const frames: number[] = [];
+        const ammoFrames: number[] = [];
+        const c = fakeChest(false);
+        c.reward.id = c.reward.kind = kind;
+        const opened = boxFirst ? 36 : 0;
+        const reload = boxFirst ? 0 : 36;
+        const box = { ...pair[0]!.ammunition! };
+        Object.assign(gun, { armed: true, shells: 5, spare: 17 });
+        const dt = 1 / 60;
+        for (let frame = 0; frame < 260; frame++) {
+          if (frame === reload) reloadShotgun(gun);
+          else tickShotgun(gun, dt);
+          if (gun.spare < 17 && !box.reserved && !box.collected) flight.reserve(box);
+          if (frame === opened) {
+            openChest(c);
+            flight.reserve(c.reward, c);
+          } else if (c.opened) updateChestPresentation(c, dt);
+          for (const award of tick(dt, true)) {
+            award.collected = true;
+            if (award === c.reward) frames.push(frame - opened);
+            if (award === box) ammoFrames.push(frame - reload);
+            applyPickupToRunPowers(powers, award.kind);
+          }
+        }
+        expect(frames).toEqual([72]);
+        expect(ammoFrames).toEqual([120]);
+        expect([gun.shells, gun.spare]).toEqual([6, 17]);
+        expect(flight.waiting).toBe(false);
+      }
+    }
   });
 });

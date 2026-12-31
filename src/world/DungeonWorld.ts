@@ -931,7 +931,7 @@ export class DungeonWorld {
     const difficulty = this.getDifficultyState().elapsedSeconds;
     const seen = this.itemMotion.snapshot().seen;
     this.nextFloor = undefined;
-    this.clear(true);
+    const healing = this.clear(true);
     this.staticScene = stage.scene;
     this.staticScene.mount(this.group);
     this.dungeon = stage.map;
@@ -949,7 +949,7 @@ export class DungeonWorld {
     this.refreshDifficultyState();
     const landing = this.staticHandles.stair!.landing;
     this.activateEnemiesToTarget(landing.anchor, "resume");
-    return { gate, yaw, landing };
+    return { gate, yaw, landing, healing };
   }
 
   /**
@@ -1831,20 +1831,16 @@ export class DungeonWorld {
       const settle = damage >= resolve || gateDescent;
       this.itemMotion.keys.step(delta, this.reducedMotion, settle, player);
       const urgent = nearestThreat < 4 || damage > 0 || this.dashGuard > 0 || !!shotgunFire;
-      do {
-        const take = this.itemMotion.step(
-          delta,
-          player,
-          aim,
-          this.shotRoom,
-          this.reducedMotion,
-          urgent,
-          settle,
-        );
-        // A settled visual tail can precede pickups that still need credit.
-        if (!take) continue;
-        const pickup = take.pickup;
-        if (pickup.keyId) continue;
+      const contacts = this.itemMotion.step(
+        delta,
+        player,
+        aim,
+        this.shotRoom,
+        this.reducedMotion,
+        urgent,
+        settle,
+      );
+      for (const { pickup } of contacts) {
         const pickupPosition = this.worldPositionOf(pickup.object);
         pickup.collected = true;
         pickup.collectTime = 0;
@@ -1893,7 +1889,7 @@ export class DungeonWorld {
             this.activateEnemiesToTarget(player, "play");
           }
         }
-      } while (settle && this.itemMotion.waiting);
+      }
     }
 
     this.effects?.pickupBurstPool?.update(delta, player);
@@ -3090,7 +3086,7 @@ export class DungeonWorld {
     if (this.gateRoot) setGateOpen(this.gateRoot, open);
   }
 
-  private clear(continuing = false): void {
+  private clear(continuing = false) {
     this.cancelFloor();
     this.audioFrame.space = undefined;
     this.interactAnchorCache = new WeakMap();
@@ -3144,7 +3140,7 @@ export class DungeonWorld {
     }
     // The facade must release its borrowed build handles before the static
     // owner removes or disposes their scene nodes.
-    this.itemMotion.clear(continuing ? this.powers : undefined);
+    const healing = this.itemMotion.clear(continuing ? this.powers : undefined);
     this.releaseStaticHandles();
     if (continuing) this.staticScene.dispose(retirement);
     else this.staticScene.clear();
@@ -3152,7 +3148,7 @@ export class DungeonWorld {
     this.gateOpen = false;
     this.approachFrom = null;
     this.gateDraft = 0;
-    if (continuing) return;
+    if (continuing) return healing;
     const resourceDisposer = new ThreeResourceDisposer((geometry) =>
       this.staticScene.isBorrowedGeometry(geometry),
     );
