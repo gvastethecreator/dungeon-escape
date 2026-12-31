@@ -41,6 +41,8 @@ export function renderBiomePicker(
   const faces = maps.map((map, i) => {
     const face = document.createElement("button");
     face.type = "button";
+    // The keyboard has the arrows and the name under the front face.
+    face.tabIndex = -1;
     const locked = !isBiomeUnlocked(playerProfile, map.id);
     face.dataset.state = locked ? "locked" : playerProfile.clears[map.id] ? "cleared" : "open";
     face.setAttribute("aria-label", `${i + 1} · ${campaignMapLabel(map.id, playerProfile)}`);
@@ -53,9 +55,7 @@ export function renderBiomePicker(
         button.click();
         return;
       }
-      index = i;
-      turn += step;
-      update(Math.sign(step));
+      go(step);
     };
     drum.append(face);
     return face;
@@ -65,7 +65,28 @@ export function renderBiomePicker(
     const half = maps.length / 2;
     return ((i - index + half + maps.length) % maps.length) - half;
   }
-  grid.replaceChildren(button, drum);
+  function go(step: number) {
+    index = (index + step + maps.length) % maps.length;
+    turn += step;
+    update(Math.sign(step));
+  }
+  function arrow(step: 1 | -1, label: string) {
+    const control = document.createElement("button");
+    control.type = "button";
+    control.className = "map-arrow";
+    control.dataset.side = String(step);
+    control.setAttribute("aria-label", label);
+    control.append(createMapIcon(grid.ownerDocument, "next"));
+    control.onclick = (event) => {
+      // After a mouse or a finger, Enter belongs to the map. The keyboard stays on the arrow.
+      if (event.detail) button.focus({ preventScroll: true });
+      go(step);
+    };
+    return control;
+  }
+  const previous = arrow(-1, es ? "Mapa anterior" : "Previous map");
+  const next = arrow(1, es ? "Mapa siguiente" : "Next map");
+  grid.replaceChildren(button, previous, drum, next);
 
   function update(direction: number) {
     const map = maps[index];
@@ -76,8 +97,6 @@ export function renderBiomePicker(
       const step = away(i);
       face.inert = Math.abs(step) > 2;
       face.dataset.step = String(step);
-      // The name under the front face is the control. The drawing only repeats it.
-      face.tabIndex = step ? 0 : -1;
       face.setAttribute("aria-hidden", String(!step));
     });
     button.setAttribute("aria-disabled", String(!unlocked));

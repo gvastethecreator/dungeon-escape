@@ -227,7 +227,7 @@
   }
   --px: calc(1px / var(--type-dpr));
   /* One square of the 24 by 24 drawing, in whole device pixels. */
-  --cell: max(calc(2 * var(--px)), round(down, min(0.67vh, 1.03vw), var(--px)));
+  --cell: max(calc(2 * var(--px)), round(down, min(0.67vh, (100vw - 100px) / 96), var(--px)));
   /* The drawing and the name balance around the middle of the screen. */
   --axis: round(down, 50dvh - 1.3vh - 0.58 * var(--map-size), var(--px));
   /* Twelve faces, two squares apart. Only the front half of the drum is drawn. */
@@ -248,6 +248,8 @@
     color: var(--quiet);
     background: none;
     opacity: clamp(0, 1.15 * cos(var(--angle)) - 0.15, 1);
+    /* The angle already moves the opacity. */
+    transition: color var(--response) var(--ease-out);
     filter: drop-shadow(0 3px 0 #050403) drop-shadow(0 5px 12px #000);
     & svg {
       display: block;
@@ -278,6 +280,47 @@
     }
     &[inert] {
       pointer-events: none;
+    }
+  }
+  /* On the same grid, a few squares away from the last drawing of each side. */
+  & .map-arrow {
+    --reach: calc(57 * var(--cell));
+    --hit: max(44px, 14 * var(--cell));
+    position: absolute;
+    left: calc(round(down, 50vw, var(--px)) - var(--reach) - var(--hit) / 2);
+    top: calc(var(--axis) - 12 * var(--cell));
+    display: grid;
+    place-content: center;
+    width: var(--hit);
+    height: calc(24 * var(--cell));
+    min-height: 0;
+    padding: 0;
+    color: var(--accent);
+    background: none;
+    filter: drop-shadow(0 3px 0 #050403) drop-shadow(0 5px 12px #000);
+    & svg {
+      display: block;
+      width: calc(24 * var(--cell));
+      height: calc(24 * var(--cell));
+      pointer-events: none;
+    }
+    &[data-side="-1"] svg {
+      scale: -1 1;
+    }
+    &[data-side="1"] {
+      left: calc(round(down, 50vw, var(--px)) + var(--reach) - var(--hit) / 2);
+    }
+    &:enabled:focus {
+      --selected: radial-gradient(closest-side, var(--band) 40%, transparent);
+      color: #fff8e6;
+    }
+    &:active {
+      scale: 0.94;
+    }
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: #fff8e6;
+      }
     }
   }
   /* The front map is the selection. Its drawing and its name take the light together. */
