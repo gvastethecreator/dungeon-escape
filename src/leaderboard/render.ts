@@ -31,13 +31,6 @@ export function renderWelcomeLeaderboard(options: WelcomeLeaderboardRenderOption
     { tokens: ReturnType<typeof expandBiomeStars>; counts: string }
   >();
 
-  if (!entries.length) {
-    const empty = document.createElement("li");
-    empty.textContent = es
-      ? "Todavía no hay puntajes. Escapá de un mapa para registrar el primero."
-      : "No scores yet. Escape a map to post the first one.";
-    fragment.append(empty);
-  }
   for (const entry of entries) {
     let summary = starSummaries.get(entry.playerName);
     if (!summary) {
@@ -77,9 +70,7 @@ export function renderWelcomeLeaderboard(options: WelcomeLeaderboardRenderOption
     rank.textContent = String(entry.rank);
     rank.setAttribute("aria-label", `${es ? "Puesto" : "Rank"} ${entry.rank}`);
     name.textContent = entry.playerName;
-    name.title = `${entry.playerName} · ${mapName(entry.biome)} · ${entry.difficulty}`;
     if (starTokens.length > 0) {
-      stars.title = counts;
       stars.setAttribute("aria-label", `${es ? "Estrellas por mapa" : "Biome stars"}: ${counts}`);
       for (const token of starTokens) {
         const star = document.createElement("span");
@@ -87,21 +78,16 @@ export function renderWelcomeLeaderboard(options: WelcomeLeaderboardRenderOption
         if (token.id) star.dataset.biome = token.id;
         star.textContent = "★";
         star.style.color = token.color;
-        star.title = mapName(token.label);
         stars.append(star);
       }
     } else {
       stars.hidden = true;
     }
-    score.textContent = entry.score.toLocaleString("en-US");
-    score.title = es ? "Puntos" : "Score";
+    score.textContent = entry.score.toLocaleString(es ? "es-AR" : "en-US");
     time.textContent = formatTime(entry.durationMs / 1000);
-    time.title = es ? "Tiempo de fuga" : "Escape time";
     biome.textContent = mapName(entry.biome);
-    biome.title = es ? "Mapa" : "Biome";
     seed.textContent = entry.seed;
-    seed.title = `${es ? "Jugar semilla" : "Play seed"} ${entry.seed}`;
-    seed.setAttribute("aria-label", seed.title);
+    seed.setAttribute("aria-label", `${es ? "Jugar semilla" : "Play seed"} ${entry.seed}`);
     seed.addEventListener("click", (event) => {
       event.preventDefault();
       onPlaySeed(entry);
@@ -125,7 +111,23 @@ export function toggleHall(hall: HTMLElement, button: HTMLButtonElement) {
     hall.inert = !expanded;
     home.hidden = expanded;
   });
-  if (expanded) hall.querySelector<HTMLButtonElement>(".leaderboard-seed, #hall-back")?.focus();
+  if (expanded) focusHall(hall);
   else button.focus();
   return expanded;
+}
+
+/** The first score, the retry of a failed load or the way back. */
+export function focusHall(hall: HTMLElement): void {
+  hall
+    .querySelector<HTMLButtonElement>(
+      ".leaderboard-seed, #leaderboard-retry:not([hidden]), #hall-back",
+    )
+    ?.focus();
+}
+
+/** A seed starts a run from inside the hall. The next visit begins at the menu. */
+export function closeHall(hall: HTMLElement, button: HTMLButtonElement): void {
+  hall.classList.remove("is-expanded");
+  hall.inert = true;
+  button.setAttribute("aria-expanded", "false");
 }

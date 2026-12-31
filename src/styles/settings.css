@@ -1,32 +1,6 @@
-#welcome-screen #welcome-home :is(#menu-language, #welcome-music-toggle) {
-  position: fixed;
-  inset: auto 3vw 4vh auto;
-  font-size: var(--type-body);
-  &:enabled:not(:hover, :focus) {
-    color: var(--quiet);
-  }
-  transition:
-    color var(--response) var(--ease-out),
-    background-color var(--response) var(--ease-out),
-    scale var(--response) var(--ease-out);
-}
-#welcome-screen #welcome-home #welcome-music-toggle {
-  left: 3vw;
-  right: auto;
-}
-.map-selector .first-steps {
-  position: absolute;
-  inset: auto 10% 5%;
-  color: var(--quiet);
-  text-align: center;
-  text-wrap: balance;
-}
 #welcome-screen:has(#welcome-profile:not([hidden])),
 [data-engine-mode="play"] #options-menu .options-backdrop {
   background: radial-gradient(ellipse, #090706f5 10%, #0e0908da 56%, #07040377);
-}
-#options-card .relic-crest {
-  display: none;
 }
 #welcome-screen #welcome-profile,
 #options-menu #options-card[data-ui-profile="pause"]:has(#options-settings[aria-expanded="true"]) {
@@ -66,7 +40,6 @@
 }
 :is(#welcome-screen, #options-menu) #pause-settings {
   --size: clamp(18px, 2.25vh, 26px);
-  --notch-left: 0.32em;
   color: var(--ink);
   width: 100%;
   font: var(--size)/1.15 var(--font-pixel);
@@ -229,33 +202,18 @@
   & #play-bindings kbd {
     font-size: 0.92em;
   }
-  & #binding-status,
-  & #guide-settings > * {
+  & #binding-status {
     grid-column: 1/-1;
     text-align: center;
   }
   & #mute-away {
     grid-column: 1/-1;
   }
-  & #guide-settings {
-    align-content: center;
-    gap: 1.5vh;
-  }
-  & #guide-settings p,
   & #binding-status {
-    margin: 0.5em auto;
-    max-width: 35em;
-    line-height: 1.3;
-    font: inherit;
-    text-wrap: balance;
-  }
-  & #binding-status {
+    margin: 0.3em auto;
+    min-height: 1.3em;
     color: var(--quiet);
-  }
-  & #guide-settings h3 {
-    color: var(--accent);
-    font: 1.28em var(--font-gothic);
-    margin: 0;
+    font: inherit;
   }
   & .settings-foot {
     justify-content: space-between;
@@ -329,7 +287,7 @@
   text-shadow: 0 2px 4px #000;
 }
 #leave-run::backdrop {
-  background: radial-gradient(ellipse, #090706 22%, #090706e6 64%, #090706ab);
+  background: radial-gradient(ellipse, #090706 48%, #090706e6 74%, #090706ab);
 }
 #leave-run h2 {
   font: clamp(30px, 4.4vh, 46px)/1.15 var(--font-gothic);
@@ -341,12 +299,14 @@
   color: var(--quiet);
 }
 #leave-run .leave-run__actions {
-  display: flex;
+  display: grid;
   justify-content: center;
-  gap: 12px;
+  gap: 0.6vh;
 }
-#leave-run button {
+#leave-run .leave-run__actions button {
   font: inherit;
+  min-width: 11em;
+  text-align: center;
 }
 [data-lit] #scene {
   filter: brightness(var(--brightness));
@@ -366,7 +326,7 @@
   --type-small: 22px;
   --type-body: 29px;
   --type-action: 32px;
-  --action: clamp(28px, 4.2vh, 60px);
+  --action: max(var(--type-step), round(clamp(28px, 4.2vh, 60px), var(--type-step)));
 }
 [data-large] :is(#welcome-screen, #options-menu) #pause-settings {
   --size: clamp(22px, 2.75vh, 34px);

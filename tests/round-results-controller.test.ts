@@ -24,7 +24,7 @@ describe("RoundResultsController", () => {
     const states: RoundResultsState[] = [];
     const ranked = new RoundResultsController(async () => response(120, 90), 2);
     await ranked.begin(100, (state) => states.push(state));
-    expect(states.at(-1)).toMatchObject({ kind: "ranked", rank: "#2 PROJECTED" });
+    expect(states.at(-1)).toMatchObject({ kind: "ranked", rank: "~2" });
 
     const empty = new RoundResultsController(async () => response(), 2);
     await empty.begin(100, (state) => states.push(state));
@@ -32,7 +32,7 @@ describe("RoundResultsController", () => {
 
     const outside = new RoundResultsController(async () => response(120, 90), 2);
     await outside.begin(10, (state) => states.push(state));
-    expect(states.at(-1)).toMatchObject({ kind: "outside", rank: "OUTSIDE TOP 2" });
+    expect(states.at(-1)).toMatchObject({ kind: "outside", rank: ">2" });
   });
 
   test("retries one timeout and reports other loader failures as unavailable", async () => {
@@ -73,7 +73,7 @@ describe("RoundResultsController", () => {
     await newRun;
 
     expect(states.filter((state) => state.kind === "ranked")).toHaveLength(1);
-    expect(states.at(-1)).toMatchObject({ kind: "ranked", rank: "#1 PROJECTED" });
+    expect(states.at(-1)).toMatchObject({ kind: "ranked", rank: "~1" });
   });
 
   test("saved rank wins over an in-flight projection and custom cancels pending work", async () => {
@@ -82,10 +82,10 @@ describe("RoundResultsController", () => {
     const controller = new RoundResultsController(() => pending.promise);
     const comparison = controller.begin(100, (state) => states.push(state));
 
-    controller.save(3, 100, (state) => states.push(state));
+    controller.save(3, (state) => states.push(state));
     pending.resolve(response(150));
     await comparison;
-    expect(states.at(-1)).toMatchObject({ kind: "ranked", rank: "#3 ON THE LEADERBOARD" });
+    expect(states.at(-1)).toMatchObject({ kind: "ranked", rank: "3" });
 
     const stale = deferred<{ entries: LeaderboardEntry[] }>();
     const custom = new RoundResultsController(() => stale.promise);
@@ -106,9 +106,9 @@ describe("RoundResultsController", () => {
         }),
     );
     const comparison = controller.begin(100, (state) => states.push(state));
-    controller.save(3, 100, (state) => states.push(state));
+    controller.save(3, (state) => states.push(state));
     reject(new Error("offline"));
     await comparison;
-    expect(states.at(-1)).toMatchObject({ kind: "ranked", rank: "#3 ON THE LEADERBOARD" });
+    expect(states.at(-1)).toMatchObject({ kind: "ranked", rank: "3" });
   });
 });

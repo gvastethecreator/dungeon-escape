@@ -63,19 +63,18 @@ export function createEscapeScore(profile: { readonly current: PlayerProfile }) 
     const guest = (es ? "Invitado " : "Guest ") + result.runId.slice(-6).toUpperCase();
     const { name, autoSubmitScores } = profile.current;
     const submission = { ...result, playerName: name || guest };
-    const hall = es ? "Clasificación" : COPY.leaderboard.title;
-    const score = points(computeLeaderboardScore(result), es);
     form.hidden = false;
     list.replaceChildren();
-    list.setAttribute("aria-label", hall);
-    label.textContent = submission.playerName + " · " + score;
+    list.setAttribute("aria-label", es ? "Clasificación" : "Leaderboard");
+    // The end of the campaign already shows the score.
+    label.textContent = saved ? "" : points(computeLeaderboardScore(result), es);
     submit.disabled = false;
-    submit.textContent = es ? "Publicar puntaje" : COPY.leaderboard.submit;
+    submit.textContent = COPY.leaderboard.submit;
     status.textContent = "";
 
     function retry(message: string) {
       submit.disabled = false;
-      submit.textContent = es ? "Reintentar" : "Retry save";
+      submit.textContent = COPY.load.retry;
       status.textContent = message;
       if (document.activeElement === next || document.activeElement === document.body)
         submit.focus();
@@ -85,7 +84,7 @@ export function createEscapeScore(profile: { readonly current: PlayerProfile }) 
       if (submit.disabled) return;
       const localSaved = writePlayerProfile(profile.current);
       submit.disabled = true;
-      status.textContent = es ? "Guardando…" : COPY.leaderboard.saving;
+      status.textContent = COPY.leaderboard.saving;
       if (document.activeElement === document.body || form.contains(document.activeElement))
         next.focus();
       void save(localSaved);
@@ -97,16 +96,13 @@ export function createEscapeScore(profile: { readonly current: PlayerProfile }) 
         try {
           entry = await saveEscape(submission);
         } catch {
-          if (form.onsubmit === onSubmit) {
-            const failure = es ? "No se guardó el puntaje de " : "Score not saved for ";
-            retry(failure + submission.playerName + " · " + score);
-          }
+          if (form.onsubmit === onSubmit) retry(COPY.leaderboard.failed);
           return;
         }
         if (form.onsubmit !== onSubmit) return;
         ranked = true;
-        saved?.(entry);
-        showRank(list, entry, [], es);
+        if (saved) saved(entry);
+        else showRank(list, entry, [], es);
         if (!saved && entry.rank <= LEADERBOARD_MAX_LIMIT) {
           void loadLeaderboard(entry.rank + 1)
             .then(({ entries }) => {
@@ -117,15 +113,8 @@ export function createEscapeScore(profile: { readonly current: PlayerProfile }) 
             });
         }
       }
-      if (!localSaved) {
-        retry(
-          es
-            ? "Puntaje guardado. El navegador no guardó tu perfil."
-            : "Score saved. Browser could not save your profile.",
-        );
-      } else {
-        status.textContent = es ? "Clasificación · Puntaje guardado" : "Leaderboard · Score saved";
-      }
+      if (localSaved) status.textContent = "";
+      else retry(COPY.leaderboard.profileFailed);
     }
 
     function onSubmit(event: SubmitEvent) {

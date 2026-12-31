@@ -17,9 +17,6 @@ describe("Dungeon Hierro typography", () => {
     const editorStyles = await Bun.file(
       new URL("../src/styles/editor.css", import.meta.url),
     ).text();
-    const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
-    const main = await Bun.file(new URL("../src/ui/WelcomeSave.ts", import.meta.url)).text();
-    const shell = await Bun.file(new URL("../src/shell.ts", import.meta.url)).text();
 
     expect(styles).toContain('--font-gothic: "Hierro Display"');
     expect(styles).toContain("--font-gothic-compact: var(--font-gothic)");
@@ -33,15 +30,5 @@ describe("Dungeon Hierro typography", () => {
         expect(block).not.toMatch(/font-variant-caps:\s*small-caps/);
       }
     }
-    expect(host).toContain('id="welcome-save-title"></strong>');
-    expect(host).not.toContain("No active descent");
-    expect(main).toContain("elements.welcomeSave.hidden = state === null");
-    // Continue title is the biome in pixel font (not a gothic fantasy name).
-    expect(main).toContain("continueDungeonLabel");
-    const labels = await Bun.file(new URL("../src/systems/BiomeUi.ts", import.meta.url)).text();
-    expect(main).toContain("return campaignMapLabel(id)");
-    expect(shell).toContain("const biomeLabel = campaignMapLabel(id)");
-    expect(labels).toContain("return getBiomeIdentity(id).label");
-    expect(styles).toMatch(/\.welcome-save\s*>\s*strong[\s\S]*font-family:\s*var\(--font-pixel\)/);
   });
 });

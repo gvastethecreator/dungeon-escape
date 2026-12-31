@@ -389,7 +389,7 @@ function isLocalRunResumeState(value: unknown, torchLimit: number): value is Loc
 
 export function readLocalRunSave(
   storage?: StoragePort,
-  onObsolete?: (notice: string) => void,
+  onObsolete?: () => void,
 ): LocalRunSave | null {
   try {
     const raw = (storage ?? localStorage).getItem(LOCAL_RUN_SAVE_KEY);
@@ -409,9 +409,7 @@ export function readLocalRunSave(
         [1, 2, 3, 4, 5, 6, 7, 8, LOCAL_RUN_SAVE_VERSION].includes(parsed.version)
       ) {
         clearLocalRunSave(storage);
-        onObsolete?.(
-          "Maps have changed. Your old run was removed. Your profile and settings are safe.",
-        );
+        onObsolete?.();
       }
       return null;
     }

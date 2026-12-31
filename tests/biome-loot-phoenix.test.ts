@@ -129,11 +129,9 @@ describe("phoenix egg rules", () => {
   test("pickup feedback and copy exist", () => {
     expect(projectPickupFeedback({ phoenixEgg: true })).toEqual({
       kind: "phoenix-egg",
-      kickerKey: "itemFound",
       restoreResolve: false,
     });
     expect(COPY.pickup.phoenixEgg).toContain("Phoenix");
-    expect(COPY.status.phoenixRevive).toContain("2.5 hearts");
   });
 });
 

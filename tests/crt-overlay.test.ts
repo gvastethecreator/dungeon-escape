@@ -59,7 +59,6 @@ describe("minimal full-shell CRT", () => {
 
     expect(host).toContain('id="crt-toggle"');
     expect(host).toContain('aria-pressed="true"');
-    expect(host).toContain('title="Toggle CRT"');
     expect(main).toContain('elements.shell.classList.toggle("crt-off", !crtEnabled)');
     expect(main).toContain('setStatus(crtEnabled ? "CRT on." : "CRT off.")');
     expect(css).toMatch(/\.app-shell\.crt-off \.crt-overlay\s*\{[^}]*display:\s*none;/s);

@@ -1,3 +1,4 @@
+import { COPY } from "../ui/copy";
 import { submitLeaderboardEntry } from "./client";
 import { parseLeaderboardSubmission, type LeaderboardSubmissionInput } from "./contract";
 
@@ -54,23 +55,16 @@ export async function saveEscape(score: LeaderboardSubmissionInput) {
 
 /** Leaving the results during a failed request must not strand that score. */
 export function bindScoreRetry(button: HTMLButtonElement, refresh: () => Promise<void>): void {
-  const es = button.matches(":lang(es)");
   updateMenu = () => {
     button.hidden = pending.size === 0;
     button.disabled = sending.size > 0;
-    button.textContent = button.disabled
-      ? es
-        ? "Guardando…"
-        : "Saving…"
-      : es
-        ? "Puntaje pendiente · Reintentar"
-        : "Score not saved · Retry";
+    button.textContent = button.disabled ? COPY.leaderboard.saving : COPY.leaderboard.pending;
   };
   button.onclick = async () => {
     const results = await Promise.allSettled([...pending.values()].map(saveEscape));
     if (results.some((result) => result.status === "fulfilled")) await refresh();
     if (pending.size === 0 && document.activeElement === document.body) {
-      button.closest("nav")?.querySelector<HTMLButtonElement>("button:enabled")?.focus();
+      button.parentElement?.querySelector<HTMLButtonElement>("button:enabled")?.focus();
     }
   };
   updateMenu();

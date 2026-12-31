@@ -16,7 +16,6 @@ export function closeNamePad(): boolean {
 
 // Keep native focus, selection and caret in the text field even with a controller.
 export function openNamePad(field: HTMLInputElement) {
-  const es = field.matches(":lang(es)");
   const grid = document.createElement("div");
   grid.className = "name-pad";
   cursor = 0;
@@ -27,9 +26,6 @@ export function openNamePad(field: HTMLInputElement) {
     grid.append(cell);
   }
   grid.children[0].classList.add("chosen");
-  const hint = document.createElement("small");
-  hint.textContent = es ? "A · Elegir    B · Cerrar" : "A · Select    B · Close";
-  grid.append(hint);
   field.form!.append(grid);
   listeners = new AbortController();
   field.addEventListener("blur", closeNamePad, { signal: listeners.signal });

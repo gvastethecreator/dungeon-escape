@@ -1,4 +1,4 @@
-import { COPY, KEY_ORDER, formatTime, type KeyId } from "../ui/copy";
+import { KEY_ORDER, type KeyId } from "../ui/copy";
 
 export interface QuestSnapshot {
   keysFound: number;
@@ -8,9 +8,6 @@ export interface QuestSnapshot {
   escaped: boolean;
   runSeconds: number;
   perKeySeconds: Partial<Record<KeyId, number>>;
-  objectiveText: string;
-  timerLabel: string;
-  keyTimerLabel: string;
 }
 
 export interface PersistedQuestState {
@@ -111,20 +108,8 @@ export class QuestState {
     return out;
   }
 
-  objectiveText(): string {
-    if (this.escaped) return COPY.objective.escape;
-    if (this.gateOpen) return COPY.objective.openGate;
-    return COPY.objective.findKeys(this.found.size, this.totalKeys);
-  }
-
   snapshot(nowMs = performance.now()): QuestSnapshot {
     const per = this.perKeySeconds();
-    const keyBits = KEY_ORDER.map((id) => {
-      const t = per[id];
-      return t === undefined
-        ? `${COPY.keys[id].slice(0, 1)}—`
-        : `${COPY.keys[id].slice(0, 1)}${formatTime(t)}`;
-    }).join(" ");
     return {
       keysFound: this.found.size,
       keysTotal: this.totalKeys,
@@ -133,18 +118,6 @@ export class QuestState {
       escaped: this.escaped,
       runSeconds: this.runSeconds(nowMs),
       perKeySeconds: per,
-      objectiveText: this.objectiveText(),
-      timerLabel: `${COPY.timer.run} ${formatTime(this.runSeconds(nowMs))}`,
-      keyTimerLabel: `${COPY.timer.keys} ${keyBits}`,
     };
-  }
-
-  endSummary(nowMs = performance.now()): string {
-    const per = this.perKeySeconds();
-    const keys = KEY_ORDER.map((id) => {
-      const t = per[id];
-      return `${COPY.keys[id]} ${t === undefined ? "—" : formatTime(t)}`;
-    }).join(" · ");
-    return COPY.end.winCopy(this.runSeconds(nowMs), keys);
   }
 }

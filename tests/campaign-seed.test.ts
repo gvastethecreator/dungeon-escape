@@ -32,6 +32,5 @@ describe("campaign New Game seeds", () => {
     expect(source).not.toContain("startPlayWithSeed(urlSeed");
     expect(source).not.toContain("startPlayWithSeed(elements.seed.value");
     expect(source).toContain("const normalizedSeed = seed.trim() || makeSeed()");
-    expect(source).not.toContain("const normalizedSeed = seed.trim() || COPY.hud.seedDefault");
   });
 });

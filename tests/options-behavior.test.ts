@@ -27,7 +27,6 @@ describe("pause options behavior", () => {
     expect(session).toContain("audio.setMusicVolume(settings.musicVolume)");
     expect(session).toContain("audio.setEffectsVolume(settings.effectsVolume)");
     expect(main).toContain("textureRegistry.setSmoothing(textureSmoothing)");
-    expect(main).toContain("textureRegistry.diagnostics().registered");
     expect(main).not.toContain("setPaletteEffect(");
     expect(main).not.toContain("paletteDitherStrength");
     expect(main).not.toContain("palettePostEffectProfile");
@@ -77,7 +76,6 @@ describe("pause options behavior", () => {
     expect(pause).toContain("suppressOnUnlock");
     expect(pause).toContain("this.suppressOnUnlock = true");
     expect(pause).toContain("!this.suppressOnUnlock");
-    expect(pause).toContain("COPY.status.pointerFailed");
     expect(pause).toContain('this.setOpen(true, "pointer-unlock")');
     expect(pause).toContain("openedByPointerUnlock");
     // Intentional resume must not treat a failed re-lock as a fresh pause open.
@@ -86,7 +84,6 @@ describe("pause options behavior", () => {
       pause.indexOf("setPane(pane:"),
     );
     expect(onLock).toContain("!this.suppressOnUnlock");
-    expect(onLock).toContain("setStatus(COPY.status.pointerFailed)");
   });
 
   test("re-arms gameplay input before pause and CRT Lab request pointer lock", async () => {
@@ -123,6 +120,6 @@ describe("pause options behavior", () => {
     expect(score).toMatch(/function send[^}]*submit\.disabled = true/);
     expect(score).toMatch(/function retry[^}]*submit\.disabled = false/);
     expect(score).toContain("if (!ranked)");
-    expect(score).toContain("Retry save");
+    expect(score).toContain("COPY.load.retry");
   });
 });

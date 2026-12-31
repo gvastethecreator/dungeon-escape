@@ -60,10 +60,10 @@ export class ItemModels {
   private readonly models = new Map<Item, ReturnType<typeof frame>>();
   private readonly chips = [...document.querySelectorAll<HTMLCanvasElement>("canvas[data-item]")];
   private readonly banner = view(elements.pickupFeedback);
-  private readonly keys = [
-    ...elements.keySlots,
-    ...document.querySelectorAll<HTMLElement>(".end-treasure i"),
-  ].map((slot) => ({ id: slot.dataset.key as KeyId, canvas: view(slot) }));
+  private readonly keys = elements.keySlots.map((slot) => ({
+    id: slot.dataset.key as KeyId,
+    canvas: view(slot),
+  }));
   private readonly rounds = [...elements.shotgunValue.querySelectorAll("i")].map((slot) => ({
     slot,
     canvas: view(slot),

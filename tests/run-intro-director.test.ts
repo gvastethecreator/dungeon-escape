@@ -86,10 +86,6 @@ class FakeRunIntroPort implements RunIntroPort {
     this.events.push("theater:forging");
   }
 
-  setTheaterStatus(): void {
-    this.events.push("theater:entering-play");
-  }
-
   leaveTheater(): void {
     this.events.push("theater:off");
   }
@@ -176,7 +172,6 @@ describe("run intro director", () => {
       "build:INTRO-DIRECTOR",
       "present:true",
       "warmup:10000",
-      "theater:entering-play",
       "theater:off",
       "play:activate",
       "play:reveal",

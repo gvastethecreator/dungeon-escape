@@ -10,7 +10,7 @@ import {
 
 export function campaignMapLabel(id: BiomeId, player = loadCampaignPlayer()): string {
   if (isBiomeUnlocked(player, id)) return getBiomeIdentity(id).label;
-  return mapLanguage === "es" ? "Mapa bloqueado" : "Locked map";
+  return mapLanguage === "es" ? "Bloqueado" : "Locked";
 }
 
 /** UI accent for biome picker hover/focus and leaderboard stars. */
@@ -40,10 +40,6 @@ const LABEL_TO_ID = new Map<string, BiomeId>([
     [biome.en, biome.es].map((name) => [name.toLowerCase(), biome.id] as const),
   ),
 ]);
-
-export function biomeIconSrc(id: BiomeId): string {
-  return `/assets/ui/biome-icons/${id}.webp`;
-}
 
 export function biomeHoverColor(id: BiomeId): string {
   return BIOME_HOVER_COLOR[id];

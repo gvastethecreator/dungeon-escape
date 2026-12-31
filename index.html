@@ -56,10 +56,8 @@
         <div class="boot-screen__track" aria-hidden="true">
           <div id="boot-fill" class="boot-screen__fill"></div>
         </div>
-        <p id="boot-status" class="boot-screen__status">Lighting the hall</p>
-        <button id="boot-retry" class="welcome-profile__back" type="button" hidden>
-          RELOAD GAME
-        </button>
+        <p id="boot-status" class="boot-screen__status"></p>
+        <button id="boot-retry" class="welcome-profile__back" type="button" hidden>Retry</button>
       </div>
     </div>
     <main class="app-shell" data-pause-pane="menu">
@@ -73,7 +71,7 @@
           aria-hidden="true"
           role="status"
           aria-live="polite"
-          aria-label="Please wait. Preparing the dungeon."
+          aria-label="Loading"
         >
           <span class="iron-sign" aria-hidden="true">Dungeon Escape</span>
           <div id="scene-loader-enemy" class="scene-loader__enemy" hidden aria-hidden="true">
@@ -82,8 +80,6 @@
           <div class="scene-loader__track" aria-hidden="true">
             <div class="scene-loader__bar"></div>
           </div>
-
-          <p class="scene-loader__text">Carving the halls</p>
         </div>
       </div>
       <p id="run-intro-status" class="run-intro-status" role="status" aria-live="polite" hidden></p>
@@ -103,78 +99,25 @@
                 <header class="welcome-brand">
                   <h1 id="welcome-title" class="welcome-title iron-sign">Dungeon Escape</h1>
                 </header>
-                <section id="welcome-save" class="welcome-save" aria-label="Saved descent" hidden>
-                  <div class="welcome-save__heading">
-                    <span class="welcome-save__status">LOCAL SAVE</span>
-                  </div>
-                  <strong id="welcome-save-title"></strong>
-                  <p id="welcome-save-details"></p>
-                  <p id="welcome-save-meta"></p>
-                </section>
-                <p id="welcome-greeting" hidden>
-                  <span data-es="Hola, ">Welcome, </span><bdi></bdi>
-                </p>
                 <nav class="welcome-menu" aria-label="Main menu">
-                  <button
-                    id="welcome-continue"
-                    type="button"
-                    class="welcome-menu__item welcome-menu__item--primary"
-                    disabled
-                  >
-                    <span class="welcome-menu__copy">
-                      <strong>Continue</strong>
-                      <small>Return to your last descent</small>
-                    </span>
+                  <button id="welcome-continue" type="button" data-es="Continuar" hidden>
+                    Continue
                   </button>
-                  <button
-                    id="welcome-new"
-                    type="button"
-                    class="welcome-menu__item welcome-menu__item--primary is-featured"
-                  >
-                    <span class="welcome-menu__copy">
-                      <strong>Start game</strong>
-                      <small>Choose a gate and enter the dark</small>
-                    </span>
-                  </button>
-                  <button id="welcome-profile-edit" type="button" class="welcome-menu__item">
+                  <button id="welcome-new" type="button" data-es="Nueva partida">New game</button>
+                  <button id="welcome-profile-edit" type="button" data-es="Ajustes">
                     Settings
                   </button>
                   <button
                     id="welcome-hall-toggle"
                     type="button"
-                    class="welcome-hall-toggle"
                     aria-expanded="false"
                     aria-controls="welcome-leaderboard"
-                    hidden
+                    data-es="Clasificación"
                   >
-                    <span>Leaderboard</span>
+                    Leaderboard
                   </button>
-                  <p id="leaderboard-status" class="leaderboard-status" role="status" tabindex="-1">
-                    Reading local records…
-                  </p>
-                  <button
-                    id="leaderboard-retry"
-                    class="welcome-hall-toggle"
-                    type="button"
-                    aria-controls="leaderboard-list"
-                    hidden
-                  >
-                    Retry
-                  </button>
-                  <button id="score-retry" type="button" class="welcome-menu__item" hidden></button>
                 </nav>
-                <button
-                  id="welcome-music-toggle"
-                  type="button"
-                  class="welcome-music-toggle"
-                  aria-pressed="true"
-                >
-                  Music on
-                </button>
-                <button id="menu-language" type="button">Español</button>
-                <p id="welcome-status" class="welcome-status" role="status" aria-live="polite">
-                  Checking saved run…
-                </p>
+                <p id="welcome-status" class="welcome-status" role="status"></p>
               </div>
               <div
                 id="welcome-profile"
@@ -187,32 +130,29 @@
                     id="welcome-profile-back"
                     type="button"
                     class="welcome-biome-picker__back"
+                    data-es="Volver"
                   >
                     Back
                   </button>
-                  <div>
-                    <h2 id="welcome-profile-title">Settings</h2>
-                  </div>
+                  <h2 id="welcome-profile-title" data-es="Ajustes">Settings</h2>
                 </header>
               </div>
               <div
                 id="welcome-biome-picker"
                 class="map-selector"
+                role="group"
+                aria-label="Choose a map"
                 hidden
-                aria-labelledby="biome-picker-title"
               >
-                <header class="welcome-biome-picker__header">
-                  <button id="biome-picker-back" type="button" class="welcome-biome-picker__back">
-                    Back
-                  </button>
-                  <h2 id="biome-picker-title">Choose a map</h2>
-                </header>
-                <div
-                  id="biome-picker-grid"
-                  class="map-choice"
-                  role="group"
-                  aria-labelledby="biome-picker-title"
-                ></div>
+                <button
+                  id="biome-picker-back"
+                  type="button"
+                  class="welcome-biome-picker__back"
+                  data-es="Volver"
+                >
+                  Back
+                </button>
+                <div id="biome-picker-grid" class="map-choice"></div>
               </div>
             </div>
             <section
@@ -222,21 +162,20 @@
               aria-labelledby="leaderboard-title"
               hidden
             >
-              <header>
-                <i class="relic-crest" aria-hidden="true"></i>
-                <h2 id="leaderboard-title">Leaderboard</h2>
-                <p class="welcome-leaderboard__tag">Those who left the dark left a mark.</p>
-              </header>
-              <div class="hall-columns" aria-hidden="true">
-                <span>#</span>
-                <span>Name</span>
-                <span>Biome</span>
-                <span>Time</span>
-                <span>Play seed</span>
-                <span>Score</span>
-              </div>
+              <h2 id="leaderboard-title" data-es="Clasificación">Leaderboard</h2>
+              <p id="leaderboard-status" class="leaderboard-status" role="status" tabindex="-1"></p>
               <ol id="leaderboard-list" class="leaderboard-list" aria-live="polite"></ol>
-              <button type="button" id="hall-back">Back</button>
+              <button
+                id="leaderboard-retry"
+                type="button"
+                aria-controls="leaderboard-list"
+                data-es="Reintentar"
+                hidden
+              >
+                Retry
+              </button>
+              <button id="score-retry" type="button" hidden></button>
+              <button type="button" id="hall-back" data-es="Volver">Back</button>
             </section>
           </div>
         </div>
@@ -273,7 +212,6 @@
             <li class="key-slot" data-key="eye" aria-label="Eye key, missing"></li>
             <li class="key-slot" data-key="crown" aria-label="Crown key, missing"></li>
           </ul>
-          <strong id="key-count">0/4</strong>
         </section>
 
         <canvas
@@ -361,9 +299,6 @@
             <canvas class="status-chip__icon" data-item="phoenix-egg" aria-hidden="true"></canvas>
             <span class="status-chip__copy">
               <span class="status-chip__label phoenix-status__label" data-es="FÉNIX">PHOENIX</span>
-              <span class="status-chip__value curse-status__sticky" data-es="EQUIPADO"
-                >EQUIPPED</span
-              >
             </span>
           </div>
           <div
@@ -449,7 +384,6 @@
             <canvas class="status-chip__icon" data-item="swarm-curse" aria-hidden="true"></canvas>
             <span class="status-chip__copy">
               <span class="status-chip__label curse-status__label" data-es="ENJAMBRE">SWARM</span>
-              <span class="status-chip__value curse-status__sticky" data-es="PISO">FLOOR</span>
             </span>
           </div>
           <div
@@ -477,12 +411,6 @@
               <span class="status-chip__label curse-status__label" data-es="VÉRTIGO">SPIN</span>
               <time id="spin-curse-value" class="status-chip__value" datetime="PT0S"></time>
             </span>
-          </div>
-          <!-- Biome atmosphere pulses (dustfall, whiteout, …) are environment VFX
-               via data-biome-event on the shell — not character-status chips. -->
-          <div id="biome-event-status" class="biome-event-status" hidden aria-hidden="true">
-            <span id="biome-event-label" class="biome-event-status__label"></span>
-            <time id="biome-event-value" datetime="PT0S"></time>
           </div>
         </section>
         <section class="inventory" aria-label="Ammunition">
@@ -518,7 +446,6 @@
             aria-label="Expand map"
             aria-expanded="false"
             aria-controls="minimap"
-            title="Expand map (M)"
           >
             M
           </button>
@@ -542,7 +469,6 @@
         aria-live="polite"
         data-kind="key"
       >
-        <small id="pickup-feedback-kicker">ITEM FOUND</small>
         <strong id="pickup-feedback-text">Key</strong>
       </div>
       <div class="crt-overlay" aria-hidden="true"></div>
@@ -556,8 +482,7 @@
         hidden
       >
         <kbd class="interaction-prompt__fine">E</kbd>
-        <kbd class="interaction-prompt__coarse">TAP</kbd>
-        <span>OPEN CHEST</span>
+        <span>OPEN</span>
       </button>
 
       <!-- ESC pause overlay / editor chrome -->
@@ -571,70 +496,38 @@
           data-ui-profile="pause"
         >
           <header class="options-header">
-            <i class="relic-crest" aria-hidden="true"></i>
-            <p id="options-kicker" class="options-kicker pause-only">The dungeon waits</p>
             <strong id="options-title">Paused</strong>
-            <p id="options-ledger" class="options-ledger pause-only"></p>
           </header>
 
           <nav class="pause-commands pause-only" aria-label="Pause">
-            <button
-              id="options-resume"
-              class="options-primary pause-command pause-command--primary"
-              type="button"
-            >
-              <span class="pause-command__copy">
-                <strong data-es="Continuar">Resume</strong>
-                <small data-es="Volver a la mazmorra">Return to the dungeon</small>
-              </span>
-              <kbd>ESC</kbd>
-            </button>
+            <button id="options-resume" type="button" data-es="Continuar">Resume</button>
             <button
               id="options-settings"
-              class="pause-command"
               type="button"
               aria-expanded="false"
               aria-controls="pause-settings"
+              data-es="Ajustes"
             >
-              <span class="pause-command__copy">
-                <strong data-es="Ajustes">Settings</strong>
-                <small data-es="Sonido, pantalla y controles">Audio, display, and controls</small>
-              </span>
+              Settings
             </button>
-            <div class="options-session" role="group" aria-label="Run actions">
-              <button
-                id="options-home"
-                class="pause-command pause-command--secondary"
-                type="button"
-                title="Return to the main menu"
-              >
-                <span class="pause-command__copy">
-                  <strong data-es="Menú principal">Main menu</strong>
-                </span>
-              </button>
-              <button
-                id="options-restart"
-                class="pause-command pause-command--danger"
-                type="button"
-                title="Restart this map"
-              >
-                <span class="pause-command__copy">
-                  <strong data-es="Reiniciar mapa">Restart map</strong>
-                </span>
-              </button>
-            </div>
+            <button id="options-restart" type="button" data-es="Reiniciar">Restart</button>
+            <button id="options-home" type="button" data-es="Menú principal">Main menu</button>
           </nav>
 
-          <button id="options-settings-back" class="pause-settings-back pause-only" type="button">
-            <span data-es="Volver">Back</span>
+          <button
+            id="options-settings-back"
+            class="pause-settings-back pause-only"
+            type="button"
+            data-es="Volver"
+          >
+            Back
           </button>
 
           <fieldset id="pause-settings" class="options-fx">
-            <legend>Settings</legend>
+            <legend data-es="Ajustes">Settings</legend>
             <button type="button" id="rename-player" aria-haspopup="dialog">
-              <span data-es="Nombre del jugador">Player name</span>
+              <span data-es="Nombre">Name</span>
               <bdi></bdi>
-              <span data-es="Editar">Edit</span>
             </button>
             <div class="settings-pages" role="group" aria-label="Settings pages">
               <button
@@ -671,15 +564,6 @@
                 data-es="Controles"
               >
                 Controls
-              </button>
-              <button
-                type="button"
-                data-settings-page="guide"
-                aria-pressed="false"
-                aria-controls="guide-settings"
-                data-es="Ayuda"
-              >
-                Help
               </button>
             </div>
             <div id="audio-settings" class="settings-page">
@@ -732,7 +616,7 @@
                 ><input id="interface-volume" type="range" min="0" max="100" step="5"
               /></label>
               <button id="mute-away" type="button" class="options-toggle">
-                <span data-es="Silenciar al salir de la ventana">Mute on focus loss</span
+                <span data-es="Silenciar en segundo plano">Mute in background</span
                 ><span data-toggle-value></span>
               </button>
               <button type="button" id="test-audio" data-es="Probar sonido">Test sound</button>
@@ -745,7 +629,7 @@
                 ><input id="brightness" type="range" min="60" max="150" step="5"
               /></label>
               <label class="options-volume" for="scale"
-                ><span data-es="Escala de renderizado">Render scale</span
+                ><span data-es="Resolución">Resolution</span
                 ><output id="scale-value" for="scale"></output
                 ><input id="scale" type="range" min="50" max="100" step="5"
               /></label>
@@ -755,7 +639,7 @@
                 ><input id="fov" type="range" min="55" max="95" step="1"
               /></label>
               <button id="fps" type="button" class="options-toggle">
-                <span data-es="Límite de FPS">Frame limit</span><span data-toggle-value></span>
+                <span>FPS</span><span data-toggle-value></span>
               </button>
               <button id="fullscreen" type="button" class="options-toggle">
                 <span data-es="Pantalla completa">Full screen</span><span data-toggle-value></span>
@@ -777,9 +661,7 @@
                 type="button"
                 aria-pressed="true"
               >
-                <span class="options-toggle__label" data-es="Calidad de iluminación"
-                  >Lighting quality</span
-                >
+                <span class="options-toggle__label" data-es="Luces">Lighting</span>
                 <span class="options-toggle__value" data-toggle-value>HIGH</span>
               </button>
               <button
@@ -796,11 +678,8 @@
                 class="options-toggle is-active"
                 type="button"
                 aria-pressed="true"
-                title="Toggle CRT"
               >
-                <span class="options-toggle__label" data-es="Efecto de pantalla CRT"
-                  >CRT screen effect</span
-                >
+                <span class="options-toggle__label">CRT</span>
                 <span class="options-toggle__value" data-toggle-value>ON</span>
               </button>
               <button id="bodycam-toggle" class="options-toggle" type="button" aria-pressed="false">
@@ -884,33 +763,9 @@
               <div id="play-bindings"></div>
               <p id="binding-status" role="status"></p>
             </div>
-            <div id="guide-settings" class="settings-page" hidden>
-              <h3 data-es="Cómo escapar">How to escape</h3>
-              <p
-                data-es="Buscá las cuatro llaves. Seguí la brújula y atravesá el portón para desbloquear el próximo mapa."
-              >
-                Find all four keys. Follow the compass and walk through the gate to unlock the next
-                map.
-              </p>
-              <p
-                data-es="Abrí los cofres para encontrar poderes. Corré y agachate para deslizarte. Mirá los botones en Controles."
-              >
-                Open chests for powers. Run and crouch to slide. See Controls for your bindings.
-              </p>
-              <p
-                data-es="Empezás a oscuras. Acercate a una antorcha de pared para tomarla automáticamente. Dura 30 segundos y no podés tomar otra hasta que se apague. Los faroles con rejas son fijos."
-              >
-                You start in the dark. Walk up to a wall torch to take it automatically. It burns
-                for 30 seconds. You can only take another once it goes out. Caged lanterns stay put.
-              </p>
-              <h3 data-es="Créditos">Credits</h3>
-              <p>Dungeon Escape · gvastethecreator<br />Three.js · Hierro</p>
-            </div>
             <div class="settings-foot">
               <span role="status" id="preference-status"></span
-              ><button type="button" id="reset-settings" data-es="Restablecer ajustes">
-                Reset settings
-              </button>
+              ><button type="button" id="reset-settings" data-es="Restablecer">Reset</button>
             </div>
           </fieldset>
 
@@ -1425,8 +1280,8 @@
           >
             FIRE
           </button>
-          <button type="button" data-move="jump" data-es="SALTO" aria-label="Jump">SPACE</button>
-          <button type="button" data-move="dash" data-es="IMPULSO">Dash</button>
+          <button type="button" data-move="jump" data-es="SALTO" aria-label="Jump">JUMP</button>
+          <button type="button" data-move="dash" data-es="IMPULSO">DASH</button>
         </div>
       </nav>
 
@@ -1459,23 +1314,14 @@
           ></canvas>
         </div>
         <div class="end-card">
-          <i class="relic-crest" aria-hidden="true"></i>
-          <div class="end-treasure" aria-hidden="true">
-            <i data-key="bone"></i><i data-key="iron"></i><i data-key="eye"></i
-            ><i data-key="crown"></i>
-          </div>
-          <header class="end-summary">
-            <small class="visually-hidden" id="end-kicker">Run interrupted</small>
-            <h1 id="end-title">The ash claims you</h1>
-            <p id="end-copy"></p>
-          </header>
+          <h1 id="end-title"></h1>
           <dl class="end-scoreboard" aria-label="Final result">
             <div class="end-scoreboard__score">
-              <dt data-es="Puntaje final">Final score</dt>
+              <dt data-es="Puntaje">Score</dt>
               <dd id="end-score">0</dd>
             </div>
             <div class="end-scoreboard__time">
-              <dt data-es="Tiempo">Escape time</dt>
+              <dt data-es="Tiempo">Time</dt>
               <dd id="end-time">00:00</dd>
             </div>
             <div
@@ -1484,31 +1330,26 @@
               data-state="loading"
               aria-live="polite"
             >
-              <dt data-es="Clasificación">Leaderboard</dt>
-              <dd id="end-leaderboard-rank">Checking…</dd>
-              <p id="end-leaderboard-delta">Comparing this run with the leaderboard.</p>
+              <dt data-es="Puesto">Rank</dt>
+              <dd id="end-leaderboard-rank"></dd>
             </div>
           </dl>
           <button
             id="end-details"
             type="button"
-            aria-controls="end-results end-leaderboard-delta"
+            aria-controls="end-results"
             aria-expanded="false"
             hidden
           >
-            Run details +
+            Details +
           </button>
           <dl hidden id="end-results" class="end-results" aria-label="Run details">
-            <div>
-              <dt data-es="Llaves">Keys</dt>
-              <dd id="end-keys">4 / 4</dd>
-            </div>
             <div>
               <dt data-es="Distancia">Distance</dt>
               <dd id="end-distance">0 m</dd>
             </div>
             <div>
-              <dt data-es="Mapa">Biome</dt>
+              <dt data-es="Mapa">Map</dt>
               <dd id="end-biome"></dd>
             </div>
             <div class="end-results__seed">
@@ -1516,12 +1357,11 @@
               <dd id="end-seed">DUNGEON</dd>
             </div>
           </dl>
-          <p id="end-leaderboard-note" class="end-leaderboard-note" hidden role="status"></p>
           <form id="end-leaderboard-form" class="end-leaderboard-form" hidden novalidate>
             <p id="leaderboard-score"></p>
             <div class="end-leaderboard-form__row">
               <button id="leaderboard-submit" type="submit" aria-describedby="leaderboard-score">
-                Publish score
+                Publish
               </button>
             </div>
             <ol class="escape-ranks"></ol>
@@ -1532,7 +1372,7 @@
             <div class="end-actions__secondary">
               <button id="retry" type="button">Try again</button>
               <button id="new-dungeon" type="button">New dungeon</button>
-              <button id="end-home" type="button" title="Return to the main menu">Main menu</button>
+              <button id="end-home" type="button" data-es="Menú principal">Main menu</button>
             </div>
           </div>
         </div>
@@ -1540,27 +1380,20 @@
     </main>
     <dialog id="player-name-dialog" aria-labelledby="player-name-title">
       <form id="welcome-profile-form" novalidate>
-        <h2 id="player-name-title"></h2>
-        <label for="welcome-profile-name" data-es="Nombre del jugador">Player name</label>
+        <h2 id="player-name-title">
+          <label for="welcome-profile-name" data-es="Tu nombre">Your name</label>
+        </h2>
         <input
           id="welcome-profile-name"
           type="text"
           autocomplete="nickname"
           maxlength="20"
-          aria-describedby="player-name-hint welcome-profile-status"
+          aria-describedby="welcome-profile-status"
           required
           autofocus
         />
-        <p
-          id="player-name-hint"
-          data-es="Se guarda en este dispositivo. Vos elegís cuándo publicar tu puntaje."
-        >
-          Saved on this device. You choose when to share your score.
-        </p>
         <p id="welcome-profile-status" role="status"></p>
-        <button id="welcome-profile-submit" type="submit" data-es="Guardar nombre">
-          Save name
-        </button>
+        <button id="welcome-profile-submit" type="submit" data-es="Listo">Done</button>
         <button id="player-name-back" type="button" data-es="Volver">Back</button>
       </form>
     </dialog>
@@ -1581,16 +1414,14 @@
           const lang = localStorage.getItem("dungeon-escape:language");
           if (lang) es = lang === "es";
         } catch {}
-        const msg = es ? "Esperando los archivos de inicio" : "Waiting for startup files";
-        document.getElementById("boot-status").textContent = msg;
-        retry.textContent = es ? "Recargar" : "Reload";
+        retry.textContent = es ? "Reintentar" : "Retry";
         retry.onclick = () => location.reload();
         retry.hidden = false;
         try {
           const log = sessionStorage.getItem("dungeon.load-log") || "";
           sessionStorage.setItem(
             "dungeon.load-log",
-            log.slice(-3000) + "\n" + new Date().toISOString() + " · " + msg,
+            log.slice(-3000) + "\n" + new Date().toISOString() + " · startup files",
           );
         } catch {}
         setTimeout(() => {

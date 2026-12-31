@@ -1,26 +1,17 @@
-import { mapLanguage } from "../systems/BiomeIdentity";
+import { COPY } from "./copy";
 
 type Problem = "files" | "graphics" | "stalled" | "floor";
-const reasons = {
-  floor: ["No se pudo cargar el siguiente piso.", "The next floor could not load."],
-  files: ["Faltan archivos del juego.", "Some game files are missing."],
-  graphics: ["Se perdió la conexión con la tarjeta gráfica.", "The graphics device disconnected."],
-  stalled: [
-    "La carga tarda demasiado. Podés esperar o volver a intentar.",
-    "Loading is taking too long. You can wait or try again.",
-  ],
-};
+const LINES = { files: "failed", floor: "failed", graphics: "stopped", stalled: "slow" } as const;
 
 let notice: HTMLDialogElement | undefined;
 export function offerReload(problem: Problem) {
   if (notice && problem === "stalled") return;
   if (document.pointerLockElement) document.exitPointerLock();
-  const spanish = mapLanguage === "es";
   const prompt = notice ?? document.createElement("dialog");
   const message = document.createElement("p");
-  message.textContent = reasons[problem][spanish ? 0 : 1];
+  message.textContent = COPY.load[LINES[problem]];
   const reload = document.createElement("button");
-  reload.textContent = spanish ? "Volver a intentar" : "Try again";
+  reload.textContent = COPY.load.retry;
   reload.onclick = () => {
     window.stop();
     location.reload();
@@ -52,7 +43,7 @@ try {
 }
 
 export function loadReport() {
-  return history || (mapLanguage === "es" ? "Sin cargas lentas" : "No slow loads");
+  return history || "No slow loads";
 }
 
 export function recordLoad(detail: string) {
@@ -74,13 +65,10 @@ export function watchLoading(stage: () => string, context = "") {
     last = performance.now(),
     advanced = last,
     announced = false;
-  const status = document.createElement("div");
   const progress = () => {
     advanced = performance.now();
   };
   watches.add(progress);
-  status.className = "loading-delay";
-  status.setAttribute("role", "status");
   const visibility = () => {
     advanced = last = performance.now();
   };
@@ -92,7 +80,6 @@ export function watchLoading(stage: () => string, context = "") {
     last = now;
     // A nested scene load owns the message and recovery while the engine imports.
     if (Array.from(watches).at(-1) !== progress) {
-      status.remove();
       advanced = now;
       previous = "";
       return;
@@ -102,22 +89,12 @@ export function watchLoading(stage: () => string, context = "") {
     if (current !== previous) advanced = now;
     if (visible >= 8000 && (!announced || current !== previous)) {
       announced = true;
-      status.textContent = (mapLanguage === "es" ? "Esperando · " : "Waiting · ") + current;
-      if (!status.isConnected) document.body.append(status);
       recordLoad(context + " " + Math.round(visible) + " ms · " + current);
     }
     previous = current;
     if (!announced || now - advanced < 16000) return;
     clearInterval(timer);
-    recordLoad(
-      context +
-        " " +
-        Math.round(visible) +
-        " ms · " +
-        current +
-        " · " +
-        (mapLanguage === "es" ? "sin avance" : "stalled"),
-    );
+    recordLoad(context + " " + Math.round(visible) + " ms · " + current + " · stalled");
     try {
       if (Date.now() - Number(sessionStorage.getItem(recoveryKey)) > 90000) {
         sessionStorage.setItem(recoveryKey, String(Date.now()));
@@ -136,15 +113,7 @@ export function watchLoading(stage: () => string, context = "") {
       clearInterval(timer);
       watches.delete(progress);
       document.removeEventListener("visibilitychange", visibility);
-      status.remove();
-      if (announced)
-        recordLoad(
-          context +
-            " " +
-            Math.round(visible) +
-            " ms · " +
-            (mapLanguage === "es" ? "fin" : "finished"),
-        );
+      if (announced) recordLoad(context + " " + Math.round(visible) + " ms · finished");
 
       if (notice?.dataset.issue === "stalled") {
         notice.close();

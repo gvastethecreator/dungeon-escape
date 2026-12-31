@@ -12,19 +12,13 @@ export function confirmLeave(restart: boolean, proceed: () => void) {
   title.id = "leave-title";
   title.textContent = restart
     ? es
-      ? "¿Reiniciar este mapa?"
-      : "Restart this map?"
+      ? "¿Reiniciar?"
+      : "Restart?"
     : es
       ? "¿Volver al menú?"
       : "Return to menu?";
-  const detail = document.createElement("p");
-  detail.textContent = restart
-    ? es
-      ? "Perderás el avance de este mapa."
-      : "Progress on this map will be lost."
-    : es
-      ? "La partida se guarda en este dispositivo."
-      : "Your run saves on this device.";
+  const lost = document.createElement("p");
+  lost.textContent = es ? "Perdés el avance de este mapa" : "You lose your progress on this map";
   let settled = false;
   const stay = document.createElement("button");
   stay.type = "button";
@@ -49,7 +43,7 @@ export function confirmLeave(restart: boolean, proceed: () => void) {
   const actions = document.createElement("div");
   actions.className = "leave-run__actions";
   actions.append(stay, leave);
-  leavePrompt.replaceChildren(title, detail, actions);
+  leavePrompt.replaceChildren(...(restart ? [title, lost, actions] : [title, actions]));
   leavePrompt.showModal();
   stay.focus();
 }

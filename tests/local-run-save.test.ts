@@ -341,7 +341,7 @@ describe("local dungeon continue save", () => {
     expect(source).toContain("playRendererHandle.dispose();");
   });
 
-  test("keeps storage writes and user failure copy in host callbacks", async () => {
+  test("keeps storage writes and failures in host callbacks", async () => {
     const blockedStorage = {
       getItem: () => null,
       setItem: () => {
@@ -363,10 +363,7 @@ describe("local dungeon continue save", () => {
     expect(source).toContain("const validSave = canContinueCampaign(save) ? save : null;");
     expect(coordinatorSource).toContain("isActive: () => runHasStarted");
     expect(coordinatorSource).toContain("persist: persistCurrentRun");
-    expect(coordinatorSource).toContain(
-      'setStatus("Could not save this run locally. Continue may not be available.")',
-    );
-    expect([...coordinatorSource.matchAll(/setStatus\(/g)]).toHaveLength(1);
+    expect(coordinatorSource).toContain('console.warn("Could not save this run locally")');
   });
 
   test("round-trips fire shell ammo and rejects invalid fire shell counts", () => {

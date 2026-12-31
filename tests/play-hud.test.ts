@@ -6,7 +6,6 @@ describe("Play HUD structure (Relicario)", () => {
     expect(host).toContain('id="play-objective"');
     expect(host).not.toContain('id="play-toast"');
     expect(host).toContain('data-move="fire"');
-    expect(host).toContain("interaction-prompt__coarse");
     expect(host).toContain('id="look-sensitivity"');
     expect(host).toContain('id="heart"');
     expect(host).toContain('role="meter"');
@@ -93,29 +92,13 @@ describe("Play HUD structure (Relicario)", () => {
       "2 keys left",
       "1 key left",
     ]);
-    expect(COPY.hud.mapExpand).toBe("EXPAND");
-    expect(COPY.hud.mapShrink).toBe("SHRINK");
-    expect(COPY.pickup.itemFound).toBe("ITEM FOUND");
-    expect(COPY.pickup.curseFound).toBe("CURSE FOUND");
-    expect(COPY.pickup.flask).toBe("Health Restored");
     expect(COPY.pickup.timeFreeze).toBe("Frozen Hourglass");
-    expect(COPY.status.timeFreeze).toContain("10 seconds");
     expect(COPY.pickup.luminousWard).toBe("Sun's Blessing");
-    expect(COPY.status.luminousWard).toContain("15 seconds");
     expect(COPY.pickup.annihilationPulse).toBe("Cracked Bell");
-    expect(COPY.status.annihilationPulse).toContain("13 seconds");
-    expect(COPY.end.loseTitle).toBe("You Died");
-    expect(COPY.end.loseProgress(4, 4, 67)).toBe("4/4 keys · 01:07.00");
-    expect(COPY.end.loseProgress(2, 4, 192)).toBe("2/4 keys · 03:12.00");
-    expect(COPY.end.winTitle).toBe("You escaped the dungeon");
-    expect(COPY.status.won).toBe("You escaped the dungeon");
-    expect(COPY.end.winLead).toBe("All four keys are bound. The exit is open.");
+    expect(COPY.end.loseTitle).toBe("You died");
+    expect(COPY.end.winTitle).toBe("You escaped");
     expect(COPY.end.retry).toBe("Try again");
     expect(COPY.end.newDungeon).toBe("New dungeon");
-    expect(COPY.hud.musicOn).toBe("ON");
-    expect(COPY.hud.musicOff).toBe("OFF");
-    expect(COPY.hud.audioOn).toBe("ON");
-    expect(COPY.hud.crtOn).toBe("ON");
   });
 
   test("death offers the same layout and a new dungeon as separate actions", async () => {
@@ -127,7 +110,7 @@ describe("Play HUD structure (Relicario)", () => {
     expect(host).toContain('id="end-next-biome"');
     expect(host).toContain('role="dialog"');
     expect(host).toContain('aria-modal="true"');
-    expect(source).toMatch(/audio\.play\("lose"\);[\s\S]*hideEndNextBiome\(\)/);
+    expect(source).toMatch(/audio\.play\("lose"\);[\s\S]*endNextBiome\.hidden = true/);
     expect(css).toMatch(/\.end-overlay\[data-end="dead"\]\s*\{[\s\S]*background:\s*#000;/);
     expect(css).toMatch(/\.end-overlay\[data-end="dead"\]\s+\.end-card h1/);
     expect(css).toMatch(/\.end-overlay\[data-end="dead"\] \.end-card h1\s*\{[^}]*color: #e96554/);
@@ -170,7 +153,7 @@ describe("Play HUD structure (Relicario)", () => {
     expect(host.indexOf('class="end-art"')).toBeLessThan(host.indexOf('id="end-particles"'));
     expect(await art.exists()).toBe(true);
     expect(art.size).toBeLessThan(400_000);
-    for (const id of ["end-time", "end-keys", "end-distance", "end-biome", "end-seed"])
+    for (const id of ["end-time", "end-distance", "end-biome", "end-seed"])
       expect(host).toContain(`id="${id}"`);
     expect(source).toContain("elements.endTime.textContent");
     expect(source).toContain("elements.endBiome.textContent");
@@ -178,7 +161,6 @@ describe("Play HUD structure (Relicario)", () => {
     expect(css).toMatch(
       /\.end-art\s*\{[^}]*object-fit:\s*cover;[^}]*object-position:\s*left center/,
     );
-    expect(host).toContain('class="end-treasure"');
     expect(css).toMatch(/\.end-overlay\[data-end="won"\]\s+\.end-stage\s*\{[\s\S]*display:\s*flex/);
     expect(css).toMatch(
       /\.end-overlay\[data-end="won"\]\s+\.end-card\s*\{[^}]*justify-self:\s*end/,
@@ -201,23 +183,9 @@ describe("Play HUD structure (Relicario)", () => {
     expect(css).toContain(".curse-status");
     expect(css).toContain('.pickup-feedback[data-kind="swarm-curse"]');
     expect(css).toContain(".map-toggle");
-    expect(css).toContain(".hazard-status");
     expect(css).toContain(".play-objective.is-visible");
     expect(css).toContain(".play-objective.is-fading");
     expect(css).toMatch(/\.reticle\s*\{[^}]*opacity:\s*0\.28/s);
-  });
-
-  test("play prompts follow the active controls", async () => {
-    const { COPY } = await import("../src/ui/copy");
-    const { InputMapper } = await import("../src/input");
-    const mapper = new InputMapper();
-    const label = mapper.getActionLabel.bind(mapper);
-    expect(COPY.status.exploring(label)).toContain(
-      "Shift run · Hold C to crouch · Tap while moving to dash or running to slide",
-    );
-    expect(COPY.status.enterPlay(label)).toContain("Right click");
-    expect(COPY.status.exploring(label)).toContain("Left click fire");
-    expect(COPY.status.exploring(label)).toContain("E / Left click interact");
   });
 
   test("won end-card never enables a content scrollbar", async () => {
@@ -313,34 +281,30 @@ describe("Play HUD structure (Relicario)", () => {
   });
 
   test("pause menu puts resume first and keeps restart secondary", async () => {
-    const [host, source, pauseSession, css, editorCss, copySource] = await Promise.all([
+    const [host, source, pauseSession, css] = await Promise.all([
       Bun.file(new URL("../index.html", import.meta.url)).text(),
       Bun.file(new URL("../src/main.ts", import.meta.url)).text(),
       Bun.file(new URL("../src/ui/PauseSession.ts", import.meta.url)).text(),
       Bun.file(new URL("../src/styles.css", import.meta.url)).text(),
-      Bun.file(new URL("../src/styles/editor.css", import.meta.url)).text(),
-      Bun.file(new URL("../src/ui/copy.ts", import.meta.url)).text(),
     ]);
-    const session = host.match(/<div class="options-session"[\s\S]*?<\/div>/)?.[0] ?? "";
+    const session = host.match(/<nav class="pause-commands[\s\S]*?<\/nav>/)?.[0] ?? "";
     const resumeIndex = host.indexOf('id="options-resume"');
     const settingsIndex = host.indexOf('id="options-settings"');
-    const sessionIndex = host.indexOf('class="options-session"');
     const modeIndex = host.indexOf('class="mode-switcher"');
     const fxIndex = host.indexOf('class="options-fx"');
     const homeIndex = host.indexOf('id="options-home"');
     const restartIndex = host.indexOf('id="options-restart"');
 
     expect(session).toContain('id="options-restart"');
-    expect(session).toContain("Restart map");
+    expect(session).toContain("Restart");
     expect(session).toContain('id="options-home"');
     expect(session).toContain("Main menu");
     expect(resumeIndex).toBeGreaterThan(-1);
     expect(settingsIndex).toBeGreaterThan(resumeIndex);
     // Command overlay first: resume → settings → leave/restart. Settings pane follows.
-    expect(sessionIndex).toBeGreaterThan(settingsIndex);
-    expect(homeIndex).toBeGreaterThan(sessionIndex);
-    expect(restartIndex).toBeGreaterThan(homeIndex);
-    expect(fxIndex).toBeGreaterThan(restartIndex);
+    expect(restartIndex).toBeGreaterThan(settingsIndex);
+    expect(homeIndex).toBeGreaterThan(restartIndex);
+    expect(fxIndex).toBeGreaterThan(homeIndex);
     expect(modeIndex).toBeGreaterThan(-1);
     expect(host).toContain('class="pause-commands pause-only"');
     expect(host).toContain('id="options-settings-back"');
@@ -352,16 +316,10 @@ describe("Play HUD structure (Relicario)", () => {
       /\[data-engine-mode="play"\]\s*:is\(\.mode-switcher,\s*\.record-panel,\s*\.options-status,[^}]*display:\s*none/,
     );
     expect(css).toContain(".options-toggle");
-    expect(editorCss).toContain(".options-session");
-    expect(editorCss).toMatch(
-      /\.app-shell\[data-engine-mode="editor"\] \.options-session[\s\S]*display:\s*none !important;/s,
-    );
 
     expect(source).toContain("function restartCurrentMap(): void");
     expect(source).toContain("function returnToMainScreen(): void");
     expect(pauseSession).toContain("setPane(pane:");
-    expect(pauseSession).toContain("this.ports.ledger()");
-    expect(source).toContain("COPY.pause.ledger(");
     expect(source).toContain('elements.optionsRestart.addEventListener("click"');
     expect(source).toContain('elements.optionsHome.addEventListener("click"');
     expect(source).toContain('elements.optionsSettings.addEventListener("click"');
@@ -371,13 +329,8 @@ describe("Play HUD structure (Relicario)", () => {
     expect(source).not.toContain("function showPlayToast");
     expect(source).not.toContain("playToast");
     expect(source).not.toContain("Press Enter to retry");
-    expect(source).toContain("COPY.pause.restarted");
-    expect(source).toContain("COPY.pause.returnedHome");
     expect(source).toContain("localRunSave.flush()");
     expect(source).toContain("setWelcomeOpen(true)");
-    expect(copySource).toContain('restartMap: "RESTART MAP"');
-    expect(copySource).toContain('backToMain: "MAIN MENU"');
-    expect(copySource).toContain("generationPlayer");
     expect(host).toContain('id="end-home"');
     expect(host).toContain('id="end-overlay"');
   });
@@ -391,7 +344,6 @@ describe("Play HUD structure (Relicario)", () => {
     expect(motionCss).not.toMatch(/translate\s*:\s*none\s*!important/);
     expect(motionCss).toMatch(/#welcome-home\s*\{\s*transition:\s*var\(--fade-transition\)/);
     expect(menuCss).toContain("#welcome-screen #welcome-home");
-    expect(menuCss).toContain(":not(#welcome-music-toggle, #menu-language)");
     expect(menuCss).not.toMatch(/:is\([^)]*#welcome-home[^)]*\)\s*\{[^}]*translate\s*:\s*0\s+8px/s);
   });
 });

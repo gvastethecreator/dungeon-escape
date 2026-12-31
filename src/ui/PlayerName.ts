@@ -1,5 +1,4 @@
 import { savePlayerIdentity, type PlayerProfile } from "../game/PlayerProfile";
-import { mapLanguage } from "../systems/BiomeIdentity";
 import { input } from "./Controls";
 import { COPY } from "./copy";
 import { enterPieces, leavePieces } from "./Motion";
@@ -10,11 +9,8 @@ const form = playerNameDialog.querySelector("form")!;
 const field = form.querySelector("input")!;
 const status = form.querySelector<HTMLElement>("#welcome-profile-status")!;
 const edit = document.querySelector<HTMLButtonElement>("#rename-player")!;
-const greeting = document.querySelector<HTMLElement>("#welcome-greeting")!;
 
 function showName({ name }: PlayerProfile) {
-  greeting.hidden = !name;
-  greeting.querySelector("bdi")!.textContent = name;
   edit.querySelector("bdi")!.textContent = name;
 }
 
@@ -39,7 +35,7 @@ export function bindPlayerName(
   signal?: AbortSignal,
 ) {
   showName(current());
-  // The second press on New Game can land on the dialog's hint and blur the field.
+  // The second press on New Game can land beside the field and blur the field.
   playerNameDialog.addEventListener(
     "mousedown",
     (event) => {
@@ -78,15 +74,7 @@ export function bindPlayerName(
   function open(next?: () => void) {
     if (playerNameDialog.open) return;
     afterSave = next;
-    const es = mapLanguage === "es";
     const profile = current();
-    form.querySelector("h2")!.textContent = next
-      ? es
-        ? "¿Cómo te llamamos?"
-        : "What should we call you?"
-      : es
-        ? "Editar nombre"
-        : "Edit name";
     clearError();
     field.value = profile.name;
     input.releaseAll();
@@ -104,6 +92,11 @@ export function bindPlayerName(
     (event) => {
       event.preventDefault();
       if (!playerNameDialog.open) return;
+      if (!field.value.trim()) {
+        field.setAttribute("aria-invalid", "true");
+        field.focus();
+        return;
+      }
       const result = savePlayerIdentity(current(), field.value);
       if (!result.ok) {
         if (result.reason === "invalid-identity") field.setAttribute("aria-invalid", "true");

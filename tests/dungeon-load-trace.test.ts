@@ -286,7 +286,6 @@ describe("DungeonLoadTrace", () => {
       },
       clearLoader() {},
       enterTheater() {},
-      setTheaterStatus() {},
       leaveTheater() {},
       waitFrames(_count, signal) {
         waitingForIntroFrame = true;

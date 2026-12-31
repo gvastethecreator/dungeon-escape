@@ -69,16 +69,6 @@ describe("new-game corridor", () => {
     expect(director).toContain("restorePlayInputAndFocus");
   });
 
-  test("copy exposes loading and entering status lines", async () => {
-    const copy = await Bun.file(new URL("../src/ui/copy.ts", import.meta.url)).text();
-    expect(copy).toContain("pleaseWait:");
-    expect(copy).toContain("preparingDungeon:");
-    expect(copy).toContain("restoringDungeon:");
-    expect(copy).not.toContain("openingUndercroft:");
-    expect(copy).not.toContain("drawingMap:");
-    expect(copy).toContain("enteringDungeon:");
-  });
-
   test("the corridor stays above Play without exposing the editor or HUD", async () => {
     const editorCss = await Bun.file(new URL("../src/styles/editor.css", import.meta.url)).text();
     const shellCss = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();

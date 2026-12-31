@@ -9,17 +9,17 @@ export interface UiSoundTarget {
 }
 
 export const UI_SOUND_SELECTOR =
-  "button, [role='button'], a.button, summary, select, input[type='button'], input[type='submit'], input[type='checkbox'], input[type='radio'], .leaderboard-seed, .biome-picker-option, .welcome-menu__item, .welcome-music-toggle";
+  "button, [role='button'], a.button, summary, select, input[type='button'], input[type='submit'], input[type='checkbox'], input[type='radio'], .leaderboard-seed, .biome-picker-option";
 
 const PRIMARY_SELECTOR =
-  ".biome-picker-option, .welcome-menu__item--primary, #leaderboard-submit, #welcome-new, #options-resume, #end-next-biome, .map-results button";
+  ".biome-picker-option, #welcome-continue, #leaderboard-submit, #welcome-new, #options-resume, #end-next-biome, .map-results button";
 const SECONDARY_SELECTOR =
   "#welcome-profile-back, #options-settings-back, #biome-picker-back, #end-home, #options-home, summary, #retry, #new-dungeon";
 const TOGGLE_SELECTOR =
-  ".options-toggle, #welcome-music-toggle, #control-advanced, #end-details, .control-profiles button, input[type='checkbox']";
+  ".options-toggle, #control-advanced, #end-details, .control-profiles button, input[type='checkbox']";
 const TICK_SELECTOR = "select, .leaderboard-seed, [data-settings-page]";
 const HOVER_SELECTOR =
-  ".welcome-menu__item, .biome-picker-option, .leaderboard-seed, .welcome-music-toggle, #options-resume, button.mode-button, .pause-command, .settings-pages button, .options-toggle, .end-actions button, .map-results button";
+  ".welcome-menu button, .biome-picker-option, .leaderboard-seed, button.mode-button, .pause-commands button, .settings-pages button, .options-toggle, .end-actions button, .map-results button";
 
 function isUiSoundTarget(value: unknown): value is UiSoundTarget {
   if (!value || typeof value !== "object") return false;

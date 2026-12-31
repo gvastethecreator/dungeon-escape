@@ -124,7 +124,7 @@ function leave(el: Element, way: Way = {}): void {
 /** The pieces a surface is made of, in reading order. A button is one piece. The row of
     maps draws a band of its own behind its buttons, so it is one more. */
 const PIECES =
-  "button, label, h1, h2, h3, p, strong, li, i.relic-crest, .light-reference, .map-crest, .map-rank, .map-trail, .end-treasure, dl > div, .hall-columns, #play-bindings > div, #welcome-profile-name";
+  "button, label, h1, h2, h3, p, strong, li, .light-reference, .map-crest, .map-trail, dl > div, #play-bindings > div, #welcome-profile-name";
 function pieces(box: Element): Element[] {
   const found: Element[] = [];
   for (const el of [box, ...box.querySelectorAll(PIECES)]) {

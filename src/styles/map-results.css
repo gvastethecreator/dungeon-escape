@@ -33,12 +33,6 @@
   padding: 1em;
 }
 
-.map-results > div > p {
-  margin: 0;
-  color: var(--accent);
-  text-transform: uppercase;
-}
-
 .map-results h1 {
   margin: 0.08em 0 0;
   font: max(var(--display-step), round(down, min(3em, 11vw), var(--display-step))) / 1.2
@@ -58,8 +52,8 @@
 
 .map-results dl {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  width: min(34em, 90vw);
+  grid-template-columns: repeat(2, 1fr);
+  width: min(20em, 90vw);
   margin: 0.9em 0 0.7em;
   padding-block: 0.8em;
   background: linear-gradient(90deg, transparent, #060504ab 25% 75%, transparent);
@@ -76,21 +70,14 @@
 }
 
 .map-results > div > button {
-  font: inherit;
+  font: var(--action)/1.25 var(--font-pixel);
   min-width: 11em;
   margin-top: 0.4em;
 }
 
-@media (max-width: 640px) {
-  .map-results dl {
-    grid-template-columns: repeat(2, 1fr);
-    row-gap: 1em;
-  }
-}
-
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce]) {
-    .map-results[open] > div > :is(p:first-child, h1),
+    .map-results[open] > div > h1,
     .map-results[open] dl div {
       animation: result-arrive 240ms var(--ease-out) backwards;
     }
@@ -101,14 +88,6 @@
 
     .map-results[open] dl div:nth-child(2) {
       animation-delay: 75ms;
-    }
-
-    .map-results[open] dl div:nth-child(3) {
-      animation-delay: 110ms;
-    }
-
-    .map-results[open] dl div:nth-child(4) {
-      animation-delay: 145ms;
     }
 
     .map-results[open] h1::after {

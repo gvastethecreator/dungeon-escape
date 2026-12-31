@@ -1,23 +1,8 @@
 import { mapLanguage } from "../systems/BiomeIdentity";
 import type { PickupFeedbackKind } from "./PickupFeedback";
 import { RELICS } from "../game/ItemRules";
-import { movementHint } from "../input/actionNames";
-import type { PlayerAction } from "../input";
-type Label = (action: PlayerAction) => string | null;
-/** UI copy for dungeon runtime and editor shell. */
 
-import { ANNIHILATION_PULSE_DURATION_SECONDS } from "../game/AnnihilationPulse";
-import { CULL_BRAND_DURATION_SECONDS } from "../game/CullBrand";
-import { FOG_CLEAR_DURATION_SECONDS } from "../game/FogClear";
-import { FRENZY_CURSE_DURATION_SECONDS } from "../game/FrenzyCurse";
-import { GLOOM_CURSE_DURATION_SECONDS } from "../game/GloomCurse";
-import { LUMINOUS_WARD_DURATION_SECONDS } from "../game/LuminousWard";
-import { MIRROR_CURSE_DURATION_SECONDS } from "../game/MirrorCurse";
-import { HEART } from "../game/Hearts";
-import { PHOENIX_REVIVE_RESOLVE } from "../game/PhoenixEgg";
-import { SLOW_CURSE_DURATION_SECONDS } from "../game/SlowCurse";
-import { SPIN_CURSE_DURATION_SECONDS } from "../game/SpinCurse";
-import { TIME_FREEZE_DURATION_SECONDS } from "../game/TimeFreeze";
+/** The words of the game. A title or a button is enough. Nothing here explains. */
 
 const spanishLoot = {
   flask: "Frasco de sangre",
@@ -49,53 +34,22 @@ export function lootName(kind: PickupFeedbackKind, label: string) {
   return mapLanguage === "es" && kind !== "notice" && kind !== "key" ? spanishLoot[kind] : label;
 }
 
+const say = (en: string, es: string) => (mapLanguage === "es" ? es : en);
+
 export const COPY = {
   objective: {
-    label: "OBJECTIVE",
     findKeys: (found: number, total: number) => {
       const left = total - found;
-      if (mapLanguage === "es") {
-        if (!found) return total === 1 ? "Buscá la llave" : `Buscá las ${total} llaves`;
-        return left === 1 ? "Falta 1 llave" : `Faltan ${left} llaves`;
-      }
-      if (!found) return total === 1 ? "Find the key" : `Find the ${total} keys`;
-      return left === 1 ? "1 key left" : `${left} keys left`;
+      if (!found && total > 1) return say(`Find the ${total} keys`, `Buscá las ${total} llaves`);
+      if (left > 1) return say(`${left} keys left`, `Faltan ${left} llaves`);
+      return say("1 key left", "Falta 1 llave");
     },
     get openGate() {
-      return mapLanguage === "es" ? "Escapá por el portón abierto" : "Escape through the open gate";
-    },
-    get nextGate() {
-      return mapLanguage === "es" ? "Cruzá el portón abierto" : "Walk through the open gate";
-    },
-    get escape() {
-      return mapLanguage === "es"
-        ? "Escapá por el portón de hierro"
-        : "Escape through the iron gate";
+      return say("Reach the gate", "Andá al portón");
     },
   },
-  threat: {
-    clear: "NO PRESENCE NEARBY",
-    near: (distance: number) => `PRESENCE ${distance.toFixed(0)} m`,
-  },
+  /** Loot names. */
   pickup: {
-    /** Small action kicker above the item/curse name. */
-    get itemFound() {
-      return mapLanguage === "es" ? "OBJETO ENCONTRADO" : "ITEM FOUND";
-    },
-    get curseFound() {
-      return mapLanguage === "es" ? "MALDICIÓN" : "CURSE FOUND";
-    },
-    get notice() {
-      return mapLanguage === "es" ? "AVISO" : "UPDATE";
-    },
-    /** Large gothic body label — Title Case (not full caps). */
-    key: (name: string) => name,
-    flask: "Health Restored",
-    get permanentHeart() {
-      return mapLanguage === "es"
-        ? "+1 corazón permanente · Te cura"
-        : "+1 permanent heart · Heals you";
-    },
     timeFreeze: RELICS["time-freeze"][0],
     luminousWard: RELICS["luminous-ward"][0],
     annihilationPulse: RELICS["annihilation-pulse"][0],
@@ -115,92 +69,137 @@ export const COPY = {
   },
   interaction: {
     get "open-chest"() {
-      return mapLanguage === "es" ? "ABRIR COFRE" : "OPEN CHEST";
+      return say("OPEN", "ABRIR");
     },
     get "locked-gate"() {
-      return mapLanguage === "es"
-        ? "PORTÓN CERRADO · NECESITÁS 4 LLAVES"
-        : "GATE LOCKED · 4 KEYS REQUIRED";
+      return say("KEYS MISSING", "FALTAN LLAVES");
     },
-    tap: "TAP",
+  },
+  /** What a screen reader says for the same prompts. */
+  interactionName: {
+    get "open-chest"() {
+      return say("Open chest", "Abrir cofre");
+    },
+    get "locked-gate"() {
+      return say("Gate locked, keys missing", "Portón cerrado, faltan llaves");
+    },
   },
   keys: {
     get bone() {
-      return mapLanguage === "es" ? "Llave de hueso" : "Bone key";
+      return say("Bone key", "Llave de hueso");
     },
     get iron() {
-      return mapLanguage === "es" ? "Llave de hierro" : "Iron key";
+      return say("Iron key", "Llave de hierro");
     },
     get eye() {
-      return mapLanguage === "es" ? "Llave del ojo" : "Eye key";
+      return say("Eye key", "Llave del ojo");
     },
     get crown() {
-      return mapLanguage === "es" ? "Llave de la corona" : "Crown key";
+      return say("Crown key", "Llave de la corona");
     },
   } as const,
+  menu: {
+    /** The only lines under the menu. Both mean that a run is gone or out of reach. */
+    get runLost() {
+      return say("Your saved run was lost", "Se perdió tu partida guardada");
+    },
+    get runFailed() {
+      return say("Could not load your run", "No se pudo cargar tu partida");
+    },
+  },
+  load: {
+    get failed() {
+      return say("Could not load", "No se pudo cargar");
+    },
+    get stopped() {
+      return say("The game stopped", "El juego se detuvo");
+    },
+    get slow() {
+      return say("Slow load", "Carga lenta");
+    },
+    get retry() {
+      return say("Retry", "Reintentar");
+    },
+  },
+  end: {
+    get winTitle() {
+      return say("You escaped", "Escapaste");
+    },
+    get loseTitle() {
+      return say("You died", "Moriste");
+    },
+    get retry() {
+      return say("Try again", "Reintentar");
+    },
+    get replay() {
+      return say("Play again", "Volver a jugar");
+    },
+    get editor() {
+      return say("Back to editor", "Volver al editor");
+    },
+    get newDungeon() {
+      return say("New dungeon", "Nueva mazmorra");
+    },
+    get newRun() {
+      return say("New game", "Nueva partida");
+    },
+    get next() {
+      return say("Next", "Siguiente");
+    },
+    get details() {
+      return say("Details", "Detalles");
+    },
+  },
+  profile: {
+    get invalid() {
+      return say("Letters and numbers only", "Solo letras y números");
+    },
+    get blocked() {
+      return say("Could not save", "No se pudo guardar");
+    },
+  },
+  leaderboard: {
+    get empty() {
+      return say("No scores", "Sin puntajes");
+    },
+    get unavailable() {
+      return say("Offline", "Sin conexión");
+    },
+    get submit() {
+      return say("Publish", "Publicar");
+    },
+    get pending() {
+      return say("Publish score", "Publicar puntaje");
+    },
+    get saving() {
+      return say("Saving…", "Guardando…");
+    },
+    get failed() {
+      return say("Not saved", "No se guardó");
+    },
+    get profileFailed() {
+      return say("Profile not saved", "No se guardó el perfil");
+    },
+    /** A rank with a mark before it is a guess. The score is not published yet. */
+    projected: (rank: number) => `~${rank}`,
+    outside: (limit: number) => `>${limit}`,
+    rank: (rank: number) => `${rank}`,
+    get practice() {
+      return say("Practice", "Práctica");
+    },
+  },
+  pause: {
+    get title() {
+      return say("Paused", "Pausa");
+    },
+    get settings() {
+      return say("Settings", "Ajustes");
+    },
+  },
+  /** Local development only. */
   status: {
-    enter: "Click the scene to lock the pointer.",
-    enterPlay: (label: Label) =>
-      (label("look") === "Arrow keys" || label("look") === "Right stick"
-        ? ""
-        : "Click the scene to lock the pointer. ") +
-      movementHint(label) +
-      " · " +
-      label("jump") +
-      " jump · " +
-      label("pause") +
-      " options.",
-    pleaseWait: "Please wait",
-    preparingDungeon: "Preparing the dungeon…",
-    restoringDungeon: "Restoring saved dungeon…",
-    enteringDungeon: "Entering the depths…",
-    exploring: (label: Label) =>
-      [
-        label("move") + " move",
-        label("fire") + " fire",
-        label("jump") + " jump",
-        movementHint(label),
-        label("interact") + " interact",
-        label("pause") + " options",
-      ].join(" · "),
-    pointerFailed: "Could not capture the pointer. Click the scene to retry.",
-    pointerBlocked: "The browser blocked the pointer. Click the scene to retry.",
-    gateSealed: "The gate is sealed. Four keys are required.",
-    gateOpen: "The gate is open. Walk through.",
-    keyFound: (name: string, found: number, total: number) => `${name} bound · ${found}/${total}`,
-    timeFreeze: `Time frozen for ${TIME_FREEZE_DURATION_SECONDS} seconds.`,
-    luminousWard: `Sunlight strikes one nearby enemy every 2.5 seconds for ${LUMINOUS_WARD_DURATION_SECONDS} seconds.`,
-    annihilationPulse: `Annihilation pulse active for ${ANNIHILATION_PULSE_DURATION_SECONDS} seconds.`,
-    cullBrand: `Next enemy contact kills for ${CULL_BRAND_DURATION_SECONDS} seconds.`,
-    shotgun: "Shotgun equipped.",
-    phoenixEgg: "Phoenix egg equipped. Survives one death.",
-    get phoenixRevive() {
-      const hearts = PHOENIX_REVIVE_RESOLVE / HEART;
-      return mapLanguage === "es"
-        ? `Renacés con ${String(hearts).replace(".", ",")} corazones. Pulso de aniquilación activado.`
-        : `Reborn with ${hearts} hearts. Annihilation pulse ignited.`;
-    },
-    map: "Dungeon map found. Every room and route is now visible.",
-    mobility: "Speed boosted. Floor traps cannot harm you for 14 seconds.",
-    clarity: `Fog thins for ${FOG_CLEAR_DURATION_SECONDS} seconds.`,
-    get handTorch() {
-      return mapLanguage === "es"
-        ? "Dura 30 segundos. Cuando se apague, acercate a otra antorcha de pared."
-        : "Burns for 30 seconds. When it goes out, walk up to another wall torch.";
-    },
-    swarmCurse: "The dungeon swarms. Monster pressure doubles on this floor.",
-    slowCurse: `Your limbs are heavy for ${SLOW_CURSE_DURATION_SECONDS} seconds.`,
-    frenzyCurse: `Enemies hunt harder for ${FRENZY_CURSE_DURATION_SECONDS} seconds.`,
-    gloomCurse: `Darkness thickens for ${GLOOM_CURSE_DURATION_SECONDS} seconds.`,
-    mirrorCurse: `Left and right reversed for ${MIRROR_CURSE_DURATION_SECONDS} seconds.`,
-    spinCurse: `The world spins for ${SPIN_CURSE_DURATION_SECONDS} seconds.`,
-    won: "You escaped the dungeon",
-    dead: "Keep distance. Shadows strike on contact.",
     hydrate: (seed: string) => `Loaded from server · seed ${seed}`,
-    generation: (profile: string, mood: string) =>
-      `Profile ${profile} · mood ${mood}. Collect four keys. Avoid the presence.`,
-    /** Player-facing line after a map loads (no tech profile / renderer timing). */
-    generationPlayer: (mood: string) => `${mood}. Find the 4 keys. Avoid the presence.`,
+    generation: (profile: string, mood: string) => `Profile ${profile} · mood ${mood}.`,
     pushOk: "Map params sent to the server (best effort).",
     pushOffline: "Server offline · local only.",
     serverOnline: (active: string, count: number) =>
@@ -208,188 +207,6 @@ export const COPY = {
     serverError: (message: string) => `Server: error · ${message}`,
     serverOffline: "Server: offline · local only",
     serverProbe: (detail: string) => `Server: online · ${detail}`,
-  },
-  end: {
-    get winKicker() {
-      return mapLanguage === "es" ? "Partida completa" : "Round complete";
-    },
-    get winTitle() {
-      return mapLanguage === "es" ? "Escapaste de la mazmorra" : "You escaped the dungeon";
-    },
-    get winLead() {
-      return mapLanguage === "es"
-        ? "Ya tenés las cuatro llaves. El portón está abierto."
-        : "All four keys are bound. The exit is open.";
-    },
-    winCopy: (totalSec: number, keys: string) => `Escape in ${formatTime(totalSec)}. Keys: ${keys}`,
-    get loseKicker() {
-      return mapLanguage === "es"
-        ? "La mazmorra se queda con sus muertos"
-        : "The dungeon keeps its dead";
-    },
-    get loseTitle() {
-      return mapLanguage === "es" ? "Moriste" : "You Died";
-    },
-    loseProgress: (keys: number, total: number, totalSec: number) =>
-      `${keys}/${total} ${mapLanguage === "es" ? "llaves" : "keys"} · ${formatTime(totalSec)}`,
-    get retry() {
-      return mapLanguage === "es" ? "Reintentar" : "Try again";
-    },
-    get replay() {
-      return mapLanguage === "es" ? "Volver a jugar" : "Play again";
-    },
-    get editor() {
-      return mapLanguage === "es" ? "Volver al editor" : "Back to editor";
-    },
-    get newDungeon() {
-      return mapLanguage === "es" ? "Nueva mazmorra" : "New dungeon";
-    },
-    get next() {
-      return mapLanguage === "es" ? "Otra partida" : "Another run";
-    },
-    /** Disabled Next run CTA (final biome, death, or not yet unlocked). */
-    get nextRun() {
-      return mapLanguage === "es" ? "Siguiente partida" : "Next run";
-    },
-    /** Victory CTA after Hall save when a harder biome remains. */
-    nextBiome: (label: string) => `${mapLanguage === "es" ? "Siguiente" : "Next"} · ${label}`,
-    /** Victory note after Hall save on the final campaign biome. */
-    get finalBiomeSaved() {
-      return mapLanguage === "es" ? "Completaste el último mapa." : "Final biome cleared.";
-    },
-  },
-  profile: {
-    get invalid() {
-      return mapLanguage === "es"
-        ? "Empezá con una letra o número. Hasta 20 caracteres, con espacios o . _ ' -"
-        : "Start with a letter or number. Up to 20 characters, including spaces or . _ ' -";
-    },
-    get blocked() {
-      return mapLanguage === "es"
-        ? "El navegador impidió guardar. Revisá el acceso al almacenamiento."
-        : "This browser blocked saving. Check storage access and try again.";
-    },
-  },
-  leaderboard: {
-    records: (count: number) =>
-      mapLanguage === "es"
-        ? `${count} ${count === 1 ? "fuga registrada" : "fugas registradas"}.`
-        : `${count} record${count === 1 ? "" : "s"} on the leaderboard.`,
-    title: "Leaderboard",
-    get loading() {
-      return mapLanguage === "es" ? "Leyendo la clasificación…" : "Reading local records…";
-    },
-    get empty() {
-      return mapLanguage === "es" ? "Todavía no hay fugas." : "No escapes recorded yet.";
-    },
-    get unavailable() {
-      return mapLanguage === "es"
-        ? "La clasificación no está disponible."
-        : "Local records are unavailable.";
-    },
-    submit: "Publish score",
-    saving: "Saving…",
-    get comparisonLoadingTitle() {
-      return mapLanguage === "es" ? "CONSULTANDO" : "CHECKING THE LEADERBOARD";
-    },
-    get comparisonLoading() {
-      return mapLanguage === "es"
-        ? "Comparando con la clasificación."
-        : "Comparing this run with the leaderboard.";
-    },
-    get comparisonEmptyTitle() {
-      return mapLanguage === "es" ? "PRIMERA FUGA" : "FIRST ESCAPE";
-    },
-    get comparisonEmpty() {
-      return mapLanguage === "es"
-        ? "Guardá tu puntaje para abrir la clasificación."
-        : "No scores yet. Save this run to set the pace.";
-    },
-    get comparisonUnavailableTitle() {
-      return mapLanguage === "es" ? "SIN CONEXIÓN" : "LEADERBOARD UNAVAILABLE";
-    },
-    get comparisonUnavailable() {
-      return mapLanguage === "es"
-        ? "Podés volver a intentar guardar el resultado."
-        : "The run result stays visible. You can still retry the save.";
-    },
-    comparisonProjected: (rank: number) =>
-      mapLanguage === "es" ? `PUESTO EST. ${rank}` : `#${rank} PROJECTED`,
-    comparisonSavedRank: (rank: number) =>
-      mapLanguage === "es" ? `PUESTO ${rank}` : `#${rank} ON THE LEADERBOARD`,
-    comparisonOutside: (limit: number) =>
-      mapLanguage === "es" ? `FUERA DEL TOP ${limit}` : `OUTSIDE TOP ${limit}`,
-    comparisonAhead: (points: number) =>
-      mapLanguage === "es"
-        ? `${points.toLocaleString("es-AR")} pts por encima del primer puesto.`
-        : `${points.toLocaleString("en-US")} pts above the current #1.`,
-    comparisonBehind: (points: number, leaderScore: number) =>
-      mapLanguage === "es"
-        ? `A ${points.toLocaleString("es-AR")} pts del primer puesto · ${leaderScore.toLocaleString("es-AR")} pts`
-        : `${points.toLocaleString("en-US")} pts behind #1 · ${leaderScore.toLocaleString("en-US")} pts`,
-    get comparisonTied() {
-      return mapLanguage === "es"
-        ? "Empate con el primer puesto."
-        : "Tied with the current #1 score.";
-    },
-    get comparisonLeader() {
-      return mapLanguage === "es" ? "Nuevo primer puesto." : "New leader.";
-    },
-    get comparisonSavedDetail() {
-      return mapLanguage === "es" ? "Puntaje guardado." : "Score saved.";
-    },
-    get comparisonCustomTitle() {
-      return mapLanguage === "es" ? "PRÁCTICA" : "PRACTICE RUN";
-    },
-    playSeed: (seed: string) => `Play seed ${seed}`,
-    rankLabel: (rank: number) => `Rank ${rank}`,
-    /** End-screen note when the escape used Undercroft / Map Tools. */
-    get customExcluded() {
-      return mapLanguage === "es"
-        ? "Partida de práctica. Solo se puntúan los descensos de campaña."
-        : "Practice only. Only campaign runs count.";
-    },
-  },
-  hud: {
-    map: "MAP",
-    mapExpand: "EXPAND",
-    mapShrink: "SHRINK",
-    enter: "ENTER",
-    escapeKey: "ESC",
-    mute: "OFF",
-    audioOn: "ON",
-    musicOff: "OFF",
-    musicOn: "ON",
-    crtOn: "ON",
-    crtOff: "OFF",
-    mapTools: "MAP TOOLS",
-    seedDefault: "CAMPAIGN-17",
-    resume: "RESUME",
-    restartMap: "RESTART MAP",
-    backToMain: "MAIN MENU",
-  },
-  pause: {
-    get title() {
-      return mapLanguage === "es" ? "Pausa" : "Paused";
-    },
-    get settings() {
-      return mapLanguage === "es" ? "Ajustes" : "Settings";
-    },
-    settingsAction: "SETTINGS",
-    back: "BACK",
-    get kicker() {
-      return mapLanguage === "es" ? "La mazmorra espera" : "The dungeon waits";
-    },
-    resumeHint: "Return to the dungeon",
-    settingsHint: "Audio, display, and controls",
-    ledger: (clock: string, found: number, total: number) =>
-      `${clock} · ${found}/${total} ${mapLanguage === "es" ? "llaves" : "keys"}`,
-    restarted: "Map restarted. Click the scene to explore.",
-    returnedHome: "Returned to the main screen.",
-  },
-  timer: {
-    run: "RUN",
-    keys: "KEYS",
   },
 } as const;
 

@@ -1,22 +1,9 @@
 import { formatRunClock } from "../game/DifficultyDirector";
 import type { LocalRunResumeState } from "../game/LocalRunSave";
-import type { PlayRuntimeQuestState } from "../game/PlayRuntime";
-import { biomeCampaignFloorCount } from "../systems/BiomeCampaign";
-import { mapLanguage, type BiomeId } from "../systems/BiomeIdentity";
-import { campaignMapLabel } from "../systems/BiomeUi";
-import type { PlayerProfile } from "../game/PlayerProfile";
+import { mapLanguage } from "../systems/BiomeIdentity";
 import { elements } from "./AppElements";
+import { COPY } from "./copy";
 import "../styles/map-results.css";
-
-interface MapResult {
-  player: PlayerProfile;
-  current: BiomeId;
-  floor: number;
-  mood: BiomeId;
-  activeFloor: number;
-  resume: LocalRunResumeState;
-  quest: PlayRuntimeQuestState;
-}
 
 export const mapResults = document.createElement("dialog");
 mapResults.className = "map-results";
@@ -30,18 +17,11 @@ mapResults.addEventListener("keydown", (event) => {
 });
 
 export function showMapResults(
-  result: MapResult,
+  resume: LocalRunResumeState,
   showScore: (seconds: number, distance: number, next: HTMLButtonElement) => () => boolean,
   next: () => void,
 ) {
-  const { current, floor, mood, activeFloor, resume, quest } = result;
   const es = mapLanguage === "es";
-  const map = (id: BiomeId, index: number) => {
-    const name = campaignMapLabel(id, result.player);
-    return biomeCampaignFloorCount(id) > 1
-      ? `${name} · ${es ? "Piso" : "Floor"} ${index + 1}`
-      : name;
-  };
   const progress = resume.mapProgress!;
   const seconds = resume.runSeconds - progress.startSeconds;
   const time = formatRunClock(seconds);
@@ -49,21 +29,15 @@ export function showMapResults(
   mapResults.lang = es ? "es" : "en";
   mapResults.innerHTML = `
     <div>
-      <p>${map(current, floor)}</p>
       <h1 id="survived">${es ? "Sobreviviste" : "You survived"}</h1>
       <dl>
         <div><dt>${es ? "Tiempo" : "Time"}</dt><dd>${time}</dd></div>
-        <div><dt>${es ? "Criaturas abatidas" : "Creatures slain"}</dt><dd>${progress.defeated}</dd></div>
-        <div><dt>${es ? "Llaves" : "Keys"}</dt><dd>${quest.keysFound} / ${quest.keysTotal}</dd></div>
-        <div><dt>${es ? "Distancia" : "Distance"}</dt><dd>${distance} m</dd></div>
+        <div><dt>${es ? "Bajas" : "Kills"}</dt><dd>${progress.defeated}</dd></div>
       </dl>
-      <p id="destination">${map(mood, activeFloor)}</p>
-      <button type="button" aria-describedby="destination" autofocus>
-        ${es ? "Siguiente mapa" : "Next map"}
-      </button>
+      <button type="button" autofocus>${COPY.end.next}</button>
     </div>`;
   const button = mapResults.querySelector("button")!;
-  mapResults.querySelector("#destination")!.before(elements.endLeaderboardForm);
+  button.before(elements.endLeaderboardForm);
   document.body.append(mapResults);
   const finish = showScore(seconds, distance, button);
   let advancing = false;

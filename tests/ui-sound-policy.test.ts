@@ -47,7 +47,7 @@ class FakeTarget implements UiSoundTarget {
 
 describe("UiSoundPolicy", () => {
   test("resolves primary, secondary, toggle, tick, and default click priorities", () => {
-    expect(resolveUiClickCue(new FakeTarget([".welcome-menu__item--primary"]))).toBe("uiSelect");
+    expect(resolveUiClickCue(new FakeTarget(["#welcome-continue"]))).toBe("uiSelect");
     expect(resolveUiClickCue(new FakeTarget(["#retry"]))).toBe("uiBack");
     expect(resolveUiClickCue(new FakeTarget(["input[type='checkbox']"]))).toBe("uiToggle");
     expect(resolveUiClickCue(new FakeTarget(["select"]))).toBe("uiTick");
@@ -55,7 +55,7 @@ describe("UiSoundPolicy", () => {
   });
 
   test("denies disabled controls before applying role priority", () => {
-    const nativeDisabled = new FakeTarget([".welcome-menu__item--primary"]);
+    const nativeDisabled = new FakeTarget(["#welcome-continue"]);
     nativeDisabled.disabled = true;
     const ariaDisabled = new FakeTarget(["button"]);
     ariaDisabled.setAttribute("aria-disabled", "true");

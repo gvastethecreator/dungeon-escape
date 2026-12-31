@@ -25,7 +25,6 @@ NEAREST_PREFIXES = (
     "assets/sprites/biome-props-v2/",
     "assets/sprites/enemies-v8/",
     "assets/textures/hazards/",
-    "assets/ui/biome-icons/",
     "assets/ui/portraits/",
 )
 NEAREST_FILES = {"assets/sprites/iron-ash-items.png"}

@@ -113,7 +113,7 @@ export class RunHud {
     const seconds = Math.floor(this.ports.runSeconds());
     if (seconds === this.runSecond) return;
     this.runSecond = seconds;
-    this.showClock(seconds, "Run time");
+    this.showClock(seconds, mapLanguage === "es" ? "Tiempo" : "Run time");
     const difficulty = world.getDifficultyState();
     elements.shell.dataset.difficulty = difficulty.label.toLowerCase();
     elements.shell.dataset.pressure = String(difficulty.pressureLevel);
@@ -214,12 +214,15 @@ export class RunHud {
     this.keysFound = keysFound;
     this.gateOpen = gateOpen;
 
-    elements.keyCount.textContent = `${keysFound}/${quest.keysTotal}`;
+    const es = mapLanguage === "es";
     for (const slot of elements.keySlots) {
       const id = slot.dataset.key as KeyId;
       const held = quest.foundKeyIds.includes(id);
       slot.classList.toggle("is-held", held);
-      slot.setAttribute("aria-label", `${keyLabel(id)}, ${held ? "collected" : "missing"}`);
+      slot.setAttribute(
+        "aria-label",
+        `${keyLabel(id)}, ${held ? (es ? "encontrada" : "collected") : es ? "falta" : "missing"}`,
+      );
     }
     elements.shell.dataset.gateOpen = String(gateOpen);
     elements.shell.dataset.keys = String(keysFound);

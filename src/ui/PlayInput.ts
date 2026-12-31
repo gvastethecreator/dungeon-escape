@@ -201,12 +201,7 @@ export function syncControlLabels(mapExpanded: boolean): void {
     : es
       ? "Ampliar mapa"
       : "Expand map";
-  elements.mapToggle.title = action + " (" + map + ")";
   elements.mapToggle.setAttribute("aria-label", action);
   elements.interactionKey.textContent = controls.actionLabel("interact")!.split(" / ")[0];
   elements.interactionPrompt.toggleAttribute("data-pad", input.usingPad);
-  for (const button of [elements.optionsResume, elements.optionsSettingsBack]) {
-    const hint = button.querySelector("kbd");
-    if (hint) hint.textContent = controls.menuLabel("back");
-  }
 }

@@ -9,82 +9,67 @@ describe("PickupFeedback", () => {
         keyId: "bone",
         restoreResolve: true,
       }),
-    ).toEqual({ kind: "map", kickerKey: "itemFound", restoreResolve: true });
+    ).toEqual({ kind: "map", restoreResolve: true });
 
     expect(projectPickupFeedback({ fogClear: true, mobilityBoost: true })).toEqual({
       kind: "clarity",
-      kickerKey: "itemFound",
       restoreResolve: false,
     });
     expect(projectPickupFeedback({ mobilityBoost: true })).toEqual({
       kind: "mobility",
-      kickerKey: "itemFound",
       restoreResolve: false,
     });
     expect(projectPickupFeedback({ handTorch: true })).toEqual({
       kind: "hand-torch",
-      kickerKey: "itemFound",
       restoreResolve: false,
     });
     expect(projectPickupFeedback({ annihilationPulse: true })).toEqual({
       kind: "annihilation-pulse",
-      kickerKey: "itemFound",
       restoreResolve: false,
     });
     expect(projectPickupFeedback({ shotgun: true })).toEqual({
       kind: "shotgun",
-      kickerKey: "itemFound",
       restoreResolve: false,
     });
     expect(projectPickupFeedback({ luminousWard: true })).toEqual({
       kind: "luminous-ward",
-      kickerKey: "itemFound",
       restoreResolve: false,
     });
     expect(projectPickupFeedback({ timeFreeze: true })).toEqual({
       kind: "time-freeze",
-      kickerKey: "itemFound",
       restoreResolve: false,
     });
     expect(projectPickupFeedback({ swarmCurse: true })).toEqual({
       kind: "swarm-curse",
-      kickerKey: "curseFound",
       restoreResolve: false,
     });
     expect(projectPickupFeedback({ slowCurse: true })).toEqual({
       kind: "slow-curse",
-      kickerKey: "curseFound",
       restoreResolve: false,
     });
     expect(projectPickupFeedback({ frenzyCurse: true })).toEqual({
       kind: "frenzy-curse",
-      kickerKey: "curseFound",
       restoreResolve: false,
     });
     expect(projectPickupFeedback({ gloomCurse: true })).toEqual({
       kind: "gloom-curse",
-      kickerKey: "curseFound",
       restoreResolve: false,
     });
     expect(projectPickupFeedback({ restoreResolve: true, heartFound: true })).toEqual({
       kind: "abandoned-heart",
-      kickerKey: "permanentHeart",
       restoreResolve: true,
     });
     expect(projectPickupFeedback({ restoreResolve: true })).toEqual({
       kind: "flask",
-      kickerKey: "itemFound",
       restoreResolve: true,
     });
     expect(projectPickupFeedback({ keyId: "eye" })).toEqual({
       kind: "key",
-      kickerKey: "itemFound",
       keyId: "eye",
       restoreResolve: false,
     });
     expect(projectPickupFeedback({})).toEqual({
       kind: "notice",
-      kickerKey: "notice",
       restoreResolve: false,
     });
   });
@@ -95,7 +80,7 @@ describe("PickupFeedback", () => {
         label: "DUNGEON MAP",
         mapReveal: true,
       }),
-    ).toMatchObject({ kind: "map", kickerKey: "itemFound" });
+    ).toMatchObject({ kind: "map" });
   });
 
   test("pickup HUD is free text with pixel type and kind colors", async () => {
@@ -103,7 +88,6 @@ describe("PickupFeedback", () => {
       Bun.file(new URL("../src/styles.css", import.meta.url)).text(),
       Bun.file(new URL("../index.html", import.meta.url)).text(),
     ]);
-    expect(host).toContain('id="pickup-feedback-kicker"');
     expect(host).toContain('id="pickup-feedback-text"');
     expect(host).not.toContain("pickup-mark");
     expect(host).not.toContain("pickup-copy");

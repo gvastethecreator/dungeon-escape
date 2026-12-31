@@ -15,7 +15,6 @@ describe("map load cover and yields", () => {
     expect(main).toMatch(
       /if \(!isMapLoadCovered\(\) \|\| performance\.now\(\) - sliceStarted < \(arrival\.active \? 6 : 12\)\) return;\s*await yieldMapLoadFrame\(\);/,
     );
-    expect(main).toContain("COPY.status.preparingDungeon");
     expect(world).toContain("prepared?.enemies ?? this.buildResidentEnemyRuntime(dungeon, floor)");
     expect(world).toMatch(
       /this\.finishDungeonPopulation\(dungeon, loadTrace\);\s*await yieldToMain\(\);/,
@@ -24,15 +23,11 @@ describe("map load cover and yields", () => {
     expect(scene).toMatch(/yield;\s*yield\* this\.addArchitecture\(/);
   });
 
-  test("the cover announces progress with a visible dungeon phase", async () => {
-    const copy = await Bun.file(new URL("../src/ui/copy.ts", import.meta.url)).text();
+  test("the cover announces a load by name", async () => {
     const html = await Bun.file(new URL("../index.html", import.meta.url)).text();
     const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
 
-    expect(copy).toContain('pleaseWait: "Please wait"');
-    expect(copy).toContain('preparingDungeon: "Preparing the dungeon…"');
-    expect(html).toContain("Please wait");
-    expect(html).toContain("Carving the halls");
+    expect(html).toContain('aria-label="Loading"');
     expect(css).toContain(".scene-loader__kicker");
     expect(css).toContain('.welcome-screen[aria-busy="true"]');
   });

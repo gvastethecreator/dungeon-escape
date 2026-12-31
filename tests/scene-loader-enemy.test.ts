@@ -63,7 +63,6 @@ describe("scene loader enemy teaser", () => {
     expect(spriteAt).toBeGreaterThan(enemyAt);
     expect(trackAt).toBeGreaterThan(spriteAt);
     expect(html).not.toContain(">Please wait<");
-    expect(html).toContain("Carving the halls");
   });
 
   test("main wires the teaser through setSceneLoaderVisible", async () => {

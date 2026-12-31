@@ -1,6 +1,6 @@
 import { motionPreference } from "../game/MotionPreference";
 import { elements } from "./AppElements";
-import { COPY, lootName } from "./copy";
+import { lootName } from "./copy";
 import { say } from "./Motion";
 import { projectPickupFeedback } from "./PickupFeedback";
 
@@ -81,7 +81,6 @@ export function showPickupFeedback(
   const shown = elements.pickupFeedback.classList.contains("is-active");
   const write = shown ? say : (el: HTMLElement, text: string) => (el.textContent = text);
   write(elements.pickupFeedbackText, lootName(feedback.kind, label));
-  write(elements.pickupFeedbackKicker, COPY.pickup[feedback.kickerKey]);
   elements.pickupFeedback.dataset.kind = feedback.kind;
   if (feedback.keyId) elements.pickupFeedback.dataset.key = feedback.keyId;
   else delete elements.pickupFeedback.dataset.key;

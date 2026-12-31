@@ -9,7 +9,7 @@ import {
 import { campaignMapLabel } from "../systems/BiomeUi";
 import { menuCorridor } from "../world/MenuCorridor";
 import { formatTime } from "./copy";
-import { createBiomeSymbol } from "./MenuSymbols";
+import { createMapIcon } from "./MapIcons";
 import { turning } from "./Motion";
 import { showMetal } from "./Patina";
 import { crossThreshold } from "./Threshold";
@@ -53,8 +53,6 @@ export function renderBiomePicker(
 
   const previous = arrow(-1, es ? "Mapa anterior" : "Previous map");
   const next = arrow(1, es ? "Mapa siguiente" : "Next map");
-  const rank = document.createElement("span");
-  rank.className = "map-rank";
   const crest = document.createElement("span");
   crest.className = "map-crest";
   crest.setAttribute("aria-hidden", "true");
@@ -66,11 +64,8 @@ export function renderBiomePicker(
     const locked = !isBiomeUnlocked(playerProfile, map.id);
     const cleared = !!playerProfile.clears[map.id];
     stop.dataset.state = locked ? "locked" : cleared ? "cleared" : "open";
-    const state = cleared ? (es ? "Completado" : "Cleared") : es ? "Disponible" : "Open";
-    stop.title = locked
-      ? [i + 1, campaignMapLabel(map.id, playerProfile)].join(" · ")
-      : [i + 1, map.label, state].join(" · ");
-    stop.setAttribute("aria-label", stop.title);
+    stop.setAttribute("aria-label", `${i + 1} · ${campaignMapLabel(map.id, playerProfile)}`);
+    stop.append(createMapIcon(grid.ownerDocument, locked ? "locked" : map.id));
     stop.onclick = () => {
       const direction = Math.sign(i - index);
       index = i;
@@ -80,23 +75,15 @@ export function renderBiomePicker(
     trail.append(stop);
     return stop;
   });
-  const help = document.createElement("p");
-  help.className = "first-steps";
-  help.hidden = playerProfile.hasCompletedRun || Object.keys(playerProfile.clears).length > 0;
-  help.textContent = es
-    ? "Buscá cuatro llaves y seguí la brújula al portón. En pausa podés ver los controles."
-    : "Find four keys and follow the compass to the gate. Pause to see controls.";
-  grid.replaceChildren(button, previous, next, rank, crest, trail, help);
+  grid.replaceChildren(button, previous, next, crest, trail);
 
   function update(direction: number) {
     const map = maps[index];
     const unlocked = isBiomeUnlocked(playerProfile, map.id);
     const seconds = unlocked ? mapBest(map.id) : null;
-    crest.dataset.biomeId = map.id;
     crest.dataset.locked = String(!unlocked);
-    crest.replaceChildren(createBiomeSymbol(grid.ownerDocument, map.id));
+    crest.replaceChildren(createMapIcon(grid.ownerDocument, unlocked ? map.id : "locked"));
     stops.forEach((stop, i) => stop.setAttribute("aria-current", String(index === i)));
-    rank.textContent = String(index + 1).padStart(2, "0") + " / " + maps.length;
     button.setAttribute("aria-disabled", String(!unlocked));
     enter.hidden = !unlocked;
     const name = document.createElement("span");
@@ -117,15 +104,10 @@ export function renderBiomePicker(
     }
     button.classList.remove("is-denied");
     title.replaceChildren(name);
-    best.textContent = !unlocked
-      ? (es ? "Completá el mapa " : "Clear map ") + index.toString().padStart(2, "0")
-      : seconds
-        ? (es ? "Récord personal · " : "Personal best · ") + formatTime(seconds)
-        : playerProfile.clears[map.id]
-          ? es
-            ? "Completado"
-            : "Cleared"
-          : "";
+    best.textContent = seconds ? formatTime(seconds) : "";
+    if (seconds)
+      best.setAttribute("aria-label", `${es ? "Récord" : "Best"} ${formatTime(seconds)}`);
+    else best.removeAttribute("aria-label");
     if (unlocked) {
       button.dataset.biomeId = map.id;
       showMetal(map.id);

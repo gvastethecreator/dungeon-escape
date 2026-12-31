@@ -1,9 +1,4 @@
-import {
-  firstConnectedGamepad,
-  gamepadPlayerActionLabel,
-  gamepadMenuActionLabel,
-  standardButtonPressed,
-} from "../input";
+import { firstConnectedGamepad, gamepadPlayerActionLabel, standardButtonPressed } from "../input";
 import {
   defaultCode,
   bindingConflict,
@@ -14,6 +9,7 @@ import {
 } from "../input/Remap";
 import { mapLanguage } from "../systems/BiomeIdentity";
 import { controls, input } from "./Controls";
+import { COPY } from "./copy";
 import { enterPieces } from "./Motion";
 
 const names: Record<string, [string, string]> = {
@@ -23,17 +19,17 @@ const names: Record<string, [string, string]> = {
   right: ["Right", "Derecha"],
   move: ["Move", "Moverse"],
   look: ["Look", "Mirar"],
-  jump: ["Jump / wall jump", "Saltar / salto en pared"],
+  jump: ["Jump", "Saltar"],
   run: ["Run", "Correr"],
-  slide: ["Crouch / slide", "Agacharse / deslizarse"],
+  slide: ["Crouch", "Agacharse"],
   dash: ["Dash", "Impulso"],
   interact: ["Interact", "Interactuar"],
   fire: ["Fire", "Disparar"],
-  reload: ["Reload shotgun", "Recargar escopeta"],
+  reload: ["Reload", "Recargar"],
   map: ["Map", "Mapa"],
   pause: ["Pause", "Pausa"],
-  snapTurnLeft: ["Turn left 90°", "Girar 90° a la izquierda"],
-  snapTurnRight: ["Turn right 90°", "Girar 90° a la derecha"],
+  snapTurnLeft: ["Turn left", "Girar a la izquierda"],
+  snapTurnRight: ["Turn right", "Girar a la derecha"],
 };
 
 export function bindControlsTable(save: typeof controls.write) {
@@ -56,12 +52,7 @@ export function bindControlsTable(save: typeof controls.write) {
     keys.setAttribute("aria-pressed", String(!gamepad));
     pad.setAttribute("aria-pressed", String(gamepad));
     list.replaceChildren();
-    const help = gamepad
-      ? gamepadMenuActionLabel("accept", id) + " / " + gamepadMenuActionLabel("back", id)
-      : "Enter / Esc";
-    status.textContent =
-      (es ? "Elegí una acción para cambiarla. Menús · " : "Select an action to rebind. Menus · ") +
-      help;
+    status.textContent = "";
     function row(name: string, value: string, slot?: string) {
       const entry = document.createElement(slot ? "button" : "div");
       const cap = document.createElement("kbd");
@@ -89,26 +80,26 @@ export function bindControlsTable(save: typeof controls.write) {
         function accept(code: string) {
           const conflict = bindingConflict(slots, bindings, slot!, code);
           if (conflict) {
-            stop((es ? "En uso · " : "Already assigned · ") + names[conflict][es ? 1 : 0]);
+            stop((es ? "En uso · " : "In use · ") + names[conflict][es ? 1 : 0]);
             return;
           }
           const ok = save({ bindings: { ...bindings, [slot!]: code } });
           cancel?.();
           draw();
           list.querySelectorAll("button")[Object.values(slots).indexOf(slot!)].focus();
-          if (!ok) status.textContent = es ? "No se pudo guardar." : "Could not save.";
+          if (!ok) status.textContent = COPY.profile.blocked;
         }
         entry.setAttribute("data-capturing", "");
         cap.textContent = "…";
         input.setSuspended(true);
         status.textContent = gamepad
           ? es
-            ? "Pulsá un botón. Menú cancela."
-            : "Press a button. Menu cancels."
+            ? "Pulsá un botón"
+            : "Press a button"
           : es
-            ? "Pulsá una tecla. Esc cancela."
-            : "Press a key. Esc cancels.";
-        const abort = () => stop(es ? "Cancelado" : "Cancelled");
+            ? "Pulsá una tecla"
+            : "Press a key";
+        const abort = () => stop("");
         window.addEventListener("blur", abort, { signal });
         window.addEventListener("pointerdown", abort, { signal, capture: true });
         window.addEventListener(

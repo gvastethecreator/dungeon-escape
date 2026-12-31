@@ -25,8 +25,7 @@ body {
   #hazard-status,
   .item-break,
   .play-progress .status-chip,
-  #shotgun-status,
-  #biome-event-status
+  #shotgun-status
 ),
 [data-engine-mode="play"] #options-menu,
 dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
@@ -48,7 +47,6 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
   .item-break,
   .play-progress .status-chip,
   #shotgun-status,
-  #biome-event-status,
   #interaction-prompt
 ),
 [data-engine-mode="play"] #options-menu,
@@ -135,8 +133,7 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
 #hazard-status,
 .item-break,
 .play-progress .status-chip,
-#shotgun-status,
-#biome-event-status {
+#shotgun-status {
   transition: var(--surface-transition);
   @starting-style {
     opacity: 0;
@@ -244,24 +241,11 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
           overlay 210ms allow-discrete;
       }
     }
-    #end-overlay .end-card:after,
-    #end-overlay .end-summary:before {
-      transition: opacity var(--arrive) 80ms var(--ease-out);
-      @starting-style {
-        opacity: 0;
-      }
-    }
-    #end-overlay[hidden] .end-card:after,
-    #end-overlay[hidden] .end-summary:before {
-      opacity: 0;
-      transition: opacity 80ms;
-    }
     #control-tuning,
     #hazard-status,
     .item-break,
     .play-progress .status-chip,
-    #shotgun-status,
-    #biome-event-status {
+    #shotgun-status {
       &[hidden] {
         translate: 0 var(--lift);
       }
@@ -350,7 +334,6 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
     .item-break,
     .play-progress .status-chip,
     #shotgun-status,
-    #biome-event-status,
     .play-hud,
     #interaction-prompt,
     #play-objective,
@@ -390,7 +373,6 @@ dialog:is(.map-results, #leave-run, #player-name-dialog, .reload-game) {
       .item-break,
       .play-progress .status-chip,
       #shotgun-status,
-      #biome-event-status,
       .play-hud,
       #interaction-prompt,
       #play-objective,

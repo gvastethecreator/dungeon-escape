@@ -120,18 +120,6 @@ body {
   padding: 0;
   list-style: none;
 }
-/* The total stands before its four marks. */
-.play-hud .play-keys {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.play-hud #key-count {
-  order: -1;
-  color: var(--ink);
-  font: var(--readable) / 1 var(--font-pixel);
-  text-shadow: var(--readout);
-}
 .play-hud .key-slot {
   position: relative;
   width: 26px;
@@ -322,7 +310,7 @@ body {
   & .status-chip {
     --mark: var(--accent);
     --row: max(42px, 1.5 * var(--type-action));
-    width: max(226px, 9.6 * var(--readable));
+    width: max(118px, 4.8 * var(--readable));
     height: var(--row);
     margin-bottom: 4px;
     padding: 0 14px 0 6px;
@@ -358,22 +346,13 @@ body {
       gap: 4px;
     }
     & .status-chip__label {
-      position: static;
-      clip-path: none;
-      color: var(--ink);
-      font-size: var(--readable);
-      white-space: nowrap;
+      position: absolute;
+      clip-path: inset(50%);
     }
     & .status-chip__value {
       display: inline-block;
       color: var(--mark);
       font-size: var(--type-action);
-    }
-    & .curse-status__sticky {
-      display: none;
-    }
-    &.curse-status .status-chip__label {
-      color: var(--mark);
     }
     &[data-spent]:after {
       content: "";
@@ -442,14 +421,6 @@ body {
 .item-break {
   bottom: calc(var(--row-top) + var(--ammo-lane) + 1dvh);
 }
-.break-line {
-  min-height: 1.25em;
-  color: var(--accent);
-  font: var(--notice) / 1.25 var(--font-pixel);
-  paint-order: stroke fill;
-  -webkit-text-stroke: 3px #090909;
-  text-shadow: var(--stroke);
-}
 /* The pieces fall through the gap between the hearts and the shells. */
 .break-pieces {
   --size: clamp(52px, 9dvh, 100px);
@@ -462,25 +433,16 @@ body:has(.play-vitals.is-wide) .break-pieces {
 .app-shell #interaction-prompt {
   --bottom: calc(50dvh - var(--row-top) - var(--ammo-lane) - 2dvh - 1.25 * var(--notice));
 }
-.hazard-status[data-hazard] {
-  left: var(--hud-inset);
-  bottom: calc(var(--row-top) + var(--ammo-lane) + 1dvh);
-  min-width: 0;
-  padding: 0.25em 1.6em 0.25em 0.5em;
-  border: 0;
-  transform: none;
-  background: linear-gradient(90deg, #080808d9, #080808a6 70%, transparent);
-  color: var(--warning);
-  font-size: var(--notice);
-  letter-spacing: 0;
-  text-shadow: var(--stroke);
+/* The floor and the falling pieces already show it. A screen reader still hears it. */
+.hazard-status,
+.break-line {
+  position: absolute;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .pickup-feedback {
   min-height: 62px;
   text-shadow: var(--stroke);
-  & small {
-    font-size: var(--type-small);
-  }
   & strong {
     font-size: max(var(--display-step), round(28px, var(--display-step)));
   }
@@ -507,17 +469,9 @@ body:has(.play-vitals.is-wide) .break-pieces {
   .play-hud:not(:has(.map-panel.is-expanded)) #gate-compass {
     left: calc(42.5% - 22px);
   }
-  /* The total drops under the marks, clear of the needle. */
-  .play-hud:not(:has(.map-panel.is-expanded)) #key-count {
-    position: absolute;
-    top: calc(100% + 4px);
-    right: 0;
-  }
-}
-/* The narrowest phones need that needle's room back from the powers. */
-@media (max-width: 360px) {
-  .play-hud:not(:has(.map-panel.is-expanded)) .play-progress .status-chip {
-    width: calc(108px / var(--relic-scale));
+  /* The words clear the small map. */
+  #play-objective {
+    top: 17%;
   }
 }
 /* On a phone held sideways the space between the two hands is free. */
@@ -525,10 +479,6 @@ body:has(.play-vitals.is-wide) .break-pieces {
   body {
     --row-top: 8dvh;
     --ammo-lane: 0px;
-  }
-  /* A hazard is named over the heart, never under a thumb. */
-  .hazard-status[data-hazard] {
-    bottom: 164px;
   }
   .play-life {
     --over: 118px;

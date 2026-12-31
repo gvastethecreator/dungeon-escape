@@ -55,11 +55,7 @@ import { MOBILITY_BOOST_FOOTSTEP_GAIN } from "./game/MobilityBoost";
 import { GLOOM_CURSE_FOG_MULTIPLIER, GLOOM_CURSE_LANTERN_MULTIPLIER } from "./game/GloomCurse";
 import { handTorchFogMultiplier, handTorchLanternMultiplier } from "./game/HandTorch";
 import { projectLocomotionMods } from "./player/ControlModsProjection";
-import {
-  difficultyLabel,
-  formatRunClock,
-  type DifficultySnapshot,
-} from "./game/DifficultyDirector";
+import { difficultyLabel, type DifficultySnapshot } from "./game/DifficultyDirector";
 import { isLocalDevToolsEnabled, readLocalDevToolsEnv } from "./game/LocalDevTools";
 import { createLaunchHistory, parseLaunchConfiguration } from "./launch/LaunchConfiguration";
 import { FirstPersonController } from "./player/FirstPersonController";
@@ -115,7 +111,7 @@ import { collectVisibleRenderInventory } from "./systems/RenderInventory";
 import { resolveRenderPixelRatio } from "./systems/RenderScale";
 import { bootPlayShaderMode } from "./systems/PlayShaderBoot";
 import { applyCreationParamsToForm, readCreationParams } from "./editor/CreationParamsAdapter";
-import { readMusicMuted, writeMusicMuted } from "./game/MusicMutePreference";
+import { readMusicMuted } from "./game/MusicMutePreference";
 import {
   applyPlayStepPresentation,
   collectPlayStepPresentation,
@@ -123,7 +119,6 @@ import {
   type PlayStepPresentationEvent,
   type PlayStepPresentationHost,
 } from "./game/PlayStepPresentation";
-import { applyWelcomeMusicToggle } from "./ui/WelcomeMusicToggle";
 import { setShellInteraction } from "./ui/ShellInteraction";
 
 /** Play renderer surface used by the host after backend selection. */
@@ -204,11 +199,11 @@ import {
 import { bindScoreRetry } from "./leaderboard/pending";
 import { loadLeaderboard } from "./leaderboard/client";
 import { campaignMapLabel } from "./systems/BiomeUi";
-import { renderWelcomeLeaderboard, toggleHall } from "./leaderboard/render";
+import { closeHall, focusHall, renderWelcomeLeaderboard, toggleHall } from "./leaderboard/render";
 import { createRunEndScreen } from "./ui/RunEndScreen";
 import type { LeaderboardEntry, PlayerBiomeStars } from "./leaderboard/contract";
 import { biomeCampaignFloorCount, biomeCampaignParams, nextBiomeId } from "./systems/BiomeCampaign";
-import { CAMPAIGN_ORDER, mapLanguage, parseBiomeId, type BiomeId } from "./systems/BiomeIdentity";
+import { parseBiomeId, type BiomeId } from "./systems/BiomeIdentity";
 import { settle, turnScreen } from "./ui/Motion";
 import { closeThreshold, holdThreshold, turnMap } from "./ui/Threshold";
 import { renderBiomePicker as fillBiomePicker } from "./ui/BiomePicker";
@@ -228,8 +223,6 @@ import { connectSettings, mountSettings, updateUserSettings } from "./ui/Setting
 import { bindPlayerName } from "./ui/PlayerName";
 import { startMenuInput, startWelcomeInput } from "./ui/MenuInput";
 import { bindPlayInput, syncControlLabels } from "./ui/PlayInput";
-import { refreshSaveTitle } from "./ui/MenuLanguage";
-import { syncWelcomeSaveSummary, type ContinuePresentation } from "./ui/WelcomeSave";
 import { setToggleValue } from "./ui/toggleValue";
 import { preloadImage, waitAnimationFrames } from "./ui/bootSteps";
 import { hideObjectiveBanner, showObjectiveBanner, showPickupFeedback } from "./ui/PlayBanners";
@@ -248,7 +241,7 @@ const PLAYER_MOVE_SPEED = PACE.moveSpeed;
 const PLAYER_SPRINT_MULT = PACE.sprintMultiplier;
 
 // Local domain bridge keeps seed, floor, exploration, and engine mode coherent.
-const urlSeed = launchConfig.seed ?? (elements.seed.value.trim() || COPY.hud.seedDefault);
+const urlSeed = launchConfig.seed ?? (elements.seed.value.trim() || "CAMPAIGN-17");
 elements.seed.value = urlSeed;
 /** Map Tools + Server Runs only on local dev hosts — never on public deploy. */
 const localDevTools = isLocalDevToolsEnabled(readLocalDevToolsEnv());
@@ -417,25 +410,13 @@ const world = new DungeonWorld(scene, {
 if (shellDescent()) await yieldMapLoadFrame();
 const playRuntime = new PlayRuntime(world);
 const dungeonLoadTraces = new DungeonLoadTraceController();
-const loadLabels = {
-  generation: ["generación del mapa", "map generation"],
-  plan: ["plano", "layout"],
-  sceneCommit: ["escenario", "scene"],
-  actors: ["criaturas", "creatures"],
-  colliderIndex: ["colisiones", "collision bounds"],
-  texturePolicy: ["texturas", "textures"],
-  atmosphere: ["ambiente", "atmosphere"],
-  editorProjection: ["editor", "editor"],
-  warmup: ["preparación gráfica", "graphics warmup"],
-};
-function loadStage() {
+/** Names the open step in the load report of F1. The player only sees a bar. */
+function loadStage(): string {
   const active = dungeonLoadTraces.active();
   const phase = DUNGEON_LOAD_TIMED_PHASES.find((key) => active?.isPhaseOpen(key));
-  const es = mapLanguage === "es";
-  if (phase) return loadLabels[phase][es ? 0 : 1]!;
-  if (elements.shell.dataset.arrival === "walk") return es ? "entrada" : "entrance";
-  if (!renderWarmupReady) return es ? "primer cuadro" : "first frame";
-  return es ? "pasillo" : "corridor";
+  if (phase) return phase;
+  if (elements.shell.dataset.arrival === "walk") return "entrance";
+  return renderWarmupReady ? "corridor" : "first frame";
 }
 // Ceiling debris shares WorldMetrics with the architecture stack.
 const atmosphere = new AtmosphereSystem(
@@ -640,7 +621,7 @@ const controller = new FirstPersonController(camera, elements.scene, {
   ceilingHeight: WORLD_WALL_HEIGHT,
   jumpSpeed: 5.8,
   gravity: 17,
-  onLockChange: (locked, message) => {
+  onLockChange: (locked) => {
     mapper.releaseAll();
     if (tools?.open) {
       if (locked) controller.releasePointerLock();
@@ -651,7 +632,7 @@ const controller = new FirstPersonController(camera, elements.scene, {
       pause.suppressOnUnlock = true;
     }
     if ((mapRebuildPending && !walk.active) || (mapResults.open && !locked)) return;
-    pause.onLockChange(locked, locked ? COPY.status.exploring(controls.actionLabel) : message);
+    pause.onLockChange(locked);
   },
 });
 const pause = new PauseSession({
@@ -668,15 +649,6 @@ const pause = new PauseSession({
         (!mapResults.open && !mapRebuildPending && playRuntime.state().runMode === "playing")
       );
     },
-    get kicker() {
-      if (!dungeon) return COPY.pause.kicker;
-      return activeMapLabel(resolveActiveMood(dungeon).id);
-    },
-  },
-  ledger: () => {
-    const quest = playRuntime.state().quest;
-    const clock = formatRunClock(Math.floor(playRuntime.runSeconds()));
-    return COPY.pause.ledger(clock, quest.keysFound, quest.keysTotal);
   },
   canEnablePlayController,
   syncDisplayLab: () => displayLab.sync(),
@@ -949,40 +921,30 @@ function persistCurrentRun(): boolean {
 const localRunSave = new LocalRunSaveCoordinator({
   isActive: () => runHasStarted && !launchConfig.visualQa.enabled && !tools?.used,
   persist: persistCurrentRun,
-  onFailure: () => setStatus("Could not save this run locally. Continue may not be available."),
+  onFailure: () => console.warn("Could not save this run locally"),
 });
 
 function flushLocalRunSaveWhenHidden(): void {
   if (document.visibilityState === "hidden") localRunSave.flush();
 }
 
-function setContinueCandidate(
-  state: DungeonDomainState | null,
-  status: string,
-  presentation: ContinuePresentation = {},
-): void {
+function setContinueCandidate(state: DungeonDomainState | null, status = ""): void {
   continueDomainState = canContinueDomainRun(state) ? state : null;
-  elements.welcomeContinue.disabled = continueDomainState === null;
-  elements.welcomeContinue.classList.toggle("is-featured", continueDomainState !== null);
-  elements.welcomeNew.classList.toggle("is-featured", continueDomainState === null);
-  syncWelcomeSaveSummary(continueDomainState, presentation);
+  elements.welcomeContinue.hidden = continueDomainState === null;
   elements.welcomeStatus.textContent = status;
 }
 
-function setWelcomeTransitionBusy(busy: boolean, message?: string): void {
+function setWelcomeTransitionBusy(busy: boolean): void {
   if (busy) elements.welcomeScreen.setAttribute("aria-busy", "true");
   else {
     elements.welcomeScreen.removeAttribute("aria-busy");
     elements.endOverlay.removeAttribute("aria-busy");
   }
   elements.welcomeNew.disabled = busy;
-  elements.welcomeContinue.disabled = busy || continueDomainState === null;
+  elements.welcomeContinue.disabled = busy;
   elements.welcomeProfileEdit.disabled = busy;
   elements.welcomeHallToggle.disabled = busy;
   elements.biomePickerBack.disabled = busy;
-  const languageButton = document.getElementById("menu-language");
-  if (languageButton instanceof HTMLButtonElement) languageButton.disabled = busy;
-  if (message) elements.welcomeStatus.textContent = message;
 }
 
 function syncWelcomeLeaderboardVisibility(): boolean {
@@ -1070,6 +1032,7 @@ function setWelcomeOpen(open: boolean): void {
 
 function showWelcomeHome(): void {
   const wasProfileOpen = !elements.welcomeProfile.hidden;
+  closeHall(elements.welcomeLeaderboard, elements.welcomeHallToggle);
   const { welcomeHome, welcomeBiomePicker, welcomeProfile } = elements;
   turnScreen([welcomeProfile, welcomeBiomePicker], welcomeHome, "back", () => {
     welcomeHome.hidden = false;
@@ -1119,18 +1082,10 @@ function startNewGameWithBiome(biomeId: BiomeId): void {
   const seed =
     prepared?.id === biomeId ? prepared.seed : nextCampaignSeed(launchConfig.visualQa, makeSeed);
   elements.seed.value = seed;
-  setWelcomeTransitionBusy(true, COPY.status.preparingDungeon);
+  setWelcomeTransitionBusy(true);
   void startPlayWithSeed(seed, {
     runSource: "campaign",
-  }).then((result) => {
-    setWelcomeTransitionBusy(false);
-    if (result.kind !== "entered-play") return;
-    const floors = biomeCampaignFloorCount(biomeId);
-    const es = mapLanguage === "es";
-    setStatus(
-      `${es ? "Nivel" : "Level"} ${CAMPAIGN_ORDER.indexOf(biomeId) + 1} · ${getDungeonMood(biomeId).label} · ${floors} ${es ? "piso" : "floor"}${floors === 1 ? "" : "s"}.`,
-    );
-  });
+  }).then(() => setWelcomeTransitionBusy(false));
 }
 
 /** Scene beds. Menu / end screens keep music while play SFX are paused. */
@@ -1166,51 +1121,16 @@ function setActiveBiomeMusic(): void {
   setMusicBed(musicTrackForBiome(resolveActiveMood(dungeon).id, { gateOpen }));
 }
 
-function readStoredMusicMuted(): boolean {
-  return readMusicMuted();
-}
-
-function writeStoredMusicMuted(muted: boolean): void {
-  writeMusicMuted(muted);
-}
-
 function syncMusicToggleUi(): void {
-  const muted = audio.isMusicMuted;
-  const title =
-    mapLanguage === "es"
-      ? muted
-        ? "Activar música"
-        : "Desactivar música"
-      : muted
-        ? "Enable music"
-        : "Disable music";
-  setToggleValue(elements.musicToggle, !muted, COPY.hud.musicOn, COPY.hud.musicOff);
-  elements.musicToggle.title = title;
-
-  applyWelcomeMusicToggle(elements.welcomeMusicToggle, muted);
-}
-
-function setMusicMutedPreference(muted: boolean, options: { playClick?: boolean } = {}): void {
-  audio.setMusicMuted(muted);
-  writeStoredMusicMuted(muted);
-  syncMusicToggleUi();
-  if (options.playClick !== false && !audio.isMuted) audio.play("uiToggle");
-  setStatus(muted ? "Music off." : "Music on.");
+  setToggleValue(elements.musicToggle, !audio.isMusicMuted, "ON", "OFF");
 }
 
 function setRunIntroActive(active: boolean): void {
   elements.runIntroStatus.hidden = !active;
-  elements.runIntroStatus.textContent = active ? COPY.status.preparingDungeon : "";
 }
 
 function isRunIntroActive(): boolean {
   return !elements.runIntroStatus.hidden;
-}
-
-function setRunIntroStatus(statusText: string): void {
-  if (!isRunIntroActive()) return;
-  elements.runIntroStatus.hidden = false;
-  elements.runIntroStatus.textContent = statusText;
 }
 
 /** True when a load cover is up so yielding cannot flash the unfinished scene. */
@@ -1279,9 +1199,6 @@ const runIntroDirector = new RunIntroDirector({
     }
     setRunIntroActive(true);
   },
-  setTheaterStatus() {
-    setRunIntroStatus(COPY.status.enteringDungeon);
-  },
   leaveTheater() {
     setRunIntroActive(false);
   },
@@ -1343,7 +1260,6 @@ const runIntroDirector = new RunIntroDirector({
     }
   },
   async restorePlayInputAndFocus(signal) {
-    setStatus(COPY.status.enterPlay(controls.actionLabel));
     // rAF callbacks run before style/layout. Wait until the intro visibility
     // rule has been painted away before releasing input to the Play canvas.
     for (let frame = 0; frame < 8 && !signal.aborted; frame += 1) {
@@ -1514,36 +1430,18 @@ async function refreshLeaderboard(): Promise<void> {
   const retryHadFocus = document.activeElement === elements.leaderboardRetry;
   elements.leaderboardRetry.disabled = true;
   elements.leaderboardList.setAttribute("aria-busy", "true");
-  elements.leaderboardStatus.textContent = COPY.leaderboard.loading;
-  elements.welcomeLeaderboard.classList.remove("is-expanded");
-  elements.welcomeHallToggle.hidden = true;
-  elements.welcomeHallToggle.setAttribute("aria-expanded", "false");
-  elements.welcomeLeaderboard.inert = true;
+  elements.leaderboardStatus.textContent = "";
   try {
     const response = await loadLeaderboard();
     if (sequence !== leaderboardLoadSequence) return;
     playerBiomeStars = response.playerBiomeStars ?? {};
     renderLeaderboard(response.entries);
-    elements.welcomeHallToggle.hidden = false;
     elements.leaderboardRetry.hidden = true;
-    if (
-      retryHadFocus &&
-      (document.activeElement === document.body ||
-        document.activeElement === elements.leaderboardRetry)
-    ) {
-      (elements.welcomeHallToggle.hidden
-        ? elements.leaderboardStatus
-        : elements.welcomeHallToggle
-      ).focus();
-    }
-    elements.leaderboardStatus.textContent = response.entries.length
-      ? COPY.leaderboard.records(response.entries.length)
-      : COPY.leaderboard.empty;
+    elements.leaderboardStatus.textContent = response.entries.length ? "" : COPY.leaderboard.empty;
   } catch (error) {
     if (sequence !== leaderboardLoadSequence) return;
     playerBiomeStars = {};
     renderLeaderboard([]);
-    elements.welcomeHallToggle.hidden = true;
     elements.leaderboardStatus.textContent = COPY.leaderboard.unavailable;
     elements.leaderboardRetry.hidden = false;
     console.warn("Leaderboard could not be loaded", error);
@@ -1551,6 +1449,7 @@ async function refreshLeaderboard(): Promise<void> {
     if (sequence === leaderboardLoadSequence) {
       elements.leaderboardRetry.disabled = false;
       elements.leaderboardList.setAttribute("aria-busy", "false");
+      if (retryHadFocus) focusHall(elements.welcomeLeaderboard);
     }
   }
 }
@@ -1604,13 +1503,7 @@ function markRendererWarmupReady(
   if (state === "error") {
     finishDungeonLoadTrace(trace, "error", detail);
     console.error("Dungeon renderer warmup failed", detail);
-    if (localDevTools) {
-      setStatus(`${readyMessage} Renderer warmup failed: ${detail ?? "unknown error"}.`);
-    } else if (engineMode === "play") {
-      setStatus(COPY.status.enterPlay(controls.actionLabel));
-    } else {
-      setStatus(readyMessage);
-    }
+    setStatus(`${readyMessage} Renderer warmup failed: ${detail ?? "unknown error"}.`);
     return;
   }
   if (inputEnabled) markDungeonLoadInputReady(trace);
@@ -1618,13 +1511,9 @@ function markRendererWarmupReady(
   elements.shell.dataset.rendererBackend = playRendererHandle.backend;
   elements.shell.dataset.shaderProgramMode = shaderProgramMode;
   elements.shell.dataset.webgpuFlipCohort = WEBGPU_FLIP_POLICY.cohort;
-  if (localDevTools && readyMs !== undefined) {
-    setStatus(`${readyMessage} Renderer ready in ${readyMs}ms.`);
-  } else if (engineMode === "play") {
-    setStatus(COPY.status.enterPlay(controls.actionLabel));
-  } else {
-    setStatus(readyMessage);
-  }
+  setStatus(
+    readyMs === undefined ? readyMessage : `${readyMessage} Renderer ready in ${readyMs}ms.`,
+  );
 }
 
 // All campaign maps share these four CPU images (1 MiB total). Bake them
@@ -1868,8 +1757,7 @@ function syncQuestHud(): void {
   setActiveBiomeMusic();
   const final = openGateLeadsToEscape();
   if (final) endings.prepareVictory();
-  const gate = final ? COPY.objective.openGate : COPY.objective.nextGate;
-  showObjectiveBanner(gate, "gate");
+  showObjectiveBanner(COPY.objective.openGate, "gate");
 }
 
 function applyPersistedRunSession(plan: RunResumeActivationPlan): void {
@@ -1971,7 +1859,6 @@ function restartCurrentMap(): void {
     closeEndOverlay();
     pause.setOpen(false);
     await rebuildCurrentMap();
-    setStatus(COPY.pause.restarted);
   }, true);
 }
 
@@ -1985,20 +1872,8 @@ function returnToMainScreen(): void {
   pause.setOpen(false);
   localRunSave.flush();
   const save = readLocalRunSave();
-  if (canContinueCampaign(save)) {
-    setContinueCandidate(save.state, "", {
-      runSeconds: save.resume?.runSeconds,
-      savedAt: save.savedAt,
-      biomeId:
-        save.resume?.campaignBiomeId ??
-        forcedPlayMoodId ??
-        (dungeon ? resolveActiveMood(dungeon).id : undefined),
-    });
-  } else {
-    setContinueCandidate(null, "");
-  }
+  setContinueCandidate(canContinueCampaign(save) ? save.state : null);
   setWelcomeOpen(true);
-  setStatus(COPY.pause.returnedHome);
 }
 
 function getDecorDensity(): number {
@@ -2019,8 +1894,6 @@ function syncDifficultyLabel(): void {
  */
 function syncBiomeEvent(snapshot?: BiomeEventSnapshot): void {
   const active = Boolean(snapshot?.active);
-  // Keep the legacy chip permanently off.
-  elements.biomeEventStatus.hidden = true;
   // Soft non-precipitation tints only (whiteout / light-loop). Fall events
   // (dustfall, cinderfall, spore-bloom, …) use AtmosphereSystem ceiling motes.
   elements.shell.dataset.biomeEvent = active && snapshot ? snapshot.id : "none";
@@ -2695,10 +2568,7 @@ async function activateDungeon(
   }
   updateReadout();
   toggleMap(mapExpanded);
-  // Players never need profile/renderer telemetry in the pause strip.
-  if (localDevTools) setStatus(message);
-  else if (engineMode === "play") setStatus(COPY.status.enterPlay(controls.actionLabel));
-  else setStatus(message);
+  setStatus(message);
   publishMapLoadTelemetry({
     seed: nextDungeon.seed,
     clearToReadyMs: performance.now() - loadStartedAt,
@@ -2790,9 +2660,7 @@ async function buildDungeon(
     }
     const mood = resolveActiveMood(generated);
     const label = activeMapLabel(mood.id);
-    const statusMessage = localDevTools
-      ? COPY.status.generation(params.profile, label)
-      : COPY.status.generationPlayer(label);
+    const statusMessage = COPY.status.generation(params.profile, label);
     return await activateDungeon(generated, statusMessage, params, options, loadTrace);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not generate the dungeon.";
@@ -3006,13 +2874,6 @@ function setEngineMode(
   audio.setPaused(
     !arrival.active &&
       (nextMode !== "play" || (!controller.getState().locked && !pause.pointerFree)),
-  );
-  setStatus(
-    nextMode === "play"
-      ? COPY.status.enterPlay(controls.actionLabel)
-      : nextMode === "editor"
-        ? "The Undercroft. Draw a map, then play it."
-        : "Debug mode. Graph, rooms, and telemetry visible.",
   );
   // Entering play mid-session: replay intro if the hunt is still open.
   if (
@@ -3422,7 +3283,6 @@ const newGame = bindPlayerName(
   () => playerProfile,
   (profile) => {
     playerProfile = profile;
-    refreshSaveTitle(elements.welcomeScreen);
     if (welcomeOpen) void refreshLeaderboard();
   },
 );
@@ -3461,22 +3321,19 @@ elements.welcomeContinue.addEventListener("click", () => {
 
     void audio.unlock();
     setMusicBed("descent");
-    setWelcomeTransitionBusy(true, COPY.status.restoringDungeon);
+    setWelcomeTransitionBusy(true);
     try {
       setRunSource("campaign");
       undercroftMap = null;
       applyDungeonDomainParams(state);
       const restore = planRunResumeRestore(state, validSave?.resume);
       forcedPlayMoodId = parseDungeonMoodId(restore.generation.campaignBiomeId);
-      const result = await startPlayWithSeed(restore.generation.seed, { restore });
-      if (result.kind !== "entered-play") return;
-      setStatus(
-        `Continued run · seed ${state.seed}. ${COPY.status.enterPlay(controls.actionLabel)}`,
-      );
+      await startPlayWithSeed(restore.generation.seed, { restore });
     } catch (error) {
       setWelcomeOpen(true);
       console.warn("Could not restore saved dungeon", error);
-      setWelcomeTransitionBusy(false, "Could not restore this run. Try again or start a new game.");
+      setWelcomeTransitionBusy(false);
+      elements.welcomeStatus.textContent = COPY.menu.runFailed;
     }
   })();
 });
@@ -3516,18 +3373,12 @@ elements.modeButtons.forEach((button) =>
     if (isEngineMode(nextMode)) setEngineMode(nextMode);
   }),
 );
-function onMusicToggleClick(): void {
-  void audio.unlock();
-  setMusicMutedPreference(!audio.isMusicMuted, { playClick: false });
-}
-elements.welcomeMusicToggle.addEventListener("click", onMusicToggleClick);
 function applyPreferences(next: UserSettings, old?: UserSettings) {
   userSettings = next;
   if (next.detailedLight !== old?.detailedLight) povPost.power.volume.fine = next.detailedLight;
   if (next.textureSmoothing !== old?.textureSmoothing && old) {
     const { textureSmoothing } = next;
     textureRegistry.setSmoothing(textureSmoothing);
-    setStatus("Textures · " + textureRegistry.diagnostics().registered);
   }
   if (old && next.scale !== old.scale) {
     const { innerWidth: width, innerHeight: height } = window;
@@ -3785,7 +3636,6 @@ function crossed(final: boolean) {
   const source = dungeon!;
   const current = resolveActiveMood(source).id;
   const mood = destinationMood();
-  const floor = source.floor?.index ?? 0;
   const activeFloor = 0;
   if (!mapProgress.biomeCleared) {
     recordCampaignBiomeClear(current);
@@ -3793,35 +3643,23 @@ function crossed(final: boolean) {
   }
   const resume = captureLocalRunResume()!;
   const session = currentDomainSave();
-  showMapResults(
-    {
-      current,
-      floor,
-      mood,
+  showMapResults(resume, showMapScore, () => {
+    const rootSeed = makeSeed();
+    const restore = planGateDescentRestore(session, resume, {
+      rootSeed,
       activeFloor,
-      resume,
-      quest: playRuntime.state().quest,
-      player: playerProfile,
-    },
-    showMapScore,
-    () => {
-      const rootSeed = makeSeed();
-      const restore = planGateDescentRestore(session, resume, {
-        rootSeed,
-        activeFloor,
-        campaignBiomeId: mood,
-      });
-      // Keep the gate checkpoint until activation can save a complete new map.
-      runHasStarted = false;
-      arrival.listenForMovement();
-      walk.leaveLanding(() => {
-        releasePassage();
-        forcedPlayMoodId = mood;
-        document.body.dataset.biomeId = mood;
-        void startPlayWithSeed(rootSeed, { runSource, restore, fromGate: true });
-      });
-    },
-  );
+      campaignBiomeId: mood,
+    });
+    // Keep the gate checkpoint until activation can save a complete new map.
+    runHasStarted = false;
+    arrival.listenForMovement();
+    walk.leaveLanding(() => {
+      releasePassage();
+      forcedPlayMoodId = mood;
+      document.body.dataset.biomeId = mood;
+      void startPlayWithSeed(rootSeed, { runSource, restore, fromGate: true });
+    });
+  });
   localRunSave.flush();
   controller.setEnabled(false);
   controller.releasePointerLock();
@@ -4158,13 +3996,6 @@ function stepRun(
     if (effects.questKeysFound !== undefined) {
       elements.shell.dataset.gateOpen = effects.questGateOpen ? "true" : "false";
       elements.shell.dataset.keys = String(effects.questKeysFound);
-      if (!effects.questGateOpen) {
-        showObjectiveBanner(
-          COPY.objective.findKeys(effects.questKeysFound, state.quest.keysTotal),
-          "hunt",
-          2100,
-        );
-      }
       updateObjective();
     }
     runHud.shotgunPumpRemaining = worldUpdate.shotgunPumpRemaining;
@@ -4879,10 +4710,11 @@ window.addEventListener("pagehide", (event) => {
   lighting.dispose();
   playRendererHandle.dispose();
 });
-function setBootProgress(progress: number, message: string): void {
+let bootStage = "";
+function setBootProgress(progress: number, stage: string): void {
+  bootStage = stage;
   const pct = Math.max(0, Math.min(1, progress));
   elements.bootFill.style.width = `${Math.round(pct * 100)}%`;
-  elements.bootStatus.textContent = message;
 }
 
 async function waitForRendererWarmup(timeoutMs = 6_000, signal?: AbortSignal): Promise<void> {
@@ -4902,7 +4734,7 @@ async function waitForRendererWarmup(timeoutMs = 6_000, signal?: AbortSignal): P
 }
 
 async function dismissBootScreen(): Promise<void> {
-  setBootProgress(1, mapLanguage === "es" ? "Listo." : "Ready.");
+  setBootProgress(1, "ready");
   await waitAnimationFrames(1);
   document.body.classList.remove("is-booting");
   elements.bootScreen.classList.add("is-done");
@@ -5004,23 +4836,16 @@ function consumeShellIntent(): void {
 
 resize();
 installUiSurfaceGuard();
-setBootProgress(0.12, "Waking the hall");
+setBootProgress(0.12, "audio");
 // Restore music preference before the welcome bed is requested.
-audio.setMusicMuted(readStoredMusicMuted());
+audio.setMusicMuted(readMusicMuted());
 syncMusicToggleUi();
 // The welcome screen owns the first map choice.
 // The corridor can hide the boot panel before save hydration or fonts resolve.
-const initialLoad = watchLoading(() => elements.bootStatus.textContent || loadStage());
+const initialLoad = watchLoading(() => bootStage || loadStage());
 const visualQaState = launchConfig.visualQa.state;
 const visualQaEnabled = launchConfig.visualQa.enabled;
-setBootProgress(
-  0.28,
-  visualQaEnabled
-    ? "Drawing the QA map…"
-    : mapLanguage === "es"
-      ? "Abriendo la sala…"
-      : "Opening the hall…",
-);
+setBootProgress(0.28, "editor");
 // The welcome screen does not need either WebGL world. Keep the runtime canvas
 // empty and the Undercroft unloaded until the player chooses a real route.
 setEditorSurface("runtime");
@@ -5028,26 +4853,19 @@ setEngineMode("editor", { hydrate: false, persist: false, loadEditor: false });
 // Keep welcome closed only while its fonts settle.
 setWelcomeOpen(false);
 let savedMapNotice = "";
-const localContinue = readLocalRunSave(undefined, (notice) => {
-  savedMapNotice = notice;
+const localContinue = readLocalRunSave(undefined, () => {
+  savedMapNotice = COPY.menu.runLost;
 });
 if (canContinueCampaign(localContinue)) {
   // Continue builds only after the player asks for it; parsing the validated
   // save is enough to render the menu and keeps first choice immediate.
-  setContinueCandidate(localContinue.state, "", {
-    runSeconds: localContinue.resume?.runSeconds,
-    savedAt: localContinue.savedAt,
-    biomeId: localContinue.resume?.campaignBiomeId,
-  });
+  setContinueCandidate(localContinue.state);
 } else {
   setContinueCandidate(null, savedMapNotice);
 }
 if (visualQaEnabled) {
   // Deterministic visual-QA URLs intentionally own a live world at boot.
-  setBootProgress(
-    0.55,
-    mapLanguage === "es" ? "Encendiendo las antorchas" : "Lighting the torches",
-  );
+  setBootProgress(0.55, "QA map");
   void (async () => {
     forcedPlayMoodId = parseDungeonMoodId(launchConfig.mood);
     setRunSource("campaign");
@@ -5073,10 +4891,7 @@ if (visualQaEnabled) {
         ? `Visual parity scene · ${launchConfig.visualQa.parityScene}`
         : `Visual QA state · ${visualQaState}`,
     );
-    setBootProgress(
-      0.8,
-      mapLanguage === "es" ? "Preparando imágenes y gráficos" : "Preparing images and graphics",
-    );
+    setBootProgress(0.8, "graphics");
     await Promise.all([
       document.fonts.ready.catch(() => undefined),
       preloadImage(elements.endArt.src),
@@ -5088,19 +4903,14 @@ if (visualQaEnabled) {
   })();
 } else {
   void (async () => {
-    setBootProgress(
-      0.62,
-      mapLanguage === "es" ? "Leyendo partidas guardadas" : "Checking saved runs",
-    );
+    setBootProgress(0.62, "saves");
     try {
       if (localDevTools) {
         const hydrated = await domainBridge.hydrateFromAuthority();
         if (hydrated && canContinueDomainRun(hydrated.state)) {
           applyDungeonDomainParams(hydrated.state);
           elements.seed.value = hydrated.seed;
-          setContinueCandidate(hydrated.state, "", {
-            biomeId: forcedPlayMoodId ?? undefined,
-          });
+          setContinueCandidate(hydrated.state);
           setStatus(`Saved run ready · seed ${hydrated.seed}`);
         } else if (!continueDomainState) {
           setContinueCandidate(null, savedMapNotice);
@@ -5112,9 +4922,9 @@ if (visualQaEnabled) {
     } catch (error) {
       console.warn("Boot hydrate failed", error);
     }
-    setBootProgress(0.8, mapLanguage === "es" ? "Cargando tipografías" : "Loading fonts");
+    setBootProgress(0.8, "fonts");
     await document.fonts.ready.catch(() => undefined);
-    setBootProgress(0.96, mapLanguage === "es" ? "Abriendo la sala…" : "Opening the hall…");
+    setBootProgress(0.96, "menu");
     await waitAnimationFrames(2);
     if (!shellDescent()) setWelcomeOpen(true);
     await dismissBootScreen();

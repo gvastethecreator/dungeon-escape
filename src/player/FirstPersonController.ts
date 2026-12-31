@@ -221,7 +221,7 @@ interface ControllerOptions {
   gravity?: number;
   /** Extra jumps after leaving the ground (1 = double jump). */
   maxAirJumps?: number;
-  onLockChange?: (locked: boolean, message: string) => void;
+  onLockChange?: (locked: boolean) => void;
 }
 
 export class FirstPersonController {
@@ -243,7 +243,7 @@ export class FirstPersonController {
   private readonly deceleration: number;
   private readonly airAcceleration: number;
   private readonly airDeceleration: number;
-  private readonly onLockChange: (locked: boolean, message: string) => void;
+  private readonly onLockChange: (locked: boolean) => void;
   private cameraMotion: number;
   private criticalMovementDrift = 0;
   private surfaceSpeedScale = 1;
@@ -820,10 +820,7 @@ export class FirstPersonController {
   requestPointerLock(): void {
     if (this.locked || !this.domElement.requestPointerLock || !this.enabled) return;
     const result = this.domElement.requestPointerLock();
-    if (result?.catch)
-      void result.catch(() =>
-        this.onLockChange(false, "Could not capture the pointer. Click the scene to retry."),
-      );
+    if (result?.catch) void result.catch(() => this.onLockChange(false));
   }
 
   releasePointerLock(): void {
@@ -1387,14 +1384,10 @@ export class FirstPersonController {
     this.targetPitch = this.lookPitch;
     this.snapTurnLookResponse = 0;
     if (this.locked) this.domElement.focus();
-    this.onLockChange(
-      this.locked,
-      this.locked ? "Pointer active." : "Pointer released. The run is paused.",
-    );
+    this.onLockChange(this.locked);
   };
 
-  private readonly handlePointerLockError = (): void =>
-    this.onLockChange(false, "The browser blocked the pointer. Click the scene to retry.");
+  private readonly handlePointerLockError = (): void => this.onLockChange(false);
   private syncCameraPosition(reducedMotion?: boolean): void {
     this.camera.position.copy(this.position);
     this.camera.position.y -= PACE.slide.crouch * this.slideDepth;

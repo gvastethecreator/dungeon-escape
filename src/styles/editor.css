@@ -122,8 +122,6 @@
 .app-shell[data-engine-mode="debug"] .options-backdrop,
 .app-shell[data-engine-mode="editor"] #options-resume,
 .app-shell[data-engine-mode="debug"] #options-resume,
-.app-shell[data-engine-mode="editor"] .options-session,
-.app-shell[data-engine-mode="debug"] .options-session,
 .app-shell[data-engine-mode="editor"] .options-fx,
 .app-shell[data-engine-mode="debug"] .options-fx {
   display: none !important;

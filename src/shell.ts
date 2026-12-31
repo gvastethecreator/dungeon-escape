@@ -5,19 +5,14 @@ import { menuCorridor } from "./world/MenuCorridor";
 import { audio } from "./audio/sessionAudio";
 import { bindScoreRetry } from "./leaderboard/pending";
 import { loadLeaderboard } from "./leaderboard/client";
-import { renderWelcomeLeaderboard, toggleHall } from "./leaderboard/render";
-import { hashSeed } from "./core/random";
+import { focusHall, renderWelcomeLeaderboard, toggleHall } from "./leaderboard/render";
 import { canContinueCampaign, readLocalRunSave } from "./game/LocalRunSave";
-import { readMusicMuted, writeMusicMuted } from "./game/MusicMutePreference";
 import { loadCampaignPlayer } from "./game/PlayerProfile";
 import { bindPlayerName } from "./ui/PlayerName";
-import { bindMenuLanguage, refreshSaveTitle, showSaveDetails } from "./ui/MenuLanguage";
-import { applyWelcomeMusicToggle } from "./ui/WelcomeMusicToggle";
+import { bindMenuLanguage } from "./ui/MenuLanguage";
 import { shouldLoadDungeonRuntime, shellDescent } from "./shellRoute";
 import { COPY } from "./ui/copy";
-import { campaignMapLabel } from "./systems/BiomeUi";
-import { isBiomeId, mapLanguage } from "./systems/BiomeIdentity";
-import { resolveDungeonMood } from "./systems/DungeonMood";
+import { mapLanguage } from "./systems/BiomeIdentity";
 import { setShellInteraction } from "./ui/ShellInteraction";
 import { bindDomInput } from "./input";
 import { input } from "./ui/Controls";
@@ -55,7 +50,6 @@ const shell = document.querySelector<HTMLElement>(".app-shell");
 const welcome = element<HTMLElement>("welcome-screen");
 const welcomeContent = element<HTMLElement>("welcome-content");
 const welcomeHome = element<HTMLElement>("welcome-home");
-const welcomeSave = element<HTMLElement>("welcome-save");
 const welcomeProfile = element<HTMLElement>("welcome-profile");
 const welcomeLeaderboard = element<HTMLElement>("welcome-leaderboard");
 const leaderboardList = element<HTMLOListElement>("leaderboard-list");
@@ -74,7 +68,8 @@ installUiSurfaceGuard();
 lightThreshold(welcome);
 bindMenuLanguage(welcome);
 let runtimeStarted = false;
-let musicMuted = readMusicMuted();
+/** Names the open step in the load report of F1. The player only sees a bar. */
+let stage = "";
 const shellEvents = new AbortController();
 bindSettingsPages();
 function showHome(): void {
@@ -115,7 +110,7 @@ async function refreshLeaderboard(): Promise<void> {
   const retryHadFocus = document.activeElement === leaderboardRetry;
   leaderboardRetry.disabled = true;
   leaderboardList.setAttribute("aria-busy", "true");
-  leaderboardStatus.textContent = COPY.leaderboard.loading;
+  leaderboardStatus.textContent = "";
   try {
     const response = await loadLeaderboard();
     if (runtimeStarted) return;
@@ -127,16 +122,8 @@ async function refreshLeaderboard(): Promise<void> {
         void loadRuntime({ type: "leaderboard-seed", seed: entry.seed, biome: entry.biome });
       },
     });
-    hallToggle.hidden = false;
     leaderboardRetry.hidden = true;
-    if (
-      retryHadFocus &&
-      (document.activeElement === document.body || document.activeElement === leaderboardRetry)
-    )
-      (hallToggle.hidden ? leaderboardStatus : hallToggle).focus();
-    leaderboardStatus.textContent = response.entries.length
-      ? COPY.leaderboard.records(response.entries.length)
-      : COPY.leaderboard.empty;
+    leaderboardStatus.textContent = response.entries.length ? "" : COPY.leaderboard.empty;
   } catch (error) {
     if (runtimeStarted) return;
     renderWelcomeLeaderboard({
@@ -145,7 +132,6 @@ async function refreshLeaderboard(): Promise<void> {
       playerBiomeStars: {},
       onPlaySeed: () => undefined,
     });
-    hallToggle.hidden = true;
     leaderboardStatus.textContent = COPY.leaderboard.unavailable;
     leaderboardRetry.hidden = false;
     console.warn("Leaderboard could not be loaded", error);
@@ -153,6 +139,7 @@ async function refreshLeaderboard(): Promise<void> {
     if (!runtimeStarted) {
       leaderboardRetry.disabled = false;
       leaderboardList.setAttribute("aria-busy", "false");
+      if (retryHadFocus) focusHall(welcomeLeaderboard);
     }
   }
 }
@@ -160,40 +147,12 @@ async function refreshLeaderboard(): Promise<void> {
 function hydrateWelcome(): void {
   showHome();
 
-  let savedMapNotice = "";
-  const save = readLocalRunSave(undefined, (notice) => {
-    savedMapNotice = notice;
+  let notice = "";
+  const save = readLocalRunSave(undefined, () => {
+    notice = COPY.menu.runLost;
   });
-  const canContinue = canContinueCampaign(save);
-  continueButton.disabled = !canContinue;
-  continueButton.classList.toggle("is-featured", canContinue);
-  element("welcome-new").classList.toggle("is-featured", !canContinue);
-  welcomeSave.hidden = !canContinue;
-  if (canContinue && save) {
-    const biomeId = save.resume?.campaignBiomeId?.trim().toLowerCase();
-    const id =
-      biomeId && isBiomeId(biomeId)
-        ? biomeId
-        : resolveDungeonMood({ seedHash: hashSeed(save.state.seed) }, save.state.profile).id;
-    const biomeLabel = campaignMapLabel(id);
-    element("welcome-save-title").dataset.biomeId = id;
-    element<HTMLElement>("welcome-save-title").textContent = biomeLabel;
-    showSaveDetails(
-      element("welcome-save-details"),
-      save.state.floor,
-      save.state.foundKeyIds.length,
-    );
-    element<HTMLElement>("welcome-save-meta").textContent = "";
-    status.textContent = "";
-  } else {
-    delete element("welcome-save-title").dataset.biomeId;
-    element<HTMLElement>("welcome-save-title").textContent = "";
-    element<HTMLElement>("welcome-save-details").textContent = "";
-    element<HTMLElement>("welcome-save-meta").textContent = "";
-    status.textContent = savedMapNotice;
-  }
-  const musicButton = element<HTMLButtonElement>("welcome-music-toggle");
-  applyWelcomeMusicToggle(musicButton, musicMuted);
+  continueButton.hidden = !canContinueCampaign(save);
+  status.textContent = notice;
 }
 
 async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise<void> {
@@ -217,10 +176,9 @@ async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise
   boot.classList.remove("is-done");
   boot.setAttribute("aria-busy", "true");
   bootFill.style.width = "12%";
-  bootStatus.textContent =
-    intent?.type === "descent" ? campaignMapLabel(intent.biome) : "Opening the gate";
+  bootStatus.textContent = "";
   if (!intent && !keepMenu) document.body.classList.add("is-booting");
-  const loading = watchLoading(() => (mapLanguage === "es" ? "motor de juego" : "game engine"));
+  const loading = watchLoading(() => "engine");
   try {
     await import("./main");
   } catch (error) {
@@ -233,7 +191,8 @@ async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise
       return;
     }
     boot.hidden = false;
-    bootStatus.textContent = "Runtime failed to load. Reload the game to try again.";
+    bootStatus.textContent = COPY.load.failed;
+    bootRetry.textContent = COPY.load.retry;
     boot.setAttribute("aria-busy", "false");
     bootRetry.hidden = false;
     bootRetry.focus();
@@ -259,10 +218,7 @@ back.addEventListener(
 );
 const newGame = bindPlayerName(
   loadCampaignPlayer,
-  () => {
-    refreshSaveTitle(welcome);
-    void refreshLeaderboard();
-  },
+  () => void refreshLeaderboard(),
   shellEvents.signal,
 );
 function bindRouteButton(id: string): void {
@@ -334,19 +290,6 @@ element<HTMLButtonElement>("welcome-hall-toggle").addEventListener(
   },
   { signal: shellEvents.signal },
 );
-element<HTMLButtonElement>("welcome-music-toggle").addEventListener(
-  "click",
-  (event) => {
-    const button = event.currentTarget as HTMLButtonElement;
-    shellSound("toggle");
-    musicMuted = !musicMuted;
-    audio.setMusicMuted(musicMuted);
-    writeMusicMuted(musicMuted);
-    applyWelcomeMusicToggle(button, musicMuted);
-  },
-  { signal: shellEvents.signal },
-);
-
 let waitingForSheets = () => "";
 if (import.meta.env.DUNGEON_DEBUG) {
   window.addEventListener(
@@ -378,16 +321,13 @@ if (
   }
   hydrateWelcome();
   bindScoreRetry(element<HTMLButtonElement>("score-retry"), refreshLeaderboard);
-  const loading = watchLoading(
-    () => waitingForSheets() || bootStatus.textContent || "Dungeon Escape",
-  );
+  const loading = watchLoading(() => waitingForSheets() || stage);
   void openHall(loading.progress)
     .finally(loading.finish)
     .catch((error) => {
       console.error("Map preparation failed", error);
-      bootStatus.textContent =
-        mapLanguage === "es" ? "No se pudieron cargar los mapas." : "Could not load the maps.";
-      bootRetry.textContent = mapLanguage === "es" ? "Volver a intentar" : "Try again";
+      bootStatus.textContent = COPY.load.failed;
+      bootRetry.textContent = COPY.load.retry;
       bootRetry.hidden = false;
       boot.setAttribute("aria-busy", "false");
       bootRetry.focus();
@@ -395,12 +335,12 @@ if (
 }
 
 async function openHall(progress: () => void) {
-  const spanish = mapLanguage === "es";
   if (shell) setShellInteraction(shell, "boot");
   boot.dataset.loadingMaps = "true";
-  boot.setAttribute("aria-label", spanish ? "Cargando Dungeon Escape" : "Loading Dungeon Escape");
-  const preparing = spanish ? "Preparando los mapas…" : "Preparing the maps…";
-  bootStatus.textContent = preparing;
+  boot.setAttribute(
+    "aria-label",
+    mapLanguage === "es" ? "Cargando Dungeon Escape" : "Loading Dungeon Escape",
+  );
   bootFill.style.width = "0%";
   const first = menuCorridor.lastPlayed;
   let passage: Promise<boolean> | undefined;
@@ -417,18 +357,8 @@ async function openHall(progress: () => void) {
           passage = menuCorridor.setBiome(first);
         }
         bootFill.style.width = (100 * n) / total + "%";
-        const step = isBiomeId(id)
-          ? preparing
-          : {
-              scene: spanish ? "Trazando las salas" : "Building the halls",
-              lights: spanish ? "Encendiendo las antorchas" : "Lighting the torches",
-              surfaces: spanish ? "Puliendo el hierro" : "Polishing the iron",
-              passage: spanish ? "Abriendo el pasillo" : "Opening the passage",
-            }[id];
-        if (id === "passage" && !fontsReady) {
-          waitingForSheets = () => (fontsReady ? "" : spanish ? "tipografías" : "fonts");
-        }
-        bootStatus.textContent = n + 1 + " / " + total + "  ·  " + step;
+        if (id === "passage" && !fontsReady) waitingForSheets = () => (fontsReady ? "" : "fonts");
+        stage = id;
       });
     }),
     document.fonts.ready.then(() => {
@@ -454,6 +384,6 @@ async function openHall(progress: () => void) {
   if (shell) setShellInteraction(shell, "welcome");
   if (import.meta.env.DUNGEON_DEBUG && window.__openDungeonTools) return loadRuntime();
   window.requestAnimationFrame(() =>
-    (continueButton.disabled ? element<HTMLButtonElement>("welcome-new") : continueButton).focus(),
+    (continueButton.hidden ? element<HTMLButtonElement>("welcome-new") : continueButton).focus(),
   );
 }

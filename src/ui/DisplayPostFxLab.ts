@@ -3,7 +3,6 @@
  * the rule that drops the effect when frames are slow. Opening the lab pauses the game,
  * so the page owns that part (`setOpen`).
  */
-import { mapLanguage } from "../systems/BiomeIdentity";
 import { stepAdaptiveCrt } from "../systems/AdaptiveCrtPolicy";
 import {
   DEFAULT_DISPLAY_POST_FX_TUNING,
@@ -15,7 +14,6 @@ import {
 } from "../systems/DisplayPostFxTuning";
 import type { PovPostFx } from "../systems/PovPostFx";
 import { elements } from "./AppElements";
-import { COPY } from "./copy";
 import { setToggleValue } from "./toggleValue";
 
 const DISPLAY_TUNING_FIELDS = [
@@ -71,15 +69,7 @@ export function createDisplayPostFxLab(ports: DisplayPostFxLabPorts) {
 
   function syncCrtToggleUi(): void {
     elements.shell.classList.toggle("crt-off", !crtEnabled);
-    setToggleValue(elements.crtToggle, crtEnabled, COPY.hud.crtOn, COPY.hud.crtOff);
-    elements.crtToggle.title =
-      mapLanguage === "es"
-        ? crtEnabled
-          ? "Desactivar CRT"
-          : "Activar CRT"
-        : crtEnabled
-          ? "Turn CRT off"
-          : "Turn CRT on";
+    setToggleValue(elements.crtToggle, crtEnabled, "ON", "OFF");
   }
 
   function currentDisplayPostFxConfig(): string {

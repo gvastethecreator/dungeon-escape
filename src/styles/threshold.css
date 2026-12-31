@@ -22,7 +22,6 @@
   image-rendering: pixelated;
 }
 
-.options-menu .pause-command:active,
 .end-actions button:active {
   filter: brightness(0.7);
 }
@@ -144,8 +143,7 @@ body.is-booting:has(#boot-screen:not([hidden], .is-done)):not(:has(.threshold))
 .scene-loader .scene-loader__kicker {
   display: none;
 }
-.boot-screen #boot-status,
-.scene-loader .scene-loader__text {
+.boot-screen #boot-status {
   color: var(--quiet);
   font: 18px var(--font-pixel);
   letter-spacing: 0;
@@ -199,16 +197,6 @@ body.is-booting:has(#boot-screen:not([hidden], .is-done)):not(:has(.threshold))
     radial-gradient(ellipse 40% 68% at 15% 42%, #c98b6b24, transparent),
     linear-gradient(90deg, transparent 26%, #0d0805ad 65%);
 }
-[data-end="won"] .relic-crest {
-  filter: var(--old-metal) drop-shadow(0 3px #281208);
-  animation: lift-cup 0.24s ease-out both;
-}
-@keyframes lift-cup {
-  from {
-    opacity: 0;
-    translate: -50% 36px;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .welcome-screen,
   .welcome-screen *,
@@ -246,8 +234,7 @@ body.is-booting:has(#boot-screen:not([hidden], .is-done)):not(:has(.threshold))
 .scene-loader .iron-sign {
   font-size: max(var(--display-step), round(clamp(34px, 5.2vh, 72px), var(--display-step)));
 }
-.boot-screen #boot-status,
-.scene-loader .scene-loader__text {
+.boot-screen #boot-status {
   font-size: max(var(--type-step), round(clamp(16px, 2.2vh, 25px), var(--type-step)));
 }
 .boot-screen__inner:before,

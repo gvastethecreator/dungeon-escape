@@ -33,9 +33,7 @@
 }
 
 :is(.welcome-content, .end-card, .options-menu) :is(small, p),
-.welcome-home :is(.welcome-save, .welcome-status),
-.welcome-content:has(.welcome-save:not([hidden])) .welcome-status,
-.welcome-save :is(p, strong),
+.welcome-home .welcome-status,
 .biome-picker-option__stars,
 .leaderboard-rank,
 .leaderboard-time,
@@ -43,16 +41,11 @@
 .leaderboard-seed,
 .leaderboard-stars,
 .status-chip__label,
-.biome-event-status,
-.pickup-feedback small,
-.hazard-status,
 .play-progress:has(:nth-child(6 of :not([hidden]))) .status-chip,
 .options-toggle__value,
 .control-bindings kbd,
 .end-card dt,
 .end-card #end-details,
-#end-leaderboard-delta,
-#end-kicker,
 .end-leaderboard-form,
 kbd {
   font-size: var(--type-small);
@@ -66,15 +59,11 @@ button.welcome-biome-picker__back,
 button.pause-settings-back,
 .settings-pages button,
 .control-profiles button,
-#options-ledger,
 #control-advanced,
-#guide-settings,
-#end-copy,
 .end-card button {
   font-size: var(--type-body);
 }
 
-.welcome-menu .welcome-menu__item,
 .run-timer,
 .end-scoreboard dd {
   font-size: var(--type-action);
@@ -86,7 +75,6 @@ button.pause-settings-back,
 :is(.welcome-content, .end-card, .options-menu) :is(h1, h2, h3),
 .welcome-profile__header:has(button:not([hidden])) h2,
 .is-expanded #leaderboard-title,
-#biome-picker-title,
 #options-title,
 [data-pause-pane="settings"] #options-title,
 [data-end="won"] #end-title {
@@ -96,8 +84,7 @@ button.pause-settings-back,
 .biome-picker-option__name,
 .play-objective,
 .pickup-feedback strong,
-.options-menu .control-bindings h3,
-.break-line {
+.options-menu .control-bindings h3 {
   font-size: var(--type-label);
 }
 #shotgun-value:after {

@@ -74,10 +74,9 @@ export interface RunIntroPort {
     },
     signal: AbortSignal,
   ): Promise<void>;
-  /** Drop the "Please wait" spinner without lifting the black fade. */
+  /** Drop the spinner without lifting the black fade. */
   clearLoader(): void;
   enterTheater(): void;
-  setTheaterStatus(status: "entering-play"): void;
   leaveTheater(): void;
   waitFrames(count: number, signal: AbortSignal): Promise<void>;
   buildWorld(seed: string, signal: AbortSignal): Promise<RunIntroBuildResult>;
@@ -232,7 +231,6 @@ export class RunIntroDirector {
     if (signal.aborted) return this.#cancelled(operation);
     if (warmup !== "ready") throw new Error("Could not prepare the dungeon renderer.");
 
-    this.#port.setTheaterStatus("entering-play");
     this.#port.leaveTheater();
     operation.failureStage = "enter-play";
     this.#port.activatePlayMode();

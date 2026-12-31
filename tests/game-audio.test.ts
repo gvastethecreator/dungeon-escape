@@ -331,8 +331,6 @@ describe("GameAudio dungeon soundscape", () => {
     expect(main).toContain("gateOpen");
     expect(main).toContain("setActiveBiomeMusic");
     expect(main).toContain("audio.setMusicTrack");
-    expect(main).toContain("setMusicMutedPreference");
-    expect(main).toContain("welcomeMusicToggle");
     expect(main).toContain("readMusicMuted");
     const mute = await Bun.file(
       new URL("../src/game/MusicMutePreference.ts", import.meta.url),
@@ -340,10 +338,9 @@ describe("GameAudio dungeon soundscape", () => {
     expect(mute).toContain("MUSIC_MUTED_KEY");
   });
 
-  test("html exposes music mute controls on welcome and options", async () => {
+  test("html exposes the music mute in the settings", async () => {
     const host = await Bun.file(new URL("../index.html", import.meta.url)).text();
     expect(host).toContain('id="music-toggle"');
-    expect(host).toContain('id="welcome-music-toggle"');
     expect(host).toContain("data-toggle-value>ON");
   });
 

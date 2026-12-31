@@ -1,6 +1,6 @@
-/** The black veil between scenes and the "Please wait" cover of a map build. */
+/** The black veil between scenes and the loading cover of a map build. */
 import { elements } from "./AppElements";
-import { COPY } from "./copy";
+import { mapLanguage } from "../systems/BiomeIdentity";
 import { SceneLoaderEnemy } from "./SceneLoaderEnemy";
 
 export interface SceneFadePorts {
@@ -48,7 +48,7 @@ export function createSceneFade(ports: SceneFadePorts) {
     if (visible) {
       elements.sceneLoader.setAttribute(
         "aria-label",
-        `${COPY.status.pleaseWait}. ${COPY.status.preparingDungeon}`,
+        mapLanguage === "es" ? "Cargando" : "Loading",
       );
       if (!enemy.isVisible) enemy.show(ports.moodId());
     } else {
@@ -64,7 +64,7 @@ export function createSceneFade(ports: SceneFadePorts) {
       instant?: boolean;
       durationMs?: number;
       signal?: AbortSignal;
-      /** When covering, show the "Please wait" spinner. Default true. */
+      /** When covering, show the loading spinner. Default true. */
       showLoader?: boolean;
     } = {},
   ): Promise<void> {

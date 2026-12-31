@@ -7,10 +7,12 @@ import {
   type UserSettings,
 } from "../game/UserSettings";
 import { motionPreference } from "../game/MotionPreference";
+import { writeMusicMuted } from "../game/MusicMutePreference";
 import { DEFAULT_INPUT_SETTINGS, INPUT_PROFILES, type InputSettings } from "../input";
 import { mapLanguage } from "../systems/BiomeIdentity";
 import { controls } from "./Controls";
 import { bindControlsTable } from "./Bindings";
+import { switchLanguage } from "./MenuLanguage";
 import { setToggleValue } from "./toggleValue";
 import { turnPane } from "./Motion";
 
@@ -27,7 +29,7 @@ function note(en: string, es: string) {
   el("preference-status").textContent = mapLanguage === "es" ? es : en;
 }
 function failed() {
-  note("Could not save settings.", "No se pudieron guardar los ajustes.");
+  note("Could not save", "No se pudo guardar");
 }
 export function updateUserSettings(patch: Partial<UserSettings>) {
   const old = settings;
@@ -87,18 +89,6 @@ export function bindSettingsPages() {
     ["interface", "interfaceVolume", "ui"],
   ] as const;
   let sample: (typeof audioLevels)[number] = audioLevels[0];
-  function syncSample() {
-    const [id, key] = sample;
-    const label = document.querySelector('label[for="' + id + '-volume"] span')!.textContent;
-    const muted = settings.audioMuted || (id === "music" && audio.isMusicMuted);
-    const value = muted
-      ? mapLanguage === "es"
-        ? "Silenciado"
-        : "Muted"
-      : Math.round(settings[key] * 100) + "%";
-    button("test-audio").textContent =
-      (mapLanguage === "es" ? "Probar sonido" : "Test sound") + " · " + label + " · " + value;
-  }
   const scales = [
     ["brightness", "brightness", 1],
     ["scale", "scale", 1],
@@ -145,7 +135,6 @@ export function bindSettingsPages() {
   function sync() {
     const es = mapLanguage === "es";
     const input = controls.read();
-    syncSample();
     for (const [id, key] of audioLevels) paint(id + "-volume", settings[key] * 100);
     for (const [id, key, factor] of scales)
       paint(id, settings[key] * factor, id === "fov" ? "°" : "%");
@@ -211,7 +200,6 @@ export function bindSettingsPages() {
     const s = slider(id + "-volume");
     s.onfocus = () => {
       sample = level;
-      syncSample();
     };
     s.oninput = () => {
       sample = level;
@@ -246,10 +234,13 @@ export function bindSettingsPages() {
     change({ audioMuted: !settings.audioMuted });
     mix();
   };
-  button("music-toggle").onclick = () => button("welcome-music-toggle").click();
-  button("welcome-music-toggle").addEventListener("click", () => queueMicrotask(sync));
-
-  button("language").onclick = () => button("menu-language").click();
+  button("music-toggle").onclick = () => {
+    void audio.unlock();
+    audio.setMusicMuted(!audio.isMusicMuted);
+    writeMusicMuted(audio.isMusicMuted);
+    sync();
+  };
+  button("language").onclick = () => switchLanguage();
   button("test-audio").onclick = () => void audio.preview(sample[2]);
   button("fps").onclick = () => {
     const limits = [0, 30, 60, 90, 120];
@@ -262,7 +253,7 @@ export function bindSettingsPages() {
       else if (document.fullscreenElement) await document.exitFullscreen();
     } catch {
       change({ fullscreen: false });
-      note("Full screen unavailable.", "Pantalla completa no disponible.");
+      note("Not available", "No disponible");
     }
   }
   button("fullscreen").onclick = () => void fullscreen(!document.fullscreenElement);
@@ -285,11 +276,11 @@ export function bindSettingsPages() {
       );
   }
   button("reset-settings").onclick = () => {
-    if (audio.isMusicMuted) button("welcome-music-toggle").click();
+    if (audio.isMusicMuted) button("music-toggle").click();
     if (document.fullscreenElement) void fullscreen(false);
     const language = navigator.language.startsWith("es") ? "es" : "en";
-    if (language !== mapLanguage) button("menu-language").click();
-    note("Defaults restored.", "Ajustes originales restablecidos.");
+    if (language !== mapLanguage) switchLanguage();
+    note("", "");
     sample = audioLevels[0];
     save(DEFAULT_INPUT_SETTINGS);
     change(DEFAULT_USER_SETTINGS);

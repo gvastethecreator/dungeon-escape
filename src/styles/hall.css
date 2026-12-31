@@ -1,4 +1,3 @@
-.hall-columns,
 .leaderboard-list .leaderboard-entry {
   display: grid;
   grid-template-columns: 50px minmax(0, 1fr) 155px 95px 160px 105px;
@@ -84,21 +83,4 @@
   min-width: 0;
   font-size: 15px;
   text-align: left;
-}
-
-.hall-columns {
-  width: 100%;
-  min-height: 1.8em;
-  letter-spacing: 0.07em;
-  font-size: 15px;
-  text-transform: uppercase;
-  color: var(--quiet);
-}
-
-.hall-columns span:first-child {
-  text-align: center;
-}
-
-.hall-columns span:last-child {
-  text-align: right;
 }

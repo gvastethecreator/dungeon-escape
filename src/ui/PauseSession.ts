@@ -21,10 +21,7 @@ export interface PauseSessionPorts {
   run: {
     readonly engineMode: string;
     readonly playing: boolean;
-    /** Biome name over the panel title. */
-    readonly kicker: string;
   };
-  ledger: () => string;
   canEnablePlayController: () => boolean;
   syncDisplayLab: () => void;
   setStatus: (text: string) => void;
@@ -55,8 +52,8 @@ export class PauseSession {
 
   constructor(private readonly ports: PauseSessionPorts) {}
 
-  onLockChange(locked: boolean, message: string): void {
-    const { audio, run, setStatus } = this.ports;
+  onLockChange(locked: boolean): void {
+    const { audio, run } = this.ports;
     if (locked) this.padActive = false;
     const hasActivePlayInput = locked || this.pointerFree;
     audio.setPaused(
@@ -79,16 +76,8 @@ export class PauseSession {
       !this.suppressOnUnlock
     ) {
       this.setOpen(true, "pointer-unlock");
-    } else if (
-      this.suppressOnUnlock &&
-      run.engineMode === "play" &&
-      !elements.displayPostFxLab.open
-    ) {
-      // Intentional resume failed to re-lock (common after Escape). Stay unpaused
-      // in the options sense; click the scene to capture the pointer again.
-      setStatus(COPY.status.pointerFailed);
     }
-    if (!(this.suppressOnUnlock && !locked)) setStatus(message);
+    // A failed resume (common after Escape) stays unpaused. A click takes the pointer again.
   }
 
   setPane(pane: "menu" | "settings", restoreFocus = true): void {
@@ -103,7 +92,7 @@ export class PauseSession {
         pane === "menu" ? "back" : "deeper",
         [
           ...card.querySelectorAll<HTMLElement>(
-            ".options-kicker, .options-ledger, .pause-commands, #options-settings-back, #pause-settings",
+            ".pause-commands, #options-settings-back, #pause-settings",
           ),
         ],
         turn,
@@ -121,8 +110,6 @@ export class PauseSession {
     }
     if (this.open) {
       say(title, COPY.pause.title);
-      elements.optionsLedger.textContent = this.ports.ledger();
-      elements.optionsKicker.textContent = this.ports.run.kicker;
     }
     if (restoreFocus && this.open) elements.optionsSettings.focus();
   }

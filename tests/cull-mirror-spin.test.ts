@@ -67,17 +67,14 @@ describe("pickup feedback and session effects", () => {
   test("projects cull brand and control curses", () => {
     expect(projectPickupFeedback({ cullBrand: true })).toEqual({
       kind: "cull-brand",
-      kickerKey: "itemFound",
       restoreResolve: false,
     });
     expect(projectPickupFeedback({ mirrorCurse: true })).toEqual({
       kind: "mirror-curse",
-      kickerKey: "curseFound",
       restoreResolve: false,
     });
     expect(projectPickupFeedback({ spinCurse: true })).toEqual({
       kind: "spin-curse",
-      kickerKey: "curseFound",
       restoreResolve: false,
     });
   });

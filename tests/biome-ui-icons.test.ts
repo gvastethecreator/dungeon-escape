@@ -1,24 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-
 import { getBiomeIdentity, listBiomeIds, type BiomeId } from "../src/systems/BiomeIdentity";
-import { biomeHoverColor, biomeIconSrc, expandBiomeStars } from "../src/systems/BiomeUi";
-
-const iconRoot = join(import.meta.dir, "../public/assets/ui/biome-icons");
+import { biomeHoverColor, expandBiomeStars } from "../src/systems/BiomeUi";
+import { ICON_GRID, MAP_ICONS, iconPath } from "../src/ui/MapIcons";
 
 describe("biome picker icons", () => {
-  test("ships a transparent icon for every biome identity", () => {
-    for (const id of listBiomeIds()) {
-      expect(existsSync(join(iconRoot, `${id}.webp`))).toBe(true);
-      expect(biomeIconSrc(id)).toBe(`/assets/ui/biome-icons/${id}.webp`);
-      expect(biomeHoverColor(id).startsWith("#")).toBe(true);
+  test("draws every map and the padlock on one grid, each with its own shape", () => {
+    expect(Object.keys(MAP_ICONS).sort()).toEqual([...listBiomeIds(), "locked"].sort());
+    for (const drawing of Object.values(MAP_ICONS)) {
+      const rows = drawing.trim().split("\n");
+      expect(rows).toHaveLength(ICON_GRID);
+      for (const row of rows) expect(row).toMatch(/^[.#]{24}$/);
     }
-  });
-
-  test("ships black and transparent spritesheets", () => {
-    expect(existsSync(join(iconRoot, "biome-icons-sheet-black.webp"))).toBe(true);
-    expect(existsSync(join(iconRoot, "biome-icons-sheet.webp"))).toBe(true);
+    const ids = [...listBiomeIds(), "locked"] as const;
+    expect(new Set(ids.map(iconPath)).size).toBe(13);
   });
 
   test("expands biome star counts into a colored row", () => {

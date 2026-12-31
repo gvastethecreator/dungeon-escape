@@ -1,7 +1,7 @@
 import type { Supply } from "../game/ItemRules";
 
 /**
- * Pure pickup HUD kicker and dataset.kind projection.
+ * Pure projection of dataset.kind for the pickup line.
  * main.ts still owns DOM animation; this module owns flag priority.
  * Accepts the same flag shape as RunSessionEffects.pickup (label optional).
  */
@@ -56,82 +56,78 @@ export interface PickupFeedbackFlags {
 
 export interface PickupFeedbackProjection {
   kind: PickupFeedbackKind;
-  /** Key under COPY.pickup for the small action line. */
-  kickerKey: "itemFound" | "curseFound" | "permanentHeart" | "notice";
   keyId?: string;
   /** True when the host should flash the vitals restore treatment. */
   restoreResolve: boolean;
 }
 
 /**
- * Resolve feedback kind and kicker from the same priority order as the Play host.
+ * Resolve the feedback kind from the same priority order as the Play host.
  * Map and clarity win over combat relics; curses outrank generic notice; key wins next.
  */
 export function projectPickupFeedback(flags: PickupFeedbackFlags = {}): PickupFeedbackProjection {
   const restoreResolve = Boolean(flags.restoreResolve);
   if (flags.mapReveal) {
-    return { kind: "map", kickerKey: "itemFound", restoreResolve };
+    return { kind: "map", restoreResolve };
   }
   if (flags.fogClear) {
-    return { kind: "clarity", kickerKey: "itemFound", restoreResolve };
+    return { kind: "clarity", restoreResolve };
   }
   if (flags.mobilityBoost) {
-    return { kind: "mobility", kickerKey: "itemFound", restoreResolve };
+    return { kind: "mobility", restoreResolve };
   }
   if (flags.handTorch) {
-    return { kind: "hand-torch", kickerKey: "itemFound", restoreResolve };
+    return { kind: "hand-torch", restoreResolve };
   }
   if (flags.annihilationPulse) {
-    return { kind: "annihilation-pulse", kickerKey: "itemFound", restoreResolve };
+    return { kind: "annihilation-pulse", restoreResolve };
   }
   if (flags.cullBrand) {
-    return { kind: "cull-brand", kickerKey: "itemFound", restoreResolve };
+    return { kind: "cull-brand", restoreResolve };
   }
-  if (flags.supply) return { kind: flags.supply, kickerKey: "itemFound", restoreResolve };
+  if (flags.supply) return { kind: flags.supply, restoreResolve };
   if (flags.shotgun) {
-    return { kind: "shotgun", kickerKey: "itemFound", restoreResolve };
+    return { kind: "shotgun", restoreResolve };
   }
   if (flags.phoenixEgg) {
-    return { kind: "phoenix-egg", kickerKey: "itemFound", restoreResolve };
+    return { kind: "phoenix-egg", restoreResolve };
   }
   if (flags.luminousWard) {
-    return { kind: "luminous-ward", kickerKey: "itemFound", restoreResolve };
+    return { kind: "luminous-ward", restoreResolve };
   }
   if (flags.timeFreeze) {
-    return { kind: "time-freeze", kickerKey: "itemFound", restoreResolve };
+    return { kind: "time-freeze", restoreResolve };
   }
   if (flags.swarmCurse) {
-    return { kind: "swarm-curse", kickerKey: "curseFound", restoreResolve };
+    return { kind: "swarm-curse", restoreResolve };
   }
   if (flags.slowCurse) {
-    return { kind: "slow-curse", kickerKey: "curseFound", restoreResolve };
+    return { kind: "slow-curse", restoreResolve };
   }
   if (flags.frenzyCurse) {
-    return { kind: "frenzy-curse", kickerKey: "curseFound", restoreResolve };
+    return { kind: "frenzy-curse", restoreResolve };
   }
   if (flags.gloomCurse) {
-    return { kind: "gloom-curse", kickerKey: "curseFound", restoreResolve };
+    return { kind: "gloom-curse", restoreResolve };
   }
   if (flags.mirrorCurse) {
-    return { kind: "mirror-curse", kickerKey: "curseFound", restoreResolve };
+    return { kind: "mirror-curse", restoreResolve };
   }
   if (flags.spinCurse) {
-    return { kind: "spin-curse", kickerKey: "curseFound", restoreResolve };
+    return { kind: "spin-curse", restoreResolve };
   }
   if (restoreResolve) {
     return {
       kind: flags.heartFound ? "abandoned-heart" : "flask",
-      kickerKey: flags.heartFound ? "permanentHeart" : "itemFound",
       restoreResolve: true,
     };
   }
   if (flags.keyId) {
     return {
       kind: "key",
-      kickerKey: "itemFound",
       keyId: flags.keyId,
       restoreResolve: false,
     };
   }
-  return { kind: "notice", kickerKey: "notice", restoreResolve: false };
+  return { kind: "notice", restoreResolve: false };
 }

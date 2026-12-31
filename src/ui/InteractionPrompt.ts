@@ -36,9 +36,8 @@ export class InteractionPrompt {
     if (action !== this.action) {
       this.action = action;
       this.button.toggleAttribute("data-locked", action === "locked-gate");
-      const text = COPY.interaction[action];
-      say(this.label, text);
-      this.button.setAttribute("aria-label", text.toLowerCase());
+      say(this.label, COPY.interaction[action]);
+      this.button.setAttribute("aria-label", COPY.interactionName[action]);
     }
 
     const point = this.point.copy(anchor).applyMatrix4(camera.matrixWorldInverse);
