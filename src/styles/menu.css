@@ -226,108 +226,85 @@
     pointer-events: none;
   }
   --px: calc(1px / var(--type-dpr));
-  & .map-crest {
+  /* One square of the 24 by 24 drawing, in whole device pixels. */
+  --cell: max(calc(2 * var(--px)), round(down, min(0.67vh, 1.03vw), var(--px)));
+  /* The drawing and the name balance around the middle of the screen. */
+  --axis: round(down, 50dvh - 1.3vh - 0.58 * var(--map-size), var(--px));
+  /* Twelve faces, two squares apart. Only the front half of the drum is drawn. */
+  & .map-drum {
+    --radius: calc(13 * var(--cell) / tan(15deg));
+  }
+  & .map-drum button {
+    --angle: calc((var(--face) - var(--turn)) * 30deg);
     position: absolute;
-    left: round(down, 50vw, var(--px));
-    bottom: round(down, 61dvh, var(--px));
-    translate: -50%;
-    /* Whole device pixels for every pixel of the 24 by 24 drawing. */
-    width: max(
-      calc(48px / var(--type-dpr)),
-      round(down, min(16vh, 32vw), calc(24px / var(--type-dpr)))
-    );
-    aspect-ratio: 1;
-    display: grid;
-    place-items: center;
-    color: #fff4df;
+    left: calc(round(down, 50vw, var(--px)) + round(var(--radius) * sin(var(--angle)), var(--px)));
+    top: calc(var(--axis) - 12 * var(--cell));
+    translate: -50% 0;
+    display: block;
+    width: calc(24 * round(var(--cell) * max(0, cos(var(--angle))), var(--px)));
+    height: calc(24 * var(--cell));
+    min-height: 0;
+    padding: 0;
+    color: var(--quiet);
     background: none;
+    opacity: clamp(0, 1.15 * cos(var(--angle)) - 0.15, 1);
     filter: drop-shadow(0 3px 0 #050403) drop-shadow(0 5px 12px #000);
-    transition:
-      color var(--response) var(--ease-out),
-      opacity var(--response) var(--ease-out);
-    &[data-locked="true"] {
-      color: var(--line);
+    & svg {
+      display: block;
+      width: 100%;
+      height: 100%;
     }
-  }
-  &:has(.biome-picker-option:enabled:not([aria-disabled="true"]):is(:hover, :focus-visible))
-    .map-crest:not([data-locked="true"]) {
-    color: var(--accent);
-  }
-  & .map-trail {
-    position: absolute;
-    inset: round(down, 61dvh, var(--px)) auto auto round(down, 50vw, var(--px));
-    translate: -50%;
-    display: flex;
-    align-items: center;
-    background: linear-gradient(90deg, transparent, #140e0be0 10% 90%, transparent);
     /* One ink. The state changes the whole drawing, and never adds a second mark. */
-    & button {
-      padding: 0;
-      /* An even count of device pixels keeps the centred drawing on the grid. */
-      width: round(down, min(7.8vw, 6.4vh), 2 * var(--px));
-      height: round(down, 6.4vh, 2 * var(--px));
-      color: var(--quiet);
-      filter: drop-shadow(0 2px 2px #000);
-      & svg {
-        width: max(
-          calc(24px / var(--type-dpr)),
-          round(down, min(5vh, 7vw), calc(24px / var(--type-dpr)))
-        );
-      }
-      &[data-state="cleared"] {
-        color: #b98f45;
-      }
+    &[data-state="cleared"] {
+      color: #b98f45;
+    }
+    &[data-state="locked"] {
+      color: #6d675e;
+    }
+    &[data-step="0"] {
+      color: #fff4df;
       &[data-state="locked"] {
-        color: #57524b;
+        color: var(--line);
       }
-      &[aria-current="true"] {
-        color: var(--accent);
-      }
-      &:enabled:focus {
-        --selected: radial-gradient(closest-side, var(--band) 40%, transparent);
+    }
+    &:enabled:focus {
+      --selected: none;
+      color: var(--accent);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
         color: #fff8e6;
       }
-      &:active {
-        scale: 0.94;
-      }
-      @media (hover: hover) and (pointer: fine) {
-        &:hover {
-          color: #fff8e6;
-        }
-      }
     }
+    &[inert] {
+      pointer-events: none;
+    }
+  }
+  /* The front map is the selection. Its drawing and its name take the light together. */
+  &:has(.biome-picker-option:enabled:not([aria-disabled="true"]):is(:hover, :focus))
+    :is(.map-drum [data-step="0"], .map-name) {
+    color: var(--accent);
+  }
+  &:has(.biome-picker-option[aria-disabled="true"]:focus) .map-drum [data-step="0"] {
+    color: var(--quiet);
   }
   & .biome-picker-option {
     position: absolute;
     left: 50%;
-    top: 46%;
-    translate: -50% -50%;
+    top: calc(var(--axis) + 12 * var(--cell) + 2.6vh);
+    translate: -50% 0;
     padding: 0;
     width: min(72vw, 91vh);
     max-height: none;
     min-height: 0;
     display: block;
     white-space: normal;
-    pointer-events: auto;
-    &:active {
-      scale: 1;
-      filter: none;
-    }
-    &:enabled:not([aria-disabled="true"]):active .map-enter {
-      scale: 0.96;
-      filter: brightness(0.84);
-    }
-    /* The whole name is the target. The light falls on what Enter will do. */
     &:enabled:focus {
       background: none;
-      & .map-enter {
-        background: var(--light);
-      }
     }
     &[aria-disabled="true"] {
       cursor: default;
       opacity: 1;
-      color: var(--quiet);
     }
   }
   /* The padlock already says it. A screen reader still gets the word. */
@@ -335,67 +312,18 @@
     position: absolute;
     clip-path: inset(50%);
   }
-  & .map-best,
-  & .map-enter {
+  & .map-best {
     position: absolute;
-    top: calc(50% + 8.4vh);
+    top: calc(100% + 1vh);
     left: 50%;
     translate: -50%;
     width: max-content;
-    max-width: 90vw;
-    padding: 0.2em 1.3em;
     color: var(--ink);
     font-size: var(--type-body);
-    transition:
-      opacity var(--response) var(--ease-out),
-      color var(--response) var(--ease-out),
-      scale var(--response) var(--ease-out);
-  }
-  & .map-enter {
-    color: inherit;
-    top: calc(50% + 22.5vh);
-    font-size: var(--action);
-  }
-  & .map-arrow {
-    position: absolute;
-    top: 46%;
-    translate: -50% -50%;
-    left: max(9vw, 50% - 50vh);
-    width: clamp(44px, 7vw, 104px);
-    height: clamp(60px, 10vh, 108px);
-    padding: 0;
-    color: var(--accent);
-    &:before {
-      content: "";
-      width: 0.6em;
-      height: 0.6em;
-      border-left: 0.12em solid;
-      border-bottom: 0.12em solid;
-      rotate: 45deg;
-      filter: drop-shadow(0 0 2px #000) drop-shadow(0 2px 2px #000);
-    }
-    &[data-step="1"] {
-      left: min(91vw, 50% + 50vh);
-      rotate: 180deg;
-    }
-    &:enabled:focus {
-      --selected: radial-gradient(closest-side, var(--band) 30%, transparent);
-      color: white;
-      scale: 1.12;
-    }
-    &:enabled:active {
-      scale: 0.93;
-    }
-    @media (hover: hover) and (pointer: fine) {
-      &:hover {
-        color: white;
-        scale: 1.12;
-      }
-    }
   }
   & .welcome-biome-picker__back {
     position: absolute;
-    top: 78%;
+    top: 86%;
     left: 50%;
     translate: -50% 0;
     font-size: var(--type-body);
@@ -429,10 +357,10 @@
         animation: map-arrive 210ms var(--settle);
       }
     }
-    .map-crest.is-changing {
-      animation: map-crest-arrive 210ms var(--settle);
+    .map-drum {
+      transition: --turn 340ms var(--ease-out);
     }
-    .biome-picker-option.is-denied {
+    .map-choice:has(.is-denied) [data-step="0"] {
       animation: map-deny 200ms var(--ease-out);
     }
     /* The menu is a corridor. A level further in waits ahead, slightly smaller, and a
@@ -463,26 +391,26 @@
     translate: var(--shift) 0;
   }
 }
-@keyframes map-crest-arrive {
-  from {
-    opacity: 0.5;
-    translate: calc(-50% + var(--shift, 0px) * 0.55) 0;
-  }
-}
 @keyframes map-deny {
   0%,
   100% {
-    translate: -50% -50%;
+    translate: -50% 0;
   }
   28% {
-    translate: calc(-50% - 6px) -50%;
+    translate: calc(-50% - 6px) 0;
   }
   65% {
-    translate: calc(-50% + 5px) -50%;
+    translate: calc(-50% + 5px) 0;
   }
 }
-.biome-picker-option.is-denied {
+#welcome-screen .map-choice:has(.is-denied) .map-drum [data-step="0"] {
   color: var(--warning);
+}
+/* The drum turns by itself. A new choice takes over from the angle it has. */
+@property --turn {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
 }
 
 @media (max-height: 540px) {
@@ -503,16 +431,6 @@
   }
 }
 @media (max-width: 800px) {
-  #welcome-screen .map-selector {
-    & .map-best {
-      top: calc(50% + 5vh);
-      padding-inline: 1.1em 0.4em;
-      text-wrap: balance;
-    }
-    & .welcome-biome-picker__back {
-      top: 76.5%;
-    }
-  }
   /* The title and the tabs hold their place while pages of other heights change. */
   #welcome-screen #welcome-profile {
     align-self: start;

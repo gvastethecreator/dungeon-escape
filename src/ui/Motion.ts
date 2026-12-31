@@ -64,9 +64,6 @@ function slip(el: Element, x: number, y: number, timing: KeyframeAnimationOption
   known.set(el, { way, x, y });
 }
 
-/** Still entering or leaving. */
-export const turning = (el: Element): boolean => running.has(el);
-
 function stop(el: Element) {
   const old = running.get(el);
   if (!old) return;
@@ -121,15 +118,14 @@ function leave(el: Element, way: Way = {}): void {
   void parts[0].finished.then(rest, () => undefined);
 }
 
-/** The pieces a surface is made of, in reading order. A button is one piece. The row of
-    maps draws a band of its own behind its buttons, so it is one more. */
+/** The pieces a surface is made of, in reading order. A button is one piece. */
 const PIECES =
-  "button, label, h1, h2, h3, p, strong, li, .light-reference, .map-crest, .map-trail, dl > div, #play-bindings > div, #welcome-profile-name";
+  "button, label, h1, h2, h3, p, strong, li, .light-reference, dl > div, #play-bindings > div, #welcome-profile-name";
 function pieces(box: Element): Element[] {
   const found: Element[] = [];
   for (const el of [box, ...box.querySelectorAll(PIECES)]) {
     const last = found.at(-1);
-    if (last?.contains(el) && !last.matches(".map-trail")) continue;
+    if (last?.contains(el)) continue;
     if (!el.matches(PIECES) || !seen(el)) continue;
     found.push(el);
   }

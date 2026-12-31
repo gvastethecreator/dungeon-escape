@@ -167,7 +167,11 @@ export function crossThreshold(from: HTMLElement | undefined, biome: BiomeId, la
     leavePieces([panel], "deeper");
   }
   document.body.append(surface);
-  const opening = caption.animate([{ opacity, scale }, {}], {
+  // The name stands under its drawing. Alone, it travels to the middle.
+  const start = name?.getBoundingClientRect();
+  const rest = caption.getBoundingClientRect();
+  const drop = start?.height && !motion.matches ? start.top - rest.top : 0;
+  const opening = caption.animate([{ opacity, scale, transform: `translateY(${drop}px)` }, {}], {
     duration: motion.matches ? 100 : 160,
     delay,
     fill: "backwards",

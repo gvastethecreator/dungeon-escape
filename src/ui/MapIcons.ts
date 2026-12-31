@@ -362,6 +362,8 @@ export function iconPath(id: BiomeId | "locked"): string {
 export function createMapIcon(document: Document, id: BiomeId | "locked"): SVGSVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", `0 0 ${ICON_GRID} ${ICON_GRID}`);
+  // The drum narrows a drawing as it turns away. The box sets both sides.
+  svg.setAttribute("preserveAspectRatio", "none");
   svg.setAttribute("shape-rendering", "crispEdges");
   svg.setAttribute("aria-hidden", "true");
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");

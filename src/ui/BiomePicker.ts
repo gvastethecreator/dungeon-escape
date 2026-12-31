@@ -10,7 +10,6 @@ import { campaignMapLabel } from "../systems/BiomeUi";
 import { menuCorridor } from "../world/MenuCorridor";
 import { formatTime } from "./copy";
 import { createMapIcon } from "./MapIcons";
-import { turning } from "./Motion";
 import { showMetal } from "./Patina";
 import { crossThreshold } from "./Threshold";
 
@@ -30,62 +29,57 @@ export function renderBiomePicker(
   title.setAttribute("aria-live", "polite");
   const best = document.createElement("span");
   best.className = "map-best";
-  const enter = document.createElement("span");
-  enter.className = "map-enter";
-  enter.textContent = es ? "Entrar" : "Enter";
-  button.append(title, best, enter);
+  button.append(title, best);
   let activating = false;
   let denyTimer: ReturnType<typeof setTimeout> | null = null;
 
-  function arrow(step: number, label: string) {
-    const control = document.createElement("button");
-    control.type = "button";
-    control.className = "map-arrow";
-    control.dataset.step = String(step);
-    control.setAttribute("aria-label", label);
-    control.onclick = () => {
-      index = (index + step + maps.length) % maps.length;
-      update(step);
-      button.focus({ preventScroll: true });
-    };
-    return control;
-  }
-
-  const previous = arrow(-1, es ? "Mapa anterior" : "Previous map");
-  const next = arrow(1, es ? "Mapa siguiente" : "Next map");
-  const crest = document.createElement("span");
-  crest.className = "map-crest";
-  crest.setAttribute("aria-hidden", "true");
-  const trail = document.createElement("div");
-  trail.className = "map-trail";
-  const stops = maps.map((map, i) => {
-    const stop = document.createElement("button");
-    stop.type = "button";
+  // The maps stand on a drum seen from the front. The stylesheet turns it to --turn.
+  let turn = index;
+  const drum = document.createElement("div");
+  drum.className = "map-drum";
+  const faces = maps.map((map, i) => {
+    const face = document.createElement("button");
+    face.type = "button";
     const locked = !isBiomeUnlocked(playerProfile, map.id);
-    const cleared = !!playerProfile.clears[map.id];
-    stop.dataset.state = locked ? "locked" : cleared ? "cleared" : "open";
-    stop.setAttribute("aria-label", `${i + 1} · ${campaignMapLabel(map.id, playerProfile)}`);
-    stop.append(createMapIcon(grid.ownerDocument, locked ? "locked" : map.id));
-    stop.onclick = () => {
-      const direction = Math.sign(i - index);
-      index = i;
-      if (direction) update(direction);
+    face.dataset.state = locked ? "locked" : playerProfile.clears[map.id] ? "cleared" : "open";
+    face.setAttribute("aria-label", `${i + 1} · ${campaignMapLabel(map.id, playerProfile)}`);
+    face.style.setProperty("--face", String(i));
+    face.append(createMapIcon(grid.ownerDocument, locked ? "locked" : map.id));
+    face.onclick = () => {
+      const step = away(i);
       button.focus({ preventScroll: true });
+      if (!step) {
+        button.click();
+        return;
+      }
+      index = i;
+      turn += step;
+      update(Math.sign(step));
     };
-    trail.append(stop);
-    return stop;
+    drum.append(face);
+    return face;
   });
-  grid.replaceChildren(button, previous, next, crest, trail);
+  /** Faces between a map and the front one, the short way around. */
+  function away(i: number): number {
+    const half = maps.length / 2;
+    return ((i - index + half + maps.length) % maps.length) - half;
+  }
+  grid.replaceChildren(button, drum);
 
   function update(direction: number) {
     const map = maps[index];
     const unlocked = isBiomeUnlocked(playerProfile, map.id);
     const seconds = unlocked ? mapBest(map.id) : null;
-    crest.dataset.locked = String(!unlocked);
-    crest.replaceChildren(createMapIcon(grid.ownerDocument, unlocked ? map.id : "locked"));
-    stops.forEach((stop, i) => stop.setAttribute("aria-current", String(index === i)));
+    drum.style.setProperty("--turn", String(turn));
+    faces.forEach((face, i) => {
+      const step = away(i);
+      face.inert = Math.abs(step) > 2;
+      face.dataset.step = String(step);
+      // The name under the front face is the control. The drawing only repeats it.
+      face.tabIndex = step ? 0 : -1;
+      face.setAttribute("aria-hidden", String(!step));
+    });
     button.setAttribute("aria-disabled", String(!unlocked));
-    enter.hidden = !unlocked;
     const name = document.createElement("span");
     name.className = "map-name";
     const text = document.createElement("span");
@@ -94,13 +88,6 @@ export function renderBiomePicker(
     if (direction) {
       name.classList.add("is-changing");
       name.style.setProperty("--shift", direction * 18 + "px");
-      crest.classList.remove("is-changing");
-      crest.style.setProperty("--shift", direction * 18 + "px");
-      void crest.offsetWidth;
-      // Changed before the selector was drawn, it only has its entrance to play.
-      if (!turning(crest)) crest.classList.add("is-changing");
-    } else {
-      crest.classList.remove("is-changing");
     }
     button.classList.remove("is-denied");
     title.replaceChildren(name);
