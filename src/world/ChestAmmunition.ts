@@ -18,6 +18,9 @@ export function stockChests(
     const chest = seats.splice(rng.integer(0, seats.length - 1), 1)[0]!;
     const { floorIndex, collectOriginX: x, collectOriginZ: z, baseY } = chest.reward;
     const object = model();
+    // Leave the pickup anchor and reach intact. The open box needs more headroom
+    // under the compass than the primary prize while it rises out of the bowl.
+    for (const part of object.children) part.position.y -= 0.4;
     object.name = "Shell box in chest";
     object.userData.floorIndex = floorIndex;
     object.userData.catalogKey = id;

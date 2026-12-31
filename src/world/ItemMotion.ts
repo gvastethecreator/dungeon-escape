@@ -219,7 +219,8 @@ export class ItemMotion {
     }
     const reach = this.full ? ease(t, 0, approach) : ease(t, 0, 0.26);
     this.hands = reach * (1 - finish);
-    this.look.lerp(forward, reduced ? 1 : 1 - Math.exp(-delta * 18)).normalize();
+    const box = take.chest && p.kind === "shell-box";
+    this.look.lerp(forward, reduced || box ? 1 : 1 - Math.exp(-delta * 18)).normalize();
     if (this.look.dot(forward) < 0.93) this.look.copy(forward);
     const look = this.look;
     this.side.set(-look.z, 0, look.x).normalize();
@@ -260,10 +261,12 @@ export class ItemMotion {
       : sun
         ? 0.164 * pull
         : (heart || ammo ? 0.78 : 1.48) * pull * pull;
+    // Keep the open lid below the sight and the compass even as the player turns.
+    const lower = box ? 0.32 * (1 - pull) : 0.22 * this.urgency;
     const target = this.target
       .copy(player)
       .addScaledVector(look, distance)
-      .addScaledVector(this.up, -distance * half * (0.046 + drop + 0.22 * this.urgency))
+      .addScaledVector(this.up, -distance * half * (0.046 + drop + lower))
       .addScaledVector(
         this.side,
         distance * half * (across + Math.min(0.76, this.aspect * 0.58) * this.urgency * (1 - pull)),
@@ -271,7 +274,7 @@ export class ItemMotion {
     // Preserve the clearance won during the reveal. A centred handoff
     // projects the item straight back onto the convex side of an open lid.
     // Hold it above the caption, then lower it on the way to the hand.
-    if (take.chest) target.addScaledVector(this.up, distance * half * 0.718 * (1 - pull));
+    if (take.chest && !box) target.addScaledVector(this.up, distance * half * 0.718 * (1 - pull));
     // Start off-screen pickups below the hands to keep the path clear of walls and the near plane.
     const arrival = reduced ? 1 : reach;
     if (arrival < 1) {
@@ -287,6 +290,15 @@ export class ItemMotion {
       }
     }
     const point = this.position.lerpVectors(this.origin, target, arrival);
+    let clearance = 1;
+    if (box && arrival < 1) {
+      // Round the sight on the way down from the chest.
+      const viewDepth = this.offset.subVectors(point, player).dot(look);
+      const arc = Math.sin((Math.PI * arrival * distance) / viewDepth);
+      const bend = Math.min(0.39, this.aspect * 0.5) * arc;
+      point.addScaledVector(this.side, viewDepth * half * bend);
+      clearance -= Math.max(0, 1 - this.aspect / 0.72) * arc;
+    }
     // Chest items have already arced up out of the bowl.
     if (!reduced && !take.chest)
       point.addScaledVector(this.up, 0.085 * Math.sin(arrival * Math.PI));
@@ -307,6 +319,7 @@ export class ItemMotion {
         : Math.sin(catchAge * 23) * Math.exp(-9 * catchAge);
     body.rotateZ(catchBeat * 0.26 + (toHud ? 0.41 * Math.sin(Math.PI * pull) : 0));
     const scale =
+      clearance *
       (toHud ? 1 - 0.95 * pull : 1) *
       THREE.MathUtils.lerp(
         this.startScale,
@@ -316,7 +329,7 @@ export class ItemMotion {
             ? 0.4 * (1 + 0.12 * Math.pow(Math.max(0, Math.sin(t * 12)), 3) - 0.84 * pull)
             : sun
               ? THREE.MathUtils.lerp(take.chest ? 0.315 : 0.63, 0.29, pull)
-              : ((take.chest ? 0.315 : 0.45) - this.urgency * 0.18) *
+              : ((box ? 0.25 : take.chest ? 0.315 : 0.45) - this.urgency * (box ? 0.115 : 0.18)) *
                 (1 + 0.22 * pull + 0.35 * catchBeat))) /
           this.height,
         arrival,
