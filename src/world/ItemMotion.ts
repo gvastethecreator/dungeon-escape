@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { holdKey, KeyHand, KeyFlights } from "./KeyFlight";
 import { PACE } from "../game/PaceTuning";
+import { ITEM_RULES } from "../game/ItemRules";
 import type { StaticChestActor, StaticPickupActor } from "./StaticDungeonScene";
 import { shotSurface, shotScenery, type ShotgunRoom } from "./ShotgunSurface";
 import { pickupBody } from "./PickupMotionPresentation";
@@ -10,7 +11,7 @@ import { setPickupDormant } from "./ItemFactory";
 type Take = {
   id: string;
   pickup: StaticPickupActor;
-  chest?: StaticChestActor;
+  chest: boolean;
   brief: boolean;
   shown?: boolean;
   rank?: number;
@@ -93,7 +94,18 @@ export class ItemMotion {
   reserve(pickup: StaticPickupActor, chest?: StaticChestActor, rank = 1) {
     if (pickup.reserved || pickup.collected) return;
     pickup.reserved = true;
-    this.pending.push({ id: pickup.id!, pickup, chest, brief: false, rank });
+    // Extra boxes have their own save ID. They rise after the main prize,
+    // including on resume, so they don't arrive with the chest argument.
+    const fromChest = !!chest || (pickup.kind === "shell-box" && !!pickup.autoCollect);
+    this.pending.push({ id: pickup.id!, pickup, chest: fromChest, brief: false, rank });
+  }
+  get reservedShells() {
+    let count = 0;
+    for (const { pickup } of this.pending) {
+      if (pickup.kind === "shell-box") count += ITEM_RULES.box;
+      if (pickup.kind === "shell") count += ITEM_RULES.shell;
+    }
+    return count;
   }
   get waiting() {
     return this.pending.length > 0;
@@ -102,12 +114,13 @@ export class ItemMotion {
     const p = take.pickup;
     const body = (this.body = pickupBody(p));
     this.age = 0;
-    this.announced = false;
     this.urgency = 0;
     const kind = p.kind;
+    // Repeated boxes still announce at contact, without an extra grip sound.
+    this.announced = kind === "shell-box" && this.seen.has(kind);
     this.full =
       !!p.abandonedHeart ||
-      !!take.chest ||
+      take.chest ||
       kind === "key" ||
       kind === "shotgun" ||
       !this.seen.has(kind);
@@ -161,7 +174,8 @@ export class ItemMotion {
     const key = p.keySignal;
     const t = (this.age += delta * (key && take.brief ? 1.32 : 1));
     const approach = this.full ? 0.22 : 0;
-    if (!key && take.brief) this.holdEnd = Math.min(this.holdEnd, Math.max(0.42, t - delta));
+    if (!key && take.brief && !take.chest)
+      this.holdEnd = Math.min(this.holdEnd, Math.max(0.42, t - delta));
     if (!key && this.full && !this.announced && t >= approach && !settle) {
       this.hold = take;
       take.shown = true;

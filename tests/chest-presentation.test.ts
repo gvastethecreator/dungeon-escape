@@ -184,5 +184,34 @@ describe("ChestPresentation", () => {
     expect(object.getWorldPosition(new THREE.Vector3()).z).toBeCloseTo(5.2);
     expect(tick(0.5)?.pickup).toBe(pickup);
     expect(flight.waiting).toBe(false);
+
+    const pair = [fakeChest(true), fakeChest(true)];
+    stockChests(
+      "pair",
+      pair,
+      ["a", "b"],
+      () => new THREE.Group(),
+      () => {},
+    );
+    for (const c of pair) {
+      c.reward.collected = true;
+      updateChestPresentation(c, 0.25);
+      flight.reserve(c.ammunition!);
+    }
+    expect(flight.reservedShells).toBe(8);
+    for (const [index, c] of pair.entries()) {
+      const box = c.ammunition!;
+      const firing = index === 1;
+      tick(0.01);
+      tick(0.22, firing);
+      const held = box.object.position.clone();
+      expect(tick(1, firing)).toBeUndefined();
+      expect(box.object.position.distanceTo(held)).toBeCloseTo(0);
+      expect(tick(0.15)).toBeUndefined();
+      expect(box.object.position.x).toBeGreaterThan(held.x);
+      expect(tick(0.16)?.pickup).toBe(box);
+      expect(flight.reservedShells).toBe(index === 0 ? 4 : 0);
+    }
+    expect(flight.waiting).toBe(false);
   });
 });

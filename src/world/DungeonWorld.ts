@@ -1797,7 +1797,8 @@ export class DungeonWorld {
         updateIdlePickupMotion(pickup, pickupMotionFrame);
         if (
           (pickup.kind === "shell" || pickup.kind === "shell-box") &&
-          this.powers.shotgun.spare >= reserveCapacity(this.powers.shotgun)
+          this.powers.shotgun.spare + this.itemMotion.reservedShells >=
+            reserveCapacity(this.powers.shotgun)
         )
           continue;
         if (pickup.kind === "fire-shell" && !canCollectFireShell(this.powers.shotgun)) continue;
