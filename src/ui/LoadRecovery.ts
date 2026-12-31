@@ -35,6 +35,21 @@ const watches = new Set<() => void>();
 export function noteLoadBatch() {
   Array.from(watches).at(-1)?.();
 }
+
+// Each compilation owns a fresh counter. Late completions from an earlier
+// load must never extend the deadline of its replacement.
+export function trackLoadProgress() {
+  const progress = Array.from(watches).at(-1);
+  if (!progress) return;
+  let completed = 0;
+  return ({ loaded }: ProgressEvent) => {
+    if (loaded > completed) {
+      completed = loaded;
+      progress();
+    }
+  };
+}
+
 let history = "";
 try {
   history = sessionStorage.getItem(reportKey) ?? "";

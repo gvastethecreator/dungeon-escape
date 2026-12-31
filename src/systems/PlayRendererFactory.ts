@@ -1,6 +1,7 @@
 import * as THREE from "three";
 
 import type { LaunchRendererPreference } from "../launch/LaunchConfiguration";
+import { trackLoadProgress } from "../ui/LoadRecovery";
 import type { DungeonRenderer } from "./DungeonRenderer";
 import {
   detectWebGpuAvailability,
@@ -63,7 +64,19 @@ async function createWebGpuRenderer(canvas: HTMLCanvasElement): Promise<{
   };
 }> {
   const WEBGPU = await import("three/webgpu");
-  const renderer = new WEBGPU.WebGPURenderer({
+  // In r187 PassNode calls compileAsync without forwarding a progress callback.
+  // Supply it here for both the pass and the direct canvas warmup.
+  class PlayWebGpuRenderer extends WEBGPU.WebGPURenderer {
+    override compileAsync(
+      scene: THREE.Object3D,
+      camera: THREE.Camera,
+      targetScene?: THREE.Scene | null,
+      onProgress?: ((event: ProgressEvent) => void) | null,
+    ) {
+      return super.compileAsync(scene, camera, targetScene, onProgress ?? trackLoadProgress());
+    }
+  }
+  const renderer = new PlayWebGpuRenderer({
     canvas,
     antialias: false,
     forceWebGL: false,
