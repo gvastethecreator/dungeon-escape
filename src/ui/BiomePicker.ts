@@ -9,6 +9,7 @@ import {
 import { campaignMapLabel } from "../systems/BiomeUi";
 import { menuCorridor } from "../world/MenuCorridor";
 import { formatTime } from "./copy";
+import { confirmReplace } from "./LeaveRun";
 import { createMapIcon } from "./MapIcons";
 import { showMetal } from "./Patina";
 import { crossThreshold } from "./Threshold";
@@ -122,11 +123,13 @@ export function renderBiomePicker(
       }, 240);
       return;
     }
-    activating = true;
-    document.body.dataset.biomeId = id;
-    for (const animation of title.getAnimations({ subtree: true })) animation.finish();
-    crossThreshold(button, id, campaignMapLabel(id, playerProfile));
-    select(id);
+    confirmReplace(() => {
+      activating = true;
+      document.body.dataset.biomeId = id;
+      for (const animation of title.getAnimations({ subtree: true })) animation.finish();
+      crossThreshold(button, id, campaignMapLabel(id, playerProfile));
+      select(id);
+    });
   };
   update(0);
 }

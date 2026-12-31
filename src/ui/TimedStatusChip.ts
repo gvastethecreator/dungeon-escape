@@ -45,8 +45,8 @@ export interface TimedStatusChipPorts {
   /** Shell dataset key written as `"true"` / `"false"`. */
   shellDatasetKey: string;
   shell: HTMLElement;
-  /** e.g. "time freeze remaining" → aria `${label} time freeze remaining`. */
-  ariaRemaining: string;
+  /** Words after the seconds, for screen readers, in the language of the moment. */
+  ariaRemaining: () => string;
 }
 
 /**
@@ -101,7 +101,7 @@ export class TimedStatusChip {
     } else {
       elements.value.setAttribute("datetime", display.dateTime);
     }
-    elements.value.setAttribute("aria-label", `${second}s ${ariaRemaining}`);
+    elements.value.setAttribute("aria-label", `${second}s ${ariaRemaining()}`);
     // Each of the last seconds lands as a beat. The number itself never waits.
     if (display.urgent && !motionPreference.matches)
       elements.value.animate?.([{ scale: 1.35 }, { scale: 1 }], {

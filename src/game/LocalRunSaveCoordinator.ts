@@ -51,6 +51,11 @@ export class LocalRunSaveCoordinator {
     return true;
   }
 
+  /** The last attempt did not reach storage. */
+  get failed(): boolean {
+    return this.#failureNotified;
+  }
+
   /** Cancel a pending deadline and synchronously attempt one active save. */
   flush(): boolean {
     if (this.#disposed) return false;

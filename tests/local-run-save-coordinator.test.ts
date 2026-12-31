@@ -93,7 +93,9 @@ describe("local run save coordinator", () => {
     expect(saves.flush()).toBe(false);
     expect(saves.flush()).toBe(false);
     expect(failures).toBe(1);
+    expect(saves.failed).toBe(true);
     expect(saves.flush()).toBe(true);
+    expect(saves.failed).toBe(false);
     expect(saves.flush()).toBe(false);
     expect(failures).toBe(2);
   });

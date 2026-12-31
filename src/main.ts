@@ -1,4 +1,5 @@
-import { confirmLeave, leavePrompt } from "./ui/LeaveRun";
+import { confirmLeave, confirmReplace, confirmRestart, leavePrompt } from "./ui/LeaveRun";
+import { showMenuNotice, type MenuNotice } from "./ui/MenuLanguage";
 import { motionPreference } from "./game/MotionPreference";
 import { pickupSessionEffects } from "./game/PickupSessionEffects";
 import { RELICS } from "./game/ItemRules";
@@ -928,10 +929,10 @@ function flushLocalRunSaveWhenHidden(): void {
   if (document.visibilityState === "hidden") localRunSave.flush();
 }
 
-function setContinueCandidate(state: DungeonDomainState | null, status = ""): void {
+function setContinueCandidate(state: DungeonDomainState | null, notice?: MenuNotice): void {
   continueDomainState = canContinueDomainRun(state) ? state : null;
   elements.welcomeContinue.hidden = continueDomainState === null;
-  elements.welcomeStatus.textContent = status;
+  showMenuNotice(elements.welcomeStatus, notice);
 }
 
 function setWelcomeTransitionBusy(busy: boolean): void {
@@ -1350,6 +1351,7 @@ function startPlayWithSeed(
     .then((result) => {
       if (result.kind === "failed") {
         finishDungeonLoadTrace(trace, "error", result.message);
+        showMenuNotice(elements.welcomeStatus, options.restore ? "runFailed" : "mapFailed");
       } else if (result.kind === "cancelled") {
         finishDungeonLoadTrace(
           trace,
@@ -1418,9 +1420,11 @@ function renderLeaderboard(entries: readonly LeaderboardEntry[]): void {
     entries,
     playerBiomeStars,
     onPlaySeed: (entry) => {
-      forcedPlayMoodId = parseBiomeId(entry.biome);
-      // Hall seeds are campaign attempts — still rank on escape.
-      void startPlayWithSeed(entry.seed, { runSource: "campaign" });
+      confirmReplace(() => {
+        forcedPlayMoodId = parseBiomeId(entry.biome);
+        // Hall seeds are campaign attempts — still rank on escape.
+        void startPlayWithSeed(entry.seed, { runSource: "campaign" });
+      });
     },
   });
 }
@@ -1872,7 +1876,10 @@ function returnToMainScreen(): void {
   pause.setOpen(false);
   localRunSave.flush();
   const save = readLocalRunSave();
-  setContinueCandidate(canContinueCampaign(save) ? save.state : null);
+  setContinueCandidate(
+    canContinueCampaign(save) ? save.state : null,
+    localRunSave.failed ? "runUnsaved" : undefined,
+  );
   setWelcomeOpen(true);
 }
 
@@ -3332,8 +3339,9 @@ elements.welcomeContinue.addEventListener("click", () => {
     } catch (error) {
       setWelcomeOpen(true);
       console.warn("Could not restore saved dungeon", error);
+      showMenuNotice(elements.welcomeStatus, "runFailed");
+    } finally {
       setWelcomeTransitionBusy(false);
-      elements.welcomeStatus.textContent = COPY.menu.runFailed;
     }
   })();
 });
@@ -3345,11 +3353,13 @@ elements.optionsSettingsBack.addEventListener("click", () => {
   pause.setPane("menu");
 });
 elements.optionsRestart.addEventListener("click", () => {
-  confirmLeave(true, restartCurrentMap);
+  confirmRestart(restartCurrentMap);
 });
 elements.optionsHome.addEventListener("click", () => {
   if (leavePrompt.open) return;
-  confirmLeave(false, returnToMainScreen);
+  // Try now, so a run that cannot be saved is known before it is left.
+  localRunSave.flush();
+  confirmLeave(!localRunSave.failed, returnToMainScreen);
   // Start the worker behind the confirmation, as on a floor crossing.
   // Cancel (including Escape) must release the unused canvas.
   menuCorridor.prepareLanding(menuCorridor.lastPlayed);
@@ -4852,9 +4862,9 @@ setEditorSurface("runtime");
 setEngineMode("editor", { hydrate: false, persist: false, loadEditor: false });
 // Keep welcome closed only while its fonts settle.
 setWelcomeOpen(false);
-let savedMapNotice = "";
+let savedMapNotice: MenuNotice | undefined;
 const localContinue = readLocalRunSave(undefined, () => {
-  savedMapNotice = COPY.menu.runLost;
+  savedMapNotice = "runLost";
 });
 if (canContinueCampaign(localContinue)) {
   // Continue builds only after the player asks for it; parsing the validated

@@ -34,7 +34,7 @@ export function lootName(kind: PickupFeedbackKind, label: string) {
   return mapLanguage === "es" && kind !== "notice" && kind !== "key" ? spanishLoot[kind] : label;
 }
 
-const say = (en: string, es: string) => (mapLanguage === "es" ? es : en);
+export const say = (en: string, es: string) => (mapLanguage === "es" ? es : en);
 
 export const COPY = {
   objective: {
@@ -99,12 +99,18 @@ export const COPY = {
     },
   } as const,
   menu: {
-    /** The only lines under the menu. Both mean that a run is gone or out of reach. */
+    /** The only lines under the menu. Each one means that a run is gone or out of reach. */
     get runLost() {
       return say("Your saved run was lost", "Se perdió tu partida guardada");
     },
     get runFailed() {
       return say("Could not load your run", "No se pudo cargar tu partida");
+    },
+    get runUnsaved() {
+      return say("Could not save your run", "No se pudo guardar tu partida");
+    },
+    get mapFailed() {
+      return say("Could not load the map", "No se pudo cargar el mapa");
     },
   },
   load: {
@@ -152,7 +158,7 @@ export const COPY = {
   },
   profile: {
     get invalid() {
-      return say("Letters and numbers only", "Solo letras y números");
+      return say("Invalid name", "Nombre no válido");
     },
     get blocked() {
       return say("Could not save", "No se pudo guardar");

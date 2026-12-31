@@ -1,5 +1,6 @@
 import type { InputFrame } from "../input";
 import { input } from "./Controls";
+import { leavePrompt } from "./LeaveRun";
 import { cancelPlayerName, playerNameDialog } from "./PlayerName";
 import { closeNamePad, navigateNamePad } from "./NamePad";
 
@@ -16,6 +17,7 @@ export function navigateMenu(root: HTMLElement, menu: InputFrame["menu"]): void 
   )
     return;
   if (playerNameDialog.open) root = playerNameDialog;
+  else if (leavePrompt.open) root = leavePrompt;
   document.documentElement.toggleAttribute("data-navigating", true);
   const picker = root.querySelector<HTMLElement>("#welcome-biome-picker:not([hidden])");
   if (picker && horizontal) {
@@ -105,7 +107,8 @@ export function startMenuInput(root: HTMLElement, back: () => void): () => void 
     request = requestAnimationFrame(poll);
     const { menu } = input.update(0);
     if (menu.back.pressed) {
-      if (!closeNamePad() && !cancelPlayerName()) back();
+      if (leavePrompt.open) leavePrompt.close();
+      else if (!closeNamePad() && !cancelPlayerName()) back();
     } else navigateMenu(root, menu);
   }
   return () => {

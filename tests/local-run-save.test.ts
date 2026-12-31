@@ -341,7 +341,7 @@ describe("local dungeon continue save", () => {
     expect(source).toContain("playRendererHandle.dispose();");
   });
 
-  test("keeps storage writes and failures in host callbacks", async () => {
+  test("keeps storage writes in host callbacks and tells the player about a failed one", async () => {
     const blockedStorage = {
       getItem: () => null,
       setItem: () => {
@@ -363,7 +363,11 @@ describe("local dungeon continue save", () => {
     expect(source).toContain("const validSave = canContinueCampaign(save) ? save : null;");
     expect(coordinatorSource).toContain("isActive: () => runHasStarted");
     expect(coordinatorSource).toContain("persist: persistCurrentRun");
-    expect(coordinatorSource).toContain('console.warn("Could not save this run locally")');
+    // The question before leaving and the menu after it both say that the run was not saved.
+    expect(source).toContain("confirmLeave(!localRunSave.failed, returnToMainScreen)");
+    expect(source).toContain('localRunSave.failed ? "runUnsaved" : undefined');
+    const prompt = await Bun.file(new URL("../src/ui/LeaveRun.ts", import.meta.url)).text();
+    expect(prompt).toContain("saved ? undefined : COPY.menu.runUnsaved");
   });
 
   test("round-trips fire shell ammo and rejects invalid fire shell counts", () => {

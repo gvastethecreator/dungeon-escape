@@ -9,7 +9,8 @@ import { focusHall, renderWelcomeLeaderboard, toggleHall } from "./leaderboard/r
 import { canContinueCampaign, readLocalRunSave } from "./game/LocalRunSave";
 import { loadCampaignPlayer } from "./game/PlayerProfile";
 import { bindPlayerName } from "./ui/PlayerName";
-import { bindMenuLanguage } from "./ui/MenuLanguage";
+import { confirmReplace } from "./ui/LeaveRun";
+import { bindMenuLanguage, showMenuNotice } from "./ui/MenuLanguage";
 import { shouldLoadDungeonRuntime, shellDescent } from "./shellRoute";
 import { COPY } from "./ui/copy";
 import { mapLanguage } from "./systems/BiomeIdentity";
@@ -119,7 +120,10 @@ async function refreshLeaderboard(): Promise<void> {
       entries: response.entries,
       playerBiomeStars: response.playerBiomeStars ?? {},
       onPlaySeed: (entry) => {
-        void loadRuntime({ type: "leaderboard-seed", seed: entry.seed, biome: entry.biome });
+        confirmReplace(
+          () =>
+            void loadRuntime({ type: "leaderboard-seed", seed: entry.seed, biome: entry.biome }),
+        );
       },
     });
     leaderboardRetry.hidden = true;
@@ -147,12 +151,9 @@ async function refreshLeaderboard(): Promise<void> {
 function hydrateWelcome(): void {
   showHome();
 
-  let notice = "";
-  const save = readLocalRunSave(undefined, () => {
-    notice = COPY.menu.runLost;
-  });
+  showMenuNotice(status);
+  const save = readLocalRunSave(undefined, () => showMenuNotice(status, "runLost"));
   continueButton.hidden = !canContinueCampaign(save);
-  status.textContent = notice;
 }
 
 async function loadRuntime(intent?: Window["__DUNGEON_SHELL_INTENT__"]): Promise<void> {

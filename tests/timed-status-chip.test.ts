@@ -48,7 +48,7 @@ test("the icon drains before the countdown, which resets between pickups", () =>
     elements: { root, value },
     shell: { dataset: {} } as HTMLElement,
     shellDatasetKey: "freeze",
-    ariaRemaining: "Time remaining",
+    ariaRemaining: () => "Time remaining",
   });
   chip.sync(15);
   chip.sync(11);

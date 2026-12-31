@@ -4,6 +4,7 @@
  */
 
 import { mapLanguage } from "../systems/BiomeIdentity";
+import { say } from "./copy";
 import { TimedStatusChip } from "./TimedStatusChip";
 
 export interface PlayStatusChipElements {
@@ -86,67 +87,67 @@ export class PlayStatusHud {
       elements: ports.timeFreeze,
       shell,
       shellDatasetKey: "timeFreeze",
-      ariaRemaining: "time freeze remaining",
+      ariaRemaining: () => say("time freeze remaining", "de tiempo detenido"),
     });
     this.luminousWard = new TimedStatusChip({
       elements: ports.luminousWard,
       shell,
       shellDatasetKey: "luminousWard",
-      ariaRemaining: "sun blessing remaining",
+      ariaRemaining: () => say("sun blessing remaining", "de bendición del sol"),
     });
     this.annihilationPulse = new TimedStatusChip({
       elements: ports.annihilationPulse,
       shell,
       shellDatasetKey: "annihilationPulse",
-      ariaRemaining: "pulse remaining",
+      ariaRemaining: () => say("pulse remaining", "de pulso de aniquilación"),
     });
     this.cullBrand = new TimedStatusChip({
       elements: ports.cullBrand,
       shell,
       shellDatasetKey: "cullBrand",
-      ariaRemaining: "cull brand remaining",
+      ariaRemaining: () => say("cull brand remaining", "de espejo agrietado"),
     });
     this.fogClear = new TimedStatusChip({
       elements: ports.fogClear,
       shell,
       shellDatasetKey: "fogClear",
-      ariaRemaining: "clear air remaining",
+      ariaRemaining: () => say("clear air remaining", "de aire limpio"),
     });
     this.mobility = new TimedStatusChip({
       elements: ports.mobility,
       shell,
       shellDatasetKey: "mobilityBoost",
-      ariaRemaining: "wayfinder remaining",
+      ariaRemaining: () => say("wayfinder remaining", "de velocidad"),
     });
     this.slowCurse = new TimedStatusChip({
       elements: ports.slowCurse,
       shell,
       shellDatasetKey: "slowCurse",
-      ariaRemaining: "heavy limbs remaining",
+      ariaRemaining: () => say("heavy limbs remaining", "de miembros pesados"),
     });
     this.frenzyCurse = new TimedStatusChip({
       elements: ports.frenzyCurse,
       shell,
       shellDatasetKey: "frenzyCurse",
-      ariaRemaining: "blood frenzy remaining",
+      ariaRemaining: () => say("blood frenzy remaining", "de frenesí de sangre"),
     });
     this.gloomCurse = new TimedStatusChip({
       elements: ports.gloomCurse,
       shell,
       shellDatasetKey: "gloomCurse",
-      ariaRemaining: "gloom remaining",
+      ariaRemaining: () => say("gloom remaining", "de tinieblas"),
     });
     this.mirrorCurse = new TimedStatusChip({
       elements: ports.mirrorCurse,
       shell,
       shellDatasetKey: "mirrorCurse",
-      ariaRemaining: "mirror curse remaining",
+      ariaRemaining: () => say("mirror curse remaining", "de maldición del espejo"),
     });
     this.spinCurse = new TimedStatusChip({
       elements: ports.spinCurse,
       shell,
       shellDatasetKey: "spinCurse",
-      ariaRemaining: "spin curse remaining",
+      ariaRemaining: () => say("spin curse remaining", "de vértigo"),
     });
   }
 

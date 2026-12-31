@@ -1,4 +1,14 @@
 import { mapLanguage, setMapLanguage } from "../systems/BiomeIdentity";
+import { COPY } from "./copy";
+
+export type MenuNotice = keyof typeof COPY.menu;
+
+/** The line under the menu. It follows the language while it stays there. */
+export function showMenuNotice(status: HTMLElement, notice?: MenuNotice): void {
+  if (notice) status.dataset.notice = notice;
+  else delete status.dataset.notice;
+  status.textContent = notice ? COPY.menu[notice] : "";
+}
 
 const languageKey = "dungeon-escape:language";
 
@@ -25,6 +35,8 @@ export function bindMenuLanguage(welcome: HTMLElement) {
     welcome.lang = mapLanguage;
     welcome.ownerDocument.documentElement.lang = mapLanguage;
     const es = mapLanguage === "es";
+    const status = welcome.querySelector<HTMLElement>("#welcome-status");
+    if (status) showMenuNotice(status, status.dataset.notice as MenuNotice | undefined);
     for (const { node, en, es: spanish } of labels) node.textContent = es ? spanish : en;
     for (const [selector, en, spanish] of [
       [".welcome-menu", "Main menu", "Menú principal"],
