@@ -1,5 +1,7 @@
 import { attachEye } from "../src/world/AncientScenery";
 import { eyeSeats, planSupplies } from "../src/game/ItemRules";
+import { createRunPowerRuntime } from "../src/game/RunPowerRuntime";
+import { reloadShotgun, tickShotgun } from "../src/game/Shotgun";
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
@@ -213,5 +215,44 @@ describe("ChestPresentation", () => {
       expect(flight.reservedShells).toBe(index === 0 ? 4 : 0);
     }
     expect(flight.waiting).toBe(false);
+
+    // Reloading makes room for one round just before crossing to the next floor.
+    const powers = createRunPowerRuntime();
+    const gun = powers.shotgun;
+    Object.assign(gun, { armed: true, shells: 5, spare: 17 });
+    reloadShotgun(gun);
+    tickShotgun(gun, 0.5);
+    expect([gun.shells, gun.spare]).toEqual([6, 16]);
+    flight.reserve(pair[1]!.ammunition!);
+    tick(0.01);
+    tick(0.22);
+    flight.clear(powers);
+    const ammo = [gun.shells, gun.spare];
+    expect(flight.reservedShells).toBe(0);
+
+    // Combat keeps the original 0.42 + 0.30 s contact, even during the longer hold.
+    const effects = (["resolve", "time-freeze"] as const).map((kind) => {
+      const c = fakeChest(true);
+      c.reward.kind = kind;
+      c.reward.id = kind;
+      updateChestPresentation(c, 0.5);
+      flight.reserve(c.reward, c);
+      tick(0.01, true);
+      expect(tick(0.71, true)).toBeUndefined();
+      const contact = tick(0.01, true)?.pickup.kind;
+      const reserved = flight.snapshot().reserved;
+      expect(flight.waiting).toBe(true);
+      expect(tick(0.49, true)).toBeUndefined();
+      const repeat = tick(0.32, true)?.pickup.kind;
+      expect(flight.waiting).toBe(false);
+      return { contact, reserved, repeat };
+    });
+    expect({ ammo, effects }).toEqual({
+      ammo: [6, 17],
+      effects: [
+        { contact: "resolve", reserved: [], repeat: undefined },
+        { contact: "time-freeze", reserved: [], repeat: undefined },
+      ],
+    });
   });
 });

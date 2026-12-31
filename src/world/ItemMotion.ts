@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { holdKey, KeyHand, KeyFlights } from "./KeyFlight";
 import { PACE } from "../game/PaceTuning";
-import { ITEM_RULES } from "../game/ItemRules";
+import { isSupply, ITEM_RULES } from "../game/ItemRules";
+import { applyPickupToRunPowers, type RunPowerRuntimeState } from "../game/RunPowerRuntime";
 import type { StaticChestActor, StaticPickupActor } from "./StaticDungeonScene";
 import { shotSurface, shotScenery, type ShotgunRoom } from "./ShotgunSurface";
 import { pickupBody } from "./PickupMotionPresentation";
@@ -13,6 +14,7 @@ type Take = {
   pickup: StaticPickupActor;
   chest: boolean;
   brief: boolean;
+  credited?: boolean;
   shown?: boolean;
   rank?: number;
 };
@@ -78,7 +80,14 @@ export class ItemMotion {
   impulse = 0;
   fov = 70;
   aspect = 16 / 9;
-  clear() {
+  clear(carry?: RunPowerRuntimeState) {
+    // An intermediate floor switch retires the actors before the next update.
+    // Only the carried pouch survives. Use the same cap as a normal pickup.
+    if (carry) {
+      for (const { pickup } of this.pending) {
+        if (isSupply(pickup.kind)) applyPickupToRunPowers(carry, pickup.kind);
+      }
+    }
     this.keys.clear();
     this.pending.length = 0;
     this.seen.clear();
@@ -86,7 +95,10 @@ export class ItemMotion {
     this.hands = this.impulse = 0;
   }
   snapshot() {
-    return { seen: [...this.seen], reserved: this.pending.map((p) => p.id) };
+    return {
+      seen: [...this.seen],
+      reserved: this.pending.filter((p) => !p.credited).map((p) => p.id),
+    };
   }
   restoreSeen(ids: readonly string[]) {
     for (const id of ids) this.seen.add(id);
@@ -172,21 +184,23 @@ export class ItemMotion {
     const body = this.body!;
     const p = take.pickup;
     const key = p.keySignal;
+    const box = take.chest && p.kind === "shell-box";
     const t = (this.age += delta * (key && take.brief ? 1.32 : 1));
     const approach = this.full ? 0.22 : 0;
-    if (!key && take.brief && !take.chest)
+    if (!key && !box && take.brief)
       this.holdEnd = Math.min(this.holdEnd, Math.max(0.42, t - delta));
     if (!key && this.full && !this.announced && t >= approach && !settle) {
       this.hold = take;
       take.shown = true;
       this.announced = true;
     }
-    // The key was credited on contact. Release the hand independently of travel time.
+    // Keep the original combat deadline independent of the chest inspection.
+    const visualHold = take.chest ? PACE.pickupHold : this.holdEnd;
     const finish = settle
       ? 1
       : key
         ? t / 0.67
-        : ease(t, this.holdEnd, this.holdEnd + PACE.pickupFinish);
+        : ease(t, visualHold, visualHold + PACE.pickupFinish);
     if (key) {
       if (take.brief) this.urgency = Math.min(1, this.urgency + delta * 7);
       const elapsed = Math.max(0, t - 0.67) / (take.brief ? 1.32 : 1);
@@ -211,15 +225,13 @@ export class ItemMotion {
     if (settle || finish >= 1) {
       this.pending.shift();
       this.body = undefined;
-      this.contact = take;
-      this.impulse = 1;
       p.reserved = false;
       if (!key) setPickupDormant(p.object, true);
-      return take;
+      if (!take.credited) return this.credit(take);
+      return;
     }
     const reach = this.full ? ease(t, 0, approach) : ease(t, 0, 0.26);
     this.hands = reach * (1 - finish);
-    const box = take.chest && p.kind === "shell-box";
     this.look.lerp(forward, reduced || box ? 1 : 1 - Math.exp(-delta * 18)).normalize();
     if (this.look.dot(forward) < 0.93) this.look.copy(forward);
     const look = this.look;
@@ -344,6 +356,14 @@ export class ItemMotion {
     body.position
       .copy(point)
       .sub(this.offset.copy(this.center).multiply(body.scale).applyQuaternion(body.quaternion));
+    if (take.chest && !take.credited && !isSupply(p.kind) && t >= this.holdEnd + PACE.pickupFinish)
+      return this.credit(take);
+  }
+  private credit(take: Take) {
+    take.credited = true;
+    this.impulse = 1;
+    this.contact = take;
+    return take;
   }
 }
 const defaultForward = new THREE.Vector3(0, 0, -1);

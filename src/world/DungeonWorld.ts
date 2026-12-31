@@ -1841,7 +1841,8 @@ export class DungeonWorld {
           urgent,
           settle,
         );
-        if (!take) break;
+        // A settled visual tail can precede pickups that still need credit.
+        if (!take) continue;
         const pickup = take.pickup;
         if (pickup.keyId) continue;
         const pickupPosition = this.worldPositionOf(pickup.object);
@@ -3143,7 +3144,7 @@ export class DungeonWorld {
     }
     // The facade must release its borrowed build handles before the static
     // owner removes or disposes their scene nodes.
-    this.itemMotion.clear();
+    this.itemMotion.clear(continuing ? this.powers : undefined);
     this.releaseStaticHandles();
     if (continuing) this.staticScene.dispose(retirement);
     else this.staticScene.clear();
