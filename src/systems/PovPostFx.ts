@@ -224,6 +224,7 @@ export class PovPostFx {
         uChromatic: { value: 0 },
         uFilm: { value: this.power.hurt.texture },
         uHurt: { value: this.power.hurt.params },
+        uLife: { value: this.power.hurt.life },
         uCriticalRed: { value: 0 },
         uHeatwave: { value: 0 },
         uWaterWarp: { value: 0 },
@@ -264,7 +265,7 @@ export class PovPostFx {
         uniform float uBodycamPanini;
         uniform float uBodycamBarrel;
         uniform float uChromatic;
-        uniform vec4 uHurt; uniform sampler2D uFilm;
+        uniform vec4 uHurt, uLife; uniform sampler2D uFilm;
         uniform float uCriticalRed;
         uniform float uHeatwave;
         uniform float uWaterWarp;
@@ -388,6 +389,8 @@ export class PovPostFx {
           float ca = uChromatic * (1.0-0.84*gradeWeight) + uCrtEnabled * 0.00022;
           vec2 margin=abs(vUv*2.0-1.0);
           float edge=smoothstep(0.45,1.0,max(margin.x,margin.y));
+          // The hearts sit in the scene. Nothing here may bend, double or darken them.
+          edge*=smoothstep(.015,.08,length(max(abs(vec2(vUv.x,1.-vUv.y)-uLife.xy)-uLife.zw,0.)));
           vec2 heat = heatwaveOffset(vUv, max(uHeatwave,uHurt.w*.5)*uHurt.y*edge);
           float swim=uHurt.z*uHurt.y*edge;
           heat+=vec2(sin(vUv.y*10.+uTime*2.1),cos(vUv.x*7.+uTime*1.9))*.006*swim;

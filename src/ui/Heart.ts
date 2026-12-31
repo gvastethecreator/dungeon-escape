@@ -135,7 +135,7 @@ export class Heart {
     this.wound = "claw";
     this.next = 0;
     this.painted = -1;
-    this.count = count;
+    this.count = this.mount.count = count;
     this.halves = halves;
     if (initial) this.draw(0, 0, true, 0);
   }

@@ -228,6 +228,7 @@ import { setToggleValue } from "./ui/toggleValue";
 import { preloadImage, waitAnimationFrames } from "./ui/bootSteps";
 import { hideObjectiveBanner, showObjectiveBanner, showPickupFeedback } from "./ui/PlayBanners";
 import { heart, resetVitalsHud, showResolve } from "./ui/VitalsHud";
+import { seatReadouts } from "./ui/Readouts";
 import "./styles/editor.css";
 
 let tools: import("./debug/PlayTools").PlayTools | undefined;
@@ -4115,6 +4116,13 @@ function syncSoundscape(
   }
 }
 
+/** The run stops at the gate, but the marks of the last blow keep fading over the crossing. */
+function fadeHurt(delta: number, reduced: boolean) {
+  if (delta <= 0) return;
+  hurt.step(delta, null, false, reduced, () => {});
+  povPost.power.hurt.update(hurt, true, camera.aspect);
+}
+
 let slideFloor: FootstepSurface = "stone";
 /** Fog and lantern of this frame. Returns the brightness of the lantern for the hands. */
 function lightView(delta: number): number {
@@ -4218,6 +4226,7 @@ function frame(now: number): void {
     if (passage) {
       walk.rest(frameDelta, reducedMotion);
       passage.advance(walk.t, reducedMotion);
+      fadeHurt(frameDelta, reducedMotion);
       povPost.render(renderer, passage.scene, walk.camera);
     }
     return;
@@ -4284,6 +4293,7 @@ function frame(now: number): void {
     }
     itemBreaks.frame(running ? delta : 0, world, false, true);
     itemModels.draw(renderer, itemBreaks, running ? delta : 0, true);
+    fadeHurt(dt, reducedMotion);
     povPost.render(renderer, passage?.scene ?? scene, walk.camera);
     threeRenderCount += 1;
     if (!walk.active && !walk.continueRun()) crossed(walk.final);
@@ -4515,6 +4525,7 @@ function frame(now: number): void {
       bodySound,
       runHud.poisoned,
     );
+  else if (crossing && !pause.open && !document.hidden) fadeHurt(frameDelta, reducedMotion);
   audio.setPoisoned(walk.active || (simulationActive && alive && hurt.muted));
   const handsActive =
     !crossing &&
@@ -4662,6 +4673,7 @@ function frame(now: number): void {
     povPost.bodycamPanini,
     povPost.bodycamBarrel,
   );
+  seatReadouts(povPost.power.hurt, heart.mount.seat, now, reflected);
   if (tools?.sandbox.view) tools.sandbox.camera();
   if (userSettings.keyCamera && inWorld && !mapExpanded && !crossing)
     keyCamera.capture(renderer, scene, world, camera, now);
