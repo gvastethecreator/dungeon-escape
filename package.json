@@ -44,19 +44,19 @@
     "webgpu:glsl-contraction": "bun run scripts/remove-legacy-glsl.ts"
   },
   "dependencies": {
-    "three": "^0.187.0"
+    "three": "^0.188.0"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261202.1",
-    "@types/bun": "^1.4.5",
-    "@types/three": "^0.187.0",
-    "oxfmt": "0.81.0",
-    "oxlint": "1.96.0",
-    "playwright": "1.65.2",
+    "@cloudflare/workers-types": "5.20261225.1",
+    "@types/bun": "^1.5.0",
+    "@types/three": "^0.188.0",
+    "oxfmt": "0.85.0",
+    "oxlint": "1.100.0",
+    "playwright": "1.66.1",
     "sharp": "0.35.6",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.1",
-    "wrangler": "4.171.0"
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "wrangler": "4.177.0"
   },
   "packageManager": "bun@1.4.5"
 }
