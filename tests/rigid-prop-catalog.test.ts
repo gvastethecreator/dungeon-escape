@@ -261,7 +261,7 @@ function expectChestSemanticContract(kit: Pick<ChestKit, "root" | "lid">): void 
   }
 }
 
-function geometryPayloadFingerprint(geometry: THREE.BufferGeometry): string {
+function geometryPayloadFingerprint(geometry: THREE.BufferGeometry, roundFloats = false): string {
   let hash = 2_166_136_261;
   let bytes = 0;
   const updateBytes = (value: Uint8Array): void => {
@@ -280,10 +280,11 @@ function geometryPayloadFingerprint(geometry: THREE.BufferGeometry): string {
       attribute instanceof THREE.InterleavedBufferAttribute
         ? attribute.data.array
         : attribute.array;
+    const values = roundFloats && array instanceof Float32Array ? array.map(rounded) : array;
     updateText(
-      `${label}:${array.constructor.name}:${attribute.itemSize}:${Number(attribute.normalized)}:`,
+      `${label}:${values.constructor.name}:${attribute.itemSize}:${Number(attribute.normalized)}:`,
     );
-    updateBytes(new Uint8Array(array.buffer, array.byteOffset, array.byteLength));
+    updateBytes(new Uint8Array(values.buffer, values.byteOffset, values.byteLength));
   };
 
   if (geometry.index) updateAttribute("index", geometry.index);
@@ -334,7 +335,7 @@ function exactGeometryCopies(root: THREE.Object3D): {
   root.traverse((object) => {
     if (isRdl05Renderable(object)) geometries.add(object.geometry);
   });
-  const payloads = new Set([...geometries].map(geometryPayloadFingerprint));
+  const payloads = new Set([...geometries].map((geometry) => geometryPayloadFingerprint(geometry)));
   return {
     identities: geometries.size,
     payloads: payloads.size,
@@ -343,7 +344,8 @@ function exactGeometryCopies(root: THREE.Object3D): {
 }
 
 /**
- * Frozen pre-migration contract. Numeric transforms and bounds use five decimals.
+ * Frozen pre-migration contract. Numeric transforms, bounds and vertex data use five decimals,
+ * because sine and cosine differ by about 1e-16 between Windows and Linux.
  * Objects sort by name and world matrix. Instance matrices keep their authored order.
  */
 const PREMIGRATION_PARITY_VERSION = "rdl05-runtime-batching-v2";
@@ -395,7 +397,7 @@ function geometryParitySnapshot(geometry: THREE.BufferGeometry) {
   if (!geometry.boundingSphere) geometry.computeBoundingSphere();
   return {
     type: geometry.type,
-    payload: geometryPayloadFingerprint(geometry),
+    payload: geometryPayloadFingerprint(geometry, true),
     index: geometry.index
       ? {
           array: geometry.index.array.constructor.name,
@@ -593,7 +595,7 @@ const SCENE_CLASSIC_BASELINE = Object.freeze({
   colliders: 38,
   // The scene also includes the dimmer wall artwork. Door geometry stays independent.
   reservationsFingerprint: "fnv1a-2a63c08e",
-  fingerprint: "fnv1a-49678cf9",
+  fingerprint: "fnv1a-f03fbf42",
 });
 const SCENE_DOOR_BASELINE = Object.freeze({
   version: "rdl05-runtime-batching-v2",
@@ -606,7 +608,7 @@ const SCENE_DOOR_BASELINE = Object.freeze({
     "Runtime left door leaf|1|22",
     "Runtime right door leaf|1|22",
   ],
-  fingerprint: "fnv1a-209291bf",
+  fingerprint: "fnv1a-6a9f1990",
 });
 
 function runWithDoorCloneCounter(run: () => void): number {
