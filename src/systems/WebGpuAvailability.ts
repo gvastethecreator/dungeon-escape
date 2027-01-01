@@ -7,7 +7,6 @@ export type WebGpuFailureReason =
   | "no-navigator-gpu"
   | "no-adapter"
   | "request-failed"
-  | "timeout"
   | "not-requested"
   | null;
 
@@ -21,8 +20,6 @@ export interface WebGpuProbeEnvironment {
   readonly hasNavigatorGpu: boolean;
   requestAdapter(): Promise<unknown | null>;
 }
-
-const DEFAULT_TIMEOUT_MS = 1_500;
 
 function defaultEnvironment(): WebGpuProbeEnvironment | null {
   if (typeof navigator === "undefined") return null;
@@ -38,22 +35,6 @@ function defaultEnvironment(): WebGpuProbeEnvironment | null {
   };
 }
 
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("webgpu-adapter-timeout")), timeoutMs);
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error) => {
-        clearTimeout(timer);
-        reject(error);
-      },
-    );
-  });
-}
-
 export function skippedWebGpuAvailability(): WebGpuAvailability {
   const hasNavigatorGpu =
     typeof navigator !== "undefined" &&
@@ -65,8 +46,11 @@ export function skippedWebGpuAvailability(): WebGpuAvailability {
   };
 }
 
+/**
+ * A busy GPU can take seconds to answer. Keep waiting: LoadRecovery owns
+ * stalled loads, and only a rejection or a missing adapter is a failure.
+ */
 export async function detectWebGpuAvailability(
-  timeoutMs = DEFAULT_TIMEOUT_MS,
   environment: WebGpuProbeEnvironment | null = defaultEnvironment(),
 ): Promise<WebGpuAvailability> {
   if (!environment || !environment.hasNavigatorGpu) {
@@ -78,7 +62,7 @@ export async function detectWebGpuAvailability(
   }
 
   try {
-    const adapter = await withTimeout(environment.requestAdapter(), timeoutMs);
+    const adapter = await environment.requestAdapter();
     if (!adapter) {
       return {
         hasNavigatorGpu: true,
@@ -91,12 +75,11 @@ export async function detectWebGpuAvailability(
       hasAdapter: true,
       failureReason: null,
     };
-  } catch (error) {
-    const timedOut = error instanceof Error && error.message === "webgpu-adapter-timeout";
+  } catch {
     return {
       hasNavigatorGpu: true,
       hasAdapter: false,
-      failureReason: timedOut ? "timeout" : "request-failed",
+      failureReason: "request-failed",
     };
   }
 }
